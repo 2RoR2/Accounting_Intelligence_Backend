@@ -42,6 +42,7 @@ from services.assistant.runner import (
 )
 from services.assistant.suggestions import suggestions_for
 from services.assistant.tools import TOOLS, ToolContext
+from services.assistant.wording import render_answer
 from services.extraction.ai import text_llm
 from services.extraction.ai.text_llm import TextModelError, parse_json_object
 from services.extraction.lite.privacy import Masker
@@ -246,6 +247,8 @@ def ask(user: dict, question: str, context: dict | None = None, *, environ=None,
                 if unknown:
                     raise AIGuardError('AI_ANSWER_UNKNOWN_FACT')
                 answer_text, used = bind_numbers(answer['answer_template'], facts.lookup())
+                # Same text, but "fell by {{f5}}" with a negative change prints "fell by RM ..." (no double negative).
+                answer_text = render_answer(answer['answer_template'], facts.lookup())
         except (TextModelError, AIGuardError, _Stop) as error:
             fallback, outcome, fallback_reason = True, 'fallback', error.code
             used, answer_text, refused = _fallback(clean, context, ctx, run, connect_fn)
