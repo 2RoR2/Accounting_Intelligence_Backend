@@ -109,3 +109,27 @@ def test_comparative_and_cash_flow_sheet_lines():
     rows = report_pack._cash_flow_sheet(flow).rows
     assert rows[0][0] == "Opening cash and bank balance"
     assert rows[-1] == ("Closing cash and bank balance", None, None, D("150.00"), None)
+
+
+def test_list_sheet_groups_rows_and_adds_subtotals():
+    from services.routes.reporting import list_reports
+    columns = [list_reports.col("documentNumber", "Number"), list_reports.col("total", "Total", "money")]
+    sections = [list_reports._section("Kuini", [{"documentNumber": "SO-1", "total": D("10.00")},
+                                                {"documentNumber": "SO-2", "total": D("5.00")}], columns),
+                list_reports._section("Belian", [{"documentNumber": "SO-3", "total": D("7.50")}], columns)]
+    report = list_reports._report("sales-orders-by-customer", "Sales orders by customer", "sales", "Basis.", columns,
+                                  sections, {"fromDate": date(2026, 11, 1), "toDate": date(2026, 11, 30), "contact": "ku"},
+                                  party="Customer")
+    assert report["totals"] == {"total": D("22.50")} and report["count"] == 3
+    sheet = list_reports._list_sheet(report)
+    assert sheet.headers == ("Customer", "Number", "Total")
+    assert sheet.rows == [("Kuini", "SO-1", D("10.00")), ("Kuini", "SO-2", D("5.00")), ("Kuini", "Total Kuini", D("15.00")),
+                          ("Belian", "SO-3", D("7.50")), ("Belian", "Total Belian", D("7.50")), ("", "Total", D("22.50"))]
+    assert "contains 'ku'" in sheet.dates and sheet.note == "Basis."
+    assert report_pack.render_report_pdf("Co", sheet, []).startswith(b"%PDF-")
+
+
+def test_contact_filter_takes_wildcards_literally():
+    from services.routes.reporting import list_reports
+    assert list_reports._like(None) is None
+    assert list_reports._like("50%_off") == r"%50\%\_off%"

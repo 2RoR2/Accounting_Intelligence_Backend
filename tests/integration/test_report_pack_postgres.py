@@ -199,3 +199,75 @@ def test_every_report_exports_excel_pdf_and_csv(knt):
         assert pdf.headers["content-type"] == "application/pdf"
         assert pdf.headers["content-disposition"].endswith('.pdf"')
         assert accountant.get(f"{BASE}/{path}", params={**params, "format": "csv"}).status_code == 200
+
+
+# ---------------------------------------------------------------- list reports
+
+LISTS = "/api/reports/lists"
+
+
+def test_list_reports_tie_to_the_ageing_and_the_documents(knt):
+    from services.routes.reporting import list_reports
+    tenant, start, end = knt["tenant"], date(2026, 9, 1), date(2026, 11, 23)
+    with knt["connect"]() as db:
+        receivables = financial._ageing(db, tenant, end, "receivables")
+        payables = financial._ageing(db, tenant, end, "payables")
+        reports = {key: list_reports.list_report(db, tenant, key, *((end, None) if kind == "ageing" else (start, end, None)))
+                   for key, kind in list_reports.LIST_REPORTS.items()}
+        typed = {row["document_type"]: (row["n"], row["total"]) for row in db.execute(
+            """SELECT document_type,count(*) AS n,sum(total_amount) AS total FROM erp_document_headers
+               WHERE tenant_id=%s AND status='ready' AND document_date BETWEEN %s AND %s GROUP BY 1""",
+            (tenant, start, end)).fetchall()}
+        orders = db.execute("""SELECT count(*) AS n,sum(total_amount) AS total FROM erp_document_headers
+            WHERE tenant_id=%s AND document_type='sales-order' AND status NOT IN ('void','draft')
+              AND document_date BETWEEN %s AND %s""", (tenant, start, end)).fetchone()
+    for report in reports.values():
+        _all_pass(report)
+        assert report["basis"] and report["count"] == sum(len(s["rows"]) for s in report["sections"])
+    # Ageing: summary and detail are the existing ageing, and both tie to the control account.
+    for kind, ageing in (("receivables", receivables), ("payables", payables)):
+        summary, detail = reports[f"aged-{kind}-summary"], reports[f"aged-{kind}-detail"]
+        assert summary["totals"]["total"] == detail["totals"]["total"] == ageing["totals"]["total"] > ZERO
+        assert {b: summary["totals"][b] for b in financial.BUCKETS} == {b: ageing["totals"][b] for b in financial.BUCKETS}
+        assert detail["count"] == len(ageing["rows"]) and len(summary["sections"][0]["rows"]) == len(detail["sections"])
+        assert [c["key"] for c in summary["checks"]] == ["buckets-add-up", "ties-to-control-account"]
+    # Typed documents are all counted; KNT's scanned documents are supplier bills.
+    invoices = reports["invoice-summary"]
+    assert (invoices["count"], invoices["totals"]["total"]) == typed["invoice"]
+    assert invoices["totals"]["subtotal"] + invoices["totals"]["tax"] == invoices["totals"]["total"]
+    assert ZERO < invoices["totals"]["outstanding"] <= receivables["totals"]["total"]
+    bills = reports["bill-summary"]
+    assert {row["source"] for row in bills["sections"][0]["rows"]} == {"Typed", "Scanned"}
+    assert bills["count"] > typed["bill"][0] and bills["totals"]["total"] > typed["bill"][1]
+    assert (reports["sales-credit-note-summary"]["count"], reports["sales-credit-note-summary"]["totals"]["total"]) == typed["credit-note"]
+    payments = reports["sales-payment-summary"]
+    assert (payments["count"], payments["totals"]["amount"]) == typed["payment"]
+    assert payments["totals"]["allocated"] + payments["totals"]["unallocated"] == payments["totals"]["amount"]
+    purchases = reports["purchase-payment-summary"]
+    assert {row["source"] for row in purchases["sections"][0]["rows"]} == {"Typed payment", "Bank match"}
+    by_customer = reports["sales-orders-by-customer"]
+    assert (by_customer["count"], by_customer["totals"]["total"]) == (orders["n"], orders["total"])
+    assert all(section["label"] for section in by_customer["sections"])
+    assert sum((s["totals"]["total"] for s in by_customer["sections"]), ZERO) == by_customer["totals"]["total"]
+
+
+def test_list_report_routes_filter_scope_and_export(knt):
+    accountant, outsider = _client(knt, "pack-accountant"), _client(knt, "outsider")
+    period = {"fromDate": "2026-09-01", "toDate": "2026-11-23"}
+    kuini = accountant.get(f"{LISTS}/invoice-summary", params={**period, "contact": "kuini"}).json()
+    assert kuini["count"] > 0 and {r["contact"] for r in kuini["sections"][0]["rows"]} == {"Kuini Office Works Sdn. Bhd."}
+    assert accountant.get(f"{LISTS}/invoice-summary", params={**period, "contact": "%"}).json()["count"] == 0
+    for key in ("invoice-summary", "bill-summary", "sales-payment-summary", "sales-orders-by-customer"):
+        theirs = outsider.get(f"{LISTS}/{key}", params=period).json()
+        assert theirs["count"] == 0 and theirs["totals"]["total" if "amount" not in theirs["totals"] else "amount"] == "0.00"
+    assert outsider.get(f"{LISTS}/aged-receivables-summary", params={"asOf": "2026-11-23"}).json()["count"] == 0
+    assert accountant.get(f"{LISTS}/no-such-report", params=period).status_code == 404
+    assert accountant.get(f"{LISTS}/aged-payables-detail").status_code == 422
+    assert accountant.get(f"{LISTS}/bill-summary", params={"fromDate": "2026-11-23", "toDate": "2026-09-01"}).status_code == 422
+    for key, params in (("aged-receivables-detail", {"asOf": "2026-11-23"}), ("bill-summary", period),
+                        ("delivery-orders-by-customer", period)):
+        sheet = load_workbook(BytesIO(accountant.get(f"{LISTS}/{key}", params={**params, "format": "xlsx"}).content)).active
+        assert sheet.max_row > 4
+        pdf = accountant.get(f"{LISTS}/{key}", params={**params, "format": "pdf"})
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+        assert accountant.get(f"{LISTS}/{key}", params={**params, "format": "csv"}).status_code == 200

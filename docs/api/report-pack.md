@@ -97,3 +97,35 @@ accepts only `profit-and-loss`, `balance-sheet`, `ageing` and `business-summary`
 reconciliation → `business-summary`. The panel label still names the exact report. Follow-up for the assistant: accept
 the seven report keys and give its prompt and tools a way to read these reports, then switch the frontend to send the
 report key (`ASK_REPORT_TYPE` in `report-pack-logic.ts`).
+
+## List reports: `GET /api/reports/lists/{report}`
+
+Twelve list-style reports (Bukku's ageing, sales and purchase lists) in one shape. Code:
+`services/routes/reporting/list_reports.py`. Parameters: `fromDate` and `toDate` (ageing: `asOf`), optional `contact`
+("name contains", up to 80 characters, `%` and `_` taken literally), `format=xlsx|pdf|csv`. Unknown report: `404`.
+
+```jsonc
+{
+  "report": "sales-orders-by-customer", "title": "Sales orders by customer", "group": "sales",
+  "fromDate": "2026-09-01", "toDate": "2026-11-23", "contact": null, "partyLabel": "Customer",
+  "columns": [{"key": "documentDate", "label": "Date", "kind": "date"}, {"key": "total", "label": "Total", "kind": "money"}],
+  "sections": [{"label": "Kuini Office Works Sdn. Bhd.", "count": 2, "rows": [...], "totals": {"total": "15400.00"}}],
+  "totals": {"total": "41293.05"}, "count": 5,
+  "basis": "Sales orders dated in the period that are not drafts or voided. ...",   // also `note`
+  "checks": [], "passed": true, "company": "..."
+}
+```
+
+A flat list has one section with `label: null`. Every money total (section and grand) is added up by the server.
+`basis` is the footnote that says which records are counted.
+
+| Report | Counted | Checks |
+| --- | --- | --- |
+| `aged-receivables-summary`, `aged-payables-summary` | the existing ageing (`financial._ageing`): typed ready documents, approved scanned documents, opening balances, less allocations by `asOf`; one row per contact with bucket columns | buckets add up to the total; open items = the control account (shown when no name filter) |
+| `aged-receivables-detail`, `aged-payables-detail` | the same items, grouped by contact, with days overdue and the amount in its bucket | as above |
+| `invoice-summary`, `bill-summary` | typed documents with status `ready` (posted) and approved scanned documents (not set aside; a scanned copy of a typed document once), dated in the period; subtotal, recorded tax, total, outstanding at `toDate` from the ageing | none |
+| `sales-credit-note-summary`, `purchase-credit-note-summary` | typed credit notes that are ready, approved scanned credit notes | none |
+| `sales-payment-summary`, `purchase-payment-summary` | typed payments that are ready, plus bank lines matched to scanned documents whose settlement journal is posted; amount, allocated, not yet allocated, applied to | none |
+| `sales-orders-by-customer`, `delivery-orders-by-customer` | typed orders not draft or void, grouped by customer with subtotals; orders are records, not postings | none |
+
+Ask: ageing reports pin `reportType: "ageing"`; the other list reports pin `business-summary` (see above).
