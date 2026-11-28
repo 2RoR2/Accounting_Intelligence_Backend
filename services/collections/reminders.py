@@ -338,11 +338,11 @@ def draft(pos: dict, *, company: str, sender: str, channel: str, language: str, 
     text = bind(body, facts)
     warnings = []
     if pos.get('dispute'):
-        warnings.append(f"Open dispute since {pos['dispute']['since']}: {pos['dispute']['reason']}. Check it before "
-                        'sending a reminder.')
+        since = day_text(pos['dispute']['since'], 'en')
+        warnings.append(f"Open dispute since {since}: {pos['dispute']['reason']}. Check it before sending a reminder.")
     if pos.get('promise') and pos['promise']['status'] == 'open':
-        warnings.append(f"{rm(pos['promise']['amount'])} was promised by {pos['promise']['promisedDate']}. You may "
-                        'want to wait until then.')
+        promised = day_text(pos['promise']['promisedDate'], 'en')
+        warnings.append(f"{rm(pos['promise']['amount'])} was promised by {promised}. You may want to wait until then.")
     if channel == 'email' and not pos.get('email'):
         warnings.append('No email address on this customer. Add it on the contact, or paste the address yourself.')
     if channel == 'whatsapp' and not pos.get('phone'):
