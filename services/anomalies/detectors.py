@@ -267,7 +267,7 @@ def unusual_dates(postings: list[Posting], start: date, end: date, holidays: dic
         reasons, severity = [], 'low'
         holiday = config.holiday_name(when, holidays)
         weekend = when.weekday() in config.WEEKEND_DAYS
-        if posting.kind in config.DATED_TYPES and (holiday or weekend):
+        if posting.kind in config.DATED_TYPES and (holiday or weekend) and posting.total >= config.DATED_MIN:
             reasons.append(f'dated {when:%A} {day(when)}' + (f', {holiday}' if holiday else ''))
         if posting.kind in {'bill', 'scanned-bill', 'invoice'} and abs(gap) > config.DATE_GAP_DAYS:
             side = 'after' if gap > 0 else 'before'

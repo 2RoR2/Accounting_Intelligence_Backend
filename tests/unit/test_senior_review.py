@@ -112,7 +112,8 @@ def test_dates_negative_cases():
     weekday = payment('PV-3', date(2026, 11, 18))
     saturday_bill = bill('SAT', date(2026, 11, 14), '300.00')  # suppliers date bills on any day
     close = bill('NEAR', date(2026, 11, 20), '300.00', doc_day=date(2026, 10, 20))
-    assert detectors.unusual_dates([weekday, saturday_bill, close], *NOV, config.holidays({})) == []
+    small = payment('MO-1', date(2026, 11, 22), amount='8.00', kind='money-out')  # a Sunday bank charge
+    assert detectors.unusual_dates([weekday, saturday_bill, close, small], *NOV, config.holidays({})) == []
 
 
 def test_extra_holidays_come_from_the_environment():

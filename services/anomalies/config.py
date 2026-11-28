@@ -30,6 +30,7 @@ ROUND_STEP = Decimal('1000')
 #    date is more than DATE_GAP_DAYS from its document date (either way) is also flagged.
 WEEKEND_DAYS = {5, 6}                  # Saturday and Sunday (date.weekday())
 DATE_GAP_DAYS = 45
+DATED_MIN = Decimal('100.00')       # weekend/holiday entries below this (bank charges, small cash) are not raised
 DATED_TYPES = {'purchase-payment', 'payment', 'refund', 'purchase-refund', 'money-out', 'money-in', 'bank-transfer',
                'journal-entry', 'manual'}
 # Fixed-date national holidays, and Sarawak's confirmed 2026 dates (KNT is in Kuching). Lunar holidays move every
