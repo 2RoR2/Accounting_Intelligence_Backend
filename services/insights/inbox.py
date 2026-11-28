@@ -25,6 +25,7 @@ from typing import Any
 
 from security.assistant_guard import AIGuardError
 from security.assistant_guard import bind_numbers as guard_bind_numbers
+from services.anomalies import review as senior_review
 from services.insights import fraud
 from services.insights.fraud import Doc, ev, money
 from services.routes.home.lanes import (
@@ -42,7 +43,7 @@ DISMISS_DAYS = 30
 MAX_ITEMS = 50
 MAX_BANK_LINES = 200
 ID_PATTERN = re.compile(r'^[0-9a-f]{20}$')
-KIND_ORDER = {'FRAUD_SHIELD': 0, 'SUPPLIER_QUERY_DRAFT': 1, 'EXCEPTION_GROUP': 2, 'BANK_MATCH': 3, 'CLOSE_BLOCKER': 4}
+KIND_ORDER = {'FRAUD_SHIELD': 0, 'SUPPLIER_QUERY_DRAFT': 1, 'EXCEPTION_GROUP': 2, 'BANK_MATCH': 3, 'CLOSE_BLOCKER': 4, 'SENIOR_REVIEW': 5}
 BASIS_SCORE = {'Rule': 8, 'Match': 4, 'Memory': 2, 'Similar': 1}
 NAME_NOISE = {'sdn', 'bhd', 'berhad', 'enterprise', 'trading', 'company', 'co', 'the', 'and', 'plt', 'services',
               'malaysia', 'm', 'ltd', 'limited', 'resources', 'industries', 'holdings'}
@@ -504,7 +505,8 @@ def build_inbox(db, user, *, today: date | None = None, complete=None, environ=N
     ctx = fraud.load_documents(db, user)
     today = today or company_today(db, user['tenant_id'])
     items = [*fraud_items(db, user, ctx, use_model=model_wording_enabled(environ), complete=complete),
-             *exception_items(db, user, ctx), *bank_items(db, user), *close_items(db, user, ctx, today)]
+             *exception_items(db, user, ctx), *bank_items(db, user), *close_items(db, user, ctx, today),
+             *senior_review.inbox_items(db, user, today)]
     hidden = dismissed_ids(db, user)
     unique: dict[str, dict] = {}
     for entry in items:

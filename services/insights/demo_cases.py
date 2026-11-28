@@ -157,6 +157,15 @@ def capture(connect, tenant, owner, bill: Bill) -> str:
 
 
 def _company(db):
+    tenant, users = company_and_users(db)
+    if db.execute('SELECT 1 FROM documents WHERE tenant_id=%s AND original_filename LIKE %s LIMIT 1',
+                  (tenant['id'], MARKER + '%')).fetchone():
+        raise DemoError('The AI demo cases are already in this company. Run reset-knt to start again.')
+    return tenant, users
+
+
+def company_and_users(db):
+    """The KNT company and its active demo users by role (also used by the senior review cases)."""
     from services.admin.knt_seed import EMAILS, find_company
 
     tenant = find_company(db)
@@ -169,9 +178,6 @@ def _company(db):
         if not user:
             raise DemoError(f'The KNT {role.replace("_", " ")} account is missing.')
         users[role] = user
-    if db.execute('SELECT 1 FROM documents WHERE tenant_id=%s AND original_filename LIKE %s LIMIT 1',
-                  (tenant['id'], MARKER + '%')).fetchone():
-        raise DemoError('The AI demo cases are already in this company. Run reset-knt to start again.')
     return tenant, users
 
 
