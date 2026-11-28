@@ -1,11 +1,15 @@
-"""The 30-question golden set: the fallback router picks the expected tool, must-refuse questions are refused, and
-every page suggestion is answerable without the model."""
+"""The 70-question golden set: every question is answered the expected way before any model call (the router or the
+follow-up resolver picks the expected tool, small talk and guide questions are recognised, must-refuse questions are
+refused, unknown questions get "not yet"), and every page suggestion is answerable without the model."""
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
 from assistant_fakes import TODAY
 
+from services.assistant import memory
+from services.assistant.agent import plan
 from services.assistant.fallback import compare_months, period, route_question
 from services.assistant.refusals import refusal_for
 from services.assistant.suggestions import PAGES, suggestions_for
@@ -13,22 +17,43 @@ from services.assistant.suggestions import PAGES, suggestions_for
 GOLDEN = json.loads((Path(__file__).parent / 'golden_questions.json').read_text(encoding='utf-8'))['questions']
 
 
-def test_golden_set_has_thirty_questions_and_five_refusals():
-    assert len(GOLDEN) == 30
-    assert sum(1 for item in GOLDEN if item.get('refuse')) == 5
-    assert len({item['id'] for item in GOLDEN}) == 30
+def test_golden_set_covers_every_topic():
+    assert len(GOLDEN) >= 40 and len({item['id'] for item in GOLDEN}) == len(GOLDEN)
+    topics = Counter(item['topic'] for item in GOLDEN)
+    assert topics['books'] >= 30 and topics['follow-up'] >= 5 and topics['smalltalk'] >= 4
+    assert topics['help'] >= 5 and topics['refusal'] >= 5 and topics['unknown'] >= 2
+    from services.assistant.tools import TOOLS
+    asked = {item['tool'] for item in GOLDEN if item.get('tool')}
+    # Every tool except the guide (asked through help questions) is the expected tool of at least one question.
+    assert set(TOOLS) - asked == {'help_lookup'}
 
 
-@pytest.mark.parametrize('item', [q for q in GOLDEN if not q.get('refuse')], ids=lambda q: q['id'])
+def _plan(item):
+    turns, _ = memory.load(item.get('history') or [])
+    return plan(item['question'], item.get('context', {}), turns, TODAY)
+
+
+@pytest.mark.parametrize('item', [q for q in GOLDEN if q.get('tool')], ids=lambda q: q['id'])
 def test_router_picks_the_expected_tool(item):
     assert refusal_for(item['question']) is None
-    routed = route_question(item['question'], item.get('context', {}), TODAY)
-    assert routed is not None, item['question']
-    tool, args = routed
-    assert tool.name == item['tool']
-    dumped = args.model_dump(mode='json')
+    planned = _plan(item)
+    assert planned['kind'] == 'tool', (item['id'], planned['kind'])
+    assert planned['tool'].name == item['tool'], item['id']
+    dumped = planned['args'].model_dump(mode='json')
     for key, value in item['args'].items():
         assert dumped[key] == value, (item['id'], key)
+
+
+@pytest.mark.parametrize('item', [q for q in GOLDEN if q['topic'] in {'smalltalk', 'help', 'unknown'}],
+                         ids=lambda q: q['id'])
+def test_small_talk_guide_and_unknown_questions(item):
+    planned = _plan(item)
+    if item['topic'] == 'smalltalk':
+        assert planned == {'kind': 'smalltalk', 'intent': item['smalltalk']}
+    elif item['topic'] == 'help':
+        assert planned['kind'] == 'help' and planned['entry'].id == item['help']
+    else:
+        assert planned == {'kind': 'open'}
 
 
 @pytest.mark.parametrize('item', [q for q in GOLDEN if q.get('refuse')], ids=lambda q: q['id'])

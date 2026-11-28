@@ -29,6 +29,13 @@ def enabled(environ=None) -> bool:
     return _env(environ).get('AI_ASSIST', 'off').strip().lower() in {'on', 'true', '1', 'yes'}
 
 
+def route_first(environ=None) -> bool:
+    """When the keyword router or the follow-up resolver recognises a question, the server runs that tool and the
+    model only words the answer (one call, no tool schemas). On by default; `off` sends every question to the
+    model's tool loop as before."""
+    return _env(environ).get('AI_ASSIST_ROUTE_FIRST', 'on').strip().lower() not in {'off', 'false', '0', 'no'}
+
+
 def int_setting(name: str, default: int, low: int, high: int, environ=None) -> int:
     """An integer setting clamped to [low, high]; an unreadable value falls back to the default."""
     try:

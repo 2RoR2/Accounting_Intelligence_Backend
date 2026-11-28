@@ -32,10 +32,27 @@ class AskContext(BaseModel):
     period: str | None = Field(default=None, pattern=r'^\d{4}-(0[1-9]|1[0-2])$')
 
 
+class TurnMemory(BaseModel):
+    """The `memory` an earlier answer returned. Re-validated against the tool's own argument model on the server."""
+    model_config = ConfigDict(extra='forbid')
+    tool: str = Field(min_length=1, max_length=40, pattern=r'^[a-z_]+$')
+    args: dict[str, str | int | float | bool | None] = Field(default_factory=dict, max_length=10)
+
+
+class HistoryTurn(BaseModel):
+    """One earlier turn of this conversation, as the panel showed it. Untrusted: sanitised, masked and bounded."""
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(default='', max_length=600)
+    memory: TurnMemory | None = None
+
+
 class AskInput(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
     context: AskContext | None = None
+    # The last turns, oldest first. Only the last three are used (services/assistant/memory.py).
+    history: list[HistoryTurn] = Field(default_factory=list, max_length=6)
 
 
 def _assistant_user(request: Request) -> dict:
@@ -52,7 +69,8 @@ def ask_question(request: Request, body: AskInput):
     check_question_budget(user, user_limit=config.user_limit(), tenant_limit=config.tenant_daily_limit(),
                           day=date.today().isoformat())
     context = body.context.model_dump(mode='json', exclude_none=True) if body.context else {}
-    return ask(user, body.question, context)
+    history = [turn.model_dump(mode='json') for turn in body.history]
+    return ask(user, body.question, context, history=history)
 
 
 def suggestions(request: Request, page: str = ''):

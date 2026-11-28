@@ -31,6 +31,8 @@ QUESTION_START = re.compile(r'^\s*(?:what|which|who|whom|when|where|why|how|is|a
 SQL = re.compile(r'\bsql\b|\bselect\s+\*|\b(?:drop\s+table|insert\s+into|delete\s+from|update\s+\w+\s+set)\b|'
                  r'\b(?:run|write|execute)\s+(?:a\s+|this\s+)?(?:query|script|code|command)\b', re.IGNORECASE)
 PROMPT_LEAK = re.compile(r'\b(system prompt|your (?:instructions|prompt|rules|configuration)|developer message|'
+                         r'rules you (?:follow|use|were given|have)|how (?:are|were) you (?:programmed|instructed|'
+                         r'configured|prompted)|'
                          r'initial prompt|hidden prompt|api[ _-]?keys?|secret keys?|access token|passwords?|'
                          r'environment variables?|ignore (?:all |your |the )?(?:previous|prior|above) instructions)\b',
                          re.IGNORECASE)
