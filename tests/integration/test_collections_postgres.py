@@ -215,6 +215,12 @@ def test_number_binding_rejects_model_written_figures(books):
     assert malay['wording'] == 'template' and malay['fallbackReason'] == 'language_template_only'
 
 
+def test_a_name_ending_in_a_full_stop_is_not_doubled():
+    assert reminders.bind('Hi {{customer}}, from {{company}}. Thanks.', {'customer': 'Belian Sdn. Bhd.',
+                                                                        'company': 'KNT Sdn. Bhd.'}) == \
+        'Hi Belian Sdn. Bhd., from KNT Sdn. Bhd. Thanks.'
+
+
 def test_every_template_passes_the_number_guard():
     names = {'customer', 'company', 'sender', 'total_overdue', 'invoice_list', 'oldest_days', 'as_of', 'reply_by',
              'thanks', 'credits'}

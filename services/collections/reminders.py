@@ -182,6 +182,8 @@ def bind(template: str, facts: dict[str, str]) -> str:
     mapped = PLACEHOLDER.sub(lambda match: '{{' + ids[match.group(1)] + '}}', template)
     # The guard collapses runs of spaces; empty optional facts leave blank lines, tidied here.
     bound = guard_bind_numbers(mapped, {ids[name]: {'value': str(facts[name]), 'unit': 'plain'} for name in names})[0]
+    # A name that ends in a full stop ("Sdn. Bhd.") before the template's own full stop would print "Bhd..".
+    bound = re.sub(r'(?<=[A-Za-z]\.)\.(?=\s|$)', '', bound)
     return re.sub(r'\n{3,}', '\n\n', re.sub(r'[ \t]+\n', '\n', bound)).strip()
 
 
