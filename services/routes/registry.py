@@ -23,6 +23,7 @@ from .search.routes import register as register_search
 from .trace.routes import register as register_trace
 from .assistant.routes import register as register_assistant
 from .insights.routes import register as register_insights
+from .collections.routes import register as register_collections
 
 def register_component_routes(router, handlers):
     register_accounting(router, handlers)
@@ -50,3 +51,4 @@ def register_component_routes(router, handlers):
     register_trace(router, handlers)
     register_assistant(router, handlers)
     register_insights(router, handlers)
+    register_collections(router, handlers)
