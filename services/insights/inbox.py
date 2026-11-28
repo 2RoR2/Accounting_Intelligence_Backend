@@ -25,6 +25,7 @@ from typing import Any
 
 from security.assistant_guard import AIGuardError
 from security.assistant_guard import bind_numbers as guard_bind_numbers
+from services.close import inbox as close_inbox
 from services.insights import fraud
 from services.insights.fraud import Doc, ev, money
 from services.routes.home.lanes import (
@@ -504,7 +505,8 @@ def build_inbox(db, user, *, today: date | None = None, complete=None, environ=N
     ctx = fraud.load_documents(db, user)
     today = today or company_today(db, user['tenant_id'])
     items = [*fraud_items(db, user, ctx, use_model=model_wording_enabled(environ), complete=complete),
-             *exception_items(db, user, ctx), *bank_items(db, user), *close_items(db, user, ctx, today)]
+             *exception_items(db, user, ctx), *bank_items(db, user), *close_items(db, user, ctx, today),
+             *close_inbox.items(db, user, ctx, today)]
     hidden = dismissed_ids(db, user)
     unique: dict[str, dict] = {}
     for entry in items:
