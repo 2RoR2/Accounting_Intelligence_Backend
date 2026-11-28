@@ -21,6 +21,12 @@ Request (unknown keys are rejected with 422):
 |---|---|
 | `question` | 1–500 characters after trimming. |
 | `context` | Optional. `page` ≤ 40 chars (the current page segment, e.g. `today`, `reports`, `documents`). `documentId` / `recordId` are UUIDs. `reportType` is one of `profit-and-loss`, `balance-sheet`, `ageing`, `business-summary`. `period` is `YYYY-MM`. |
+| `history` | Optional, ≤ 6 items, oldest first; the server uses the last 3. Each is `{"question": "...", "answer": "<≤600 chars>", "memory": <the memory an earlier answer returned, or null>}`. Send the answer text only for answers that did not use `search_document_text` or `explain_document` (the server drops it for those anyway). |
+
+Follow-ups ("and last month?", "why?", "which customer?", "what about suppliers?") are resolved against `history`.
+The history is untrusted: questions and summaries are sanitised and masked like a new question, digits in summaries
+are replaced before the model sees them, a question that reads like an instruction is dropped, and `memory` is
+re-validated by the tool's own argument model (a smuggled `tenant_id` makes it ignored).
 
 The request needs the usual `X-Requested-With: AccountingIntelligence` header (all non-GET calls do).
 
@@ -55,7 +61,16 @@ Response `200`:
 | `suggestions` | 0–4 follow-up questions for the current page. |
 | `auditId` | The `audit_logs` row id for this answer (`AI_ASSIST_ANSWER`), or `null` if the audit write failed. |
 | `toolsUsed` | Tool names that ran, in order (for the "Tools used" line). |
-| `model` | The model that wrote the answer, or `null` for a fallback or a deterministic refusal. |
+| `model` | The model that wrote the answer, or `null` for a fallback, a deterministic refusal, small talk or a guide answer. |
+| `kind` | `answer` (from the books), `help` (from the AccordAI guide), `smalltalk` (greeting, who are you, what can you do, thanks), `unknown` ("I can't answer that yet" plus `closest`), or `refused` (an owner rule). |
+| `capabilities` | For greetings, "who are you" and "what can you do": `[{"id", "title", "description", "examples": [question, ...]}]`, 8 topics. Each example is answered without the model. Otherwise `[]`. |
+| `help` | For a guide answer: `{"id", "title", "source": "AccordAI guide", "href": "/help#<id>"}`; the answer text is the entry. Otherwise `null`. |
+| `closest` | For `kind: "unknown"`: the 3 nearest questions the assistant can answer (also in `suggestions`). Otherwise `[]`. |
+| `visual` | How to draw the facts, or `null`: `{"kind": "ranking" \| "trend" \| "table" \| "figure", "title", "items": [{"factId", "label", "sub"?}], "totalFactId"?, "columns"?, "months"? (YYYY-MM), "series"? [{"name", "factIds": [one per month]}]}`. It names facts by id only; every fact it names is in `facts`. |
+| `memory` | `{"tool", "args"}` the answer was built from, or `null`. Send it back in `history` with the next question. |
+
+`suggestions` after an answer are follow-ups for the tool that answered (for example "And last month?", "Why did it
+change?") and work when `history` is sent.
 
 **Hrefs** use the role's area: `/company/...` for a local admin, `/workspace/...` for an accountant (as
 `src/lib/today.ts` `linkHref` does). Report links are `/{area}/reports?report=<profit-and-loss|balance-sheet|ageing>&...`;
@@ -89,6 +104,7 @@ get the general list. Same 403s as `ask` (use it to decide whether to show the A
 | `AI_ASSIST_TENANT_DAILY_LIMIT` | `200` | Questions per company per day. |
 | `AI_ASSIST_TENANT_DAILY_TOKENS` | `150000` | Model tokens per company per day; past it, answers use the fallback without calling the model. |
 | `AI_ASSIST_MAX_TOOL_RESULT_CHARS` | `6000` | Cap on one tool result sent to the model. |
+| `AI_ASSIST_ROUTE_FIRST` | `on` | When the keyword router or the follow-up resolver recognises a question, the server runs that tool and the model only words the answer: one call, no tool schemas. `off` sends every book question to the model's tool loop. |
 
 Gemini (if configured as a fallback provider) is skipped for any question whose tool results contain document text,
 because the Gemini unpaid tier may use submitted content.
@@ -109,6 +125,17 @@ because the Gemini unpaid tier may use submitted content.
 | `search_records` | `query` (2–80), `kind?` | Approved records and typed documents (trigram / ILIKE) |
 | `search_document_text` | `query` (2–80) | Text read from approved documents (field readings and line descriptions; full-text and trigram). Returned as sanitised, untrusted data. |
 | `explain_document` | `document_id` (UUID) | Readiness reasons, risk sentences, open exceptions and failing checks |
+| `sales_by_customer` | `from_date`, `to_date`, `limit` 1–12 | `business_summary._by_contact` (income), with the period total |
+| `purchases_by_supplier` | `from_date`, `to_date`, `limit` 1–12 | `business_summary._by_contact` (expense), with the period total |
+| `expenses_by_account` | `months` 2–12, `end_month?`, `account?` (2–60) | The profit and loss's expense reading, month by month, and the largest accounts over the window |
+| `cash_in_out_by_month` | `months` 2–12, `end_month?` | `business_summary._cash_accounts` + `_cash_movement`, month by month |
+| `top_overdue` | `kind`: `customers`\|`suppliers`\|`both`, `limit` 1–8 | `financial._ageing` overdue rows grouped by contact, with the oldest due date and the full open total |
+| `trial_balance` | `as_of?` | `financial._account_balances` (as the trial balance sheet reads it): total debits and credits, whether they agree, the 12 largest balances |
+| `recorded_tax_summary` | `from_date`, `to_date` | `financial._tax_summary`: recorded output and input tax, by month. Recorded tax only; tax advice is still refused |
+| `find_document` | at least one of `number`, `contact`, `amount`, `min_amount`, `max_amount`, `from_date`, `to_date`; `kind?` | Approved records and typed documents (≤ 8) |
+| `bank_balances` | `as_of?` | `business_summary._bank_balances` (the balance sheet's figures) |
+| `supplier_history` | `supplier` (2–80), `from_date?`, `to_date?` (default the last year) | One supplier's typed and scanned bills, credit notes and payments, and what is still owed (ageing) |
+| `help_lookup` | `topic` (2–120) | The curated AccordAI guide, `services/assistant/help/*.md` (24 entries); no database read |
 
 Dates must be within five years of today. No tool has a tenant, user, SQL or free-form filter argument.
 
@@ -118,6 +145,13 @@ Dates must be within five years of today. No tool has a tenant, user, SQL or fre
    for injection, and masked (`privacy.Masker`: emails, phones, NRIC, cards, account numbers).
 2. Deterministic refusals run first (`services/assistant/refusals.py`): action requests (post, approve, pay, email,
    export, delete…), tax calculation or advice, other companies or tenant ids, the system prompt or keys, SQL.
+   These are the only hard refusals.
+   Then, still without a model call: small talk (`smalltalk.py`) and guide questions ("what is accrual?", "how does
+   approval work?", `helpguide.py`) are answered by the server.
+   With `AI_ASSIST_ROUTE_FIRST` on, a question the keyword router or the follow-up resolver (`memory.py`) recognises
+   runs its tool on the server, and one strict-schema call without tools words the answer (step 5). A question
+   nothing recognises goes to the model's tool loop (step 3). A question that cannot be answered gets
+   `kind: "unknown"` with the closest questions, not a refusal.
 3. The model (`AI_ASSIST_MODEL`) gets the tool list and calls tools one at a time: at most 3 rounds and 4 calls.
    Each call is validated by the tool's Pydantic model (`extra='forbid'`) and runs in
    `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` with the session's tenant and role.
@@ -153,8 +187,11 @@ Dates must be within five years of today. No tool has a tenant, user, SQL or fre
 
 - `tests/unit/assistant/`: every tool's arguments, number binding, refusals, the runner, the full loop with a
   scripted provider (tool calls, strict final call, fallbacks, budgets, injection cases ADV-06 to ADV-09 and a
-  smuggled tenant id), the routes and the flag, `text_llm.chat`, and the 30-question golden set
-  (`golden_questions.json`).
+  smuggled tenant id), the routes and the flag, `text_llm.chat`, and the 70-question golden set
+  (`golden_questions.json`). `test_assistant_smart.py`: small talk, the guide, history masking and tampering,
+  follow-ups, routing first (one call, no tools), "not yet" with the closest questions, visuals.
+- `docs/ASSISTANT_EVAL.md` and `scripts/assistant_eval.py`: the golden set on a disposable KNT database, answer rate
+  and correctness.
 - `tests/integration/test_assistant_postgres.py` (needs `TEST_DATABASE_URL`): KNT seed, every tool on real data,
   numbers equal to the report functions, a write refused by the read-only runner, tenant isolation, the audit row
   and token counter, the 429 after 20 questions, ADV-06 on a real record, and every golden question answered by the

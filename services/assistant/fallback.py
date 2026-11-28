@@ -50,8 +50,8 @@ def _named_months(text: str, today: date) -> list[date]:
     return result
 
 
-def period(text: str, today: date) -> tuple[date, date]:
-    """The date range a question means: a named month, last month, this year, or this month (the default)."""
+def mentioned_period(text: str, today: date) -> tuple[date, date] | None:
+    """The date range a question names, or None when it names none (a follow-up then keeps the earlier period)."""
     lowered = text.lower()
     months = _named_months(text, today)
     if months:
@@ -59,12 +59,88 @@ def period(text: str, today: date) -> tuple[date, date]:
     if re.search(r'\blast month\b|\bprevious month\b', lowered):
         first = _month_start(today, 1)
         return first, _month_end(first)
+    if re.search(r'\bthis month\b|\bmonth to date\b|\bmtd\b', lowered):
+        first = _month_start(today)
+        return first, _month_end(first)
+    if re.search(r'\blast quarter\b|\blast (three|3) months\b|\bpast (three|3) months\b', lowered):
+        return _month_start(today, 3), _month_end(_month_start(today, 1))
     if re.search(r'\b(this|the) year\b|\byear to date\b|\bytd\b', lowered):
         return date(today.year, 1, 1), today
-    if re.search(r'\blast year\b', lowered):
+    if re.search(r'\blast year\b|\bprevious year\b', lowered):
         return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    return None
+
+
+def period(text: str, today: date) -> tuple[date, date]:
+    """The date range a question means: a named month, last month, this year, or this month (the default)."""
+    named = mentioned_period(text, today)
+    if named:
+        return named
     first = _month_start(today)
     return first, _month_end(first)
+
+
+NUMBER_WORDS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+                'eleven': 11, 'twelve': 12}
+
+
+def _months_back(text: str, default: int = 6) -> int:
+    found = re.search(r'\b(?:last|past|previous)\s+(\d{1,2}|' + '|'.join(NUMBER_WORDS) + r')\s+months?\b', text.lower())
+    if not found:
+        return 12 if re.search(r'\b(this|last|the) year\b|\btwelve months\b', text.lower()) else default
+    value = found.group(1)
+    return max(2, min(12, int(value) if value.isdigit() else NUMBER_WORDS[value]))
+
+
+AMOUNT = re.compile(r'(?:\brm|\bmyr)\s*([\d,]+(?:\.\d{1,2})?)\b|\b(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})\b',
+                    re.IGNORECASE)
+DOC_NUMBER = re.compile(r'\b([A-Za-z]{1,6}[-/]?\d{2,}[A-Za-z0-9/-]*|\d{3,}[-/][A-Za-z0-9/-]+)\b')
+NAME_TAIL = r'(?:\?|$|\s+(?:this|last|in|since|for|over|during|between|from)\b)'
+
+
+def find_filters(text: str, today: date) -> dict | None:
+    """Structured filters for find_document (an amount, a document number, a period), or None when there are none."""
+    lowered = text.lower()
+    filters: dict = {}
+    amount = AMOUNT.search(text)
+    if amount:
+        value = (amount.group(1) or amount.group(2)).replace(',', '')
+        if re.search(r'\b(over|above|more than|greater than|at least|exceeding|bigger than|larger than)\b', lowered):
+            filters['min_amount'] = value
+        elif re.search(r'\b(under|below|less than|at most|smaller than)\b', lowered):
+            filters['max_amount'] = value
+        else:
+            filters['amount'] = value
+    number = DOC_NUMBER.search(text)
+    if number and not (amount and number.start() >= amount.start() and number.end() <= amount.end()):
+        filters['number'] = number.group(1)[:40]
+    named = mentioned_period(text, today)
+    if named and (filters or re.search(r'\b(find|show|list|any)\b', lowered)):
+        filters['from_date'], filters['to_date'] = named
+    if not filters:
+        return None
+    if re.search(r'\b(bills?|purchases?|suppliers?|vendors?)\b', lowered):
+        filters['kind'] = 'purchases'
+    elif re.search(r'\b(invoices?|sales|customers?|clients?)\b', lowered):
+        filters['kind'] = 'sales'
+    contact = re.search(r'\bfrom\s+(?!last\b|this\b|the last\b)([A-Z][\w&.\'-]*(?:\s+[A-Z][\w&.\'-]*){0,4})', text)
+    if contact:
+        filters['contact'] = contact.group(1)[:80]
+    return filters
+
+
+def _history_supplier(text: str) -> str | None:
+    patterns = (r'\b(?:history|bills and payments|dealings|transactions)\s+(?:with|for|from)\s+(.+?)' + NAME_TAIL,
+                r'\b(?:have we|did we)\s+paid?\s+(?:to\s+)?(?!for\b)(.+?)' + NAME_TAIL,
+                r'\b(?:payments?|paid)\s+to\s+(.+?)' + NAME_TAIL,
+                r'\bhow much (?:have|did) we (?:pay|paid)\s+(?:to\s+)?(.+?)' + NAME_TAIL)
+    for pattern in patterns:
+        found = re.search(pattern, text, re.IGNORECASE)
+        if found:
+            name = re.sub(r'^(the|our)\s+', '', found.group(1).strip(' .,?'), flags=re.IGNORECASE)
+            if len(name) >= 2 and name.lower() not in {'suppliers', 'them', 'everyone', 'vendors', 'it'}:
+                return name[:80]
+    return None
 
 
 def compare_months(text: str, today: date) -> tuple[str, str]:
@@ -117,6 +193,8 @@ def _contact_name(text: str) -> str | None:
 
 
 EXPLAIN = re.compile(r'\b(explain|summar\w*|walk me through|what does .* (show|mean))\b')
+FORECAST = re.compile(r'\b(predict\w*|forecast\w*|projections?|projected|budget(?:ed)? for next|'
+                      r'will (?:we|our|it|the company) (?:make|earn|sell|have|be)|next (?:year|quarter))\b')
 REPORT_PAGES = {'insights', 'reports', 'dashboard'}
 
 
@@ -152,20 +230,68 @@ def route_question(question: str, context: dict, today: date) -> tuple[Tool, Arg
     explained = explain_report(lowered, context or {}, today)
     if explained:
         return pick(explained[0], **explained[1])
+    if FORECAST.search(lowered):
+        return None  # the books hold what happened; a forecast answered with this month's report would mislead
     document_id = (context or {}).get('documentId')
     if document_id and re.search(r'\b(why|explain|flag\w*|wrong|check\w*|problem|issue|exception|blocked|this document)\b',
                                  lowered):
         return pick('explain_document', document_id=str(document_id))
+    named = mentioned_period(text, today)
+    as_of = min(named[1], today) if named else today
+    if re.search(r'\btrial balance\b|\btb\b', lowered):
+        return pick('trial_balance', as_of=as_of)
+    if re.search(r'\b(tax|taxes|sst|gst)\b', lowered):
+        start, end = period(text, today)
+        return pick('recorded_tax_summary', from_date=start, to_date=end)
+    if re.search(r'\bcash ?flow\b|\bcash (?:in|out|movement)\b|\bmoney (?:in|out|coming in|going out)\b.*\b(month|monthly|'
+                 r'trend)\b|\bin and out\b', lowered):
+        return pick('cash_in_out_by_month', months=_months_back(text))
+    if re.search(r'\b(expense\w*|cost\w*|spend\w*|spent|overheads?)\b', lowered) and re.search(
+            r'\b(by|per|each|every)\s+(month|account|category)\b|\bmonthly\b|\bover time\b|\btrend\w*\b|'
+            r'\b(?:last|past|previous)\s+\w+\s+months\b|\bwhich accounts\b|\bmonth by month\b', lowered):
+        account = re.search(r'\bon\s+([a-z][a-z &/-]{1,40}?)\s+(?:each|per|by|every|over|monthly|in|this|last|the)\b',
+                            lowered)
+        word = account.group(1).strip() if account else None
+        return pick('expenses_by_account', months=_months_back(text),
+                    account=word if word and word not in {'average', 'the most', 'what'} else None)
+    if re.search(r'\bbank balances?\b|\bcash balances?\b|\bhow much cash\b|\bcash (?:do we have|on hand|in (?:the )?bank)\b|'
+                 r'\bmoney (?:do we have )?in (?:the |our )?bank\b|\bbalances? (?:of|in) (?:our|the|each) bank\b|'
+                 r'\bbank accounts?\b', lowered):
+        return pick('bank_balances', as_of=as_of)
+    if re.search(r'\b(sales|revenue|income|sold)\b.*\b(by|per|for each|split by|broken down by)\s+(customers?|clients?)\b',
+                 lowered):
+        start, end = period(text, today)
+        return pick('sales_by_customer', from_date=start, to_date=end)
+    if re.search(r'\b(purchases?|spend\w*|spent|costs?|expenses?|bought)\b.*\b(by|per|for each|split by|broken down by)\s+'
+                 r'(suppliers?|vendors?)\b', lowered):
+        start, end = period(text, today)
+        return pick('purchases_by_supplier', from_date=start, to_date=end)
     if re.search(r'\b(compare|compared|versus|vs\.?|higher|lower|increase\w*|decrease\w*|rise|rose|drop\w*|went up|'
                  r'went down|more than|less than)\b', lowered) and re.search(
                      r'\b(expense\w*|cost\w*|spend\w*|spent|income|sales|revenue|profit)\b', lowered):
         a, b = compare_months(text, today)
         return pick('compare_periods', period_a=a, period_b=b)
+    overdue_party = re.search(
+        r'\b(which|what|who|top|biggest|largest|main)\b.{0,30}\b(customers?|clients?|debtors?|suppliers?|vendors?|'
+        r'creditors?)\b.{0,40}\b(overdue|late|owe\w*|outstanding|chase|unpaid|behind)\b|\bwho (?:owes|still owes) us\b|'
+        r'\bwho do we (?:still )?owe\b|\b(?:biggest|top|largest) (?:debtors|creditors)\b|\bwho should (?:i|we) chase\b',
+        lowered)
+    if overdue_party:
+        suppliers = re.search(r'\b(suppliers?|vendors?|creditors?|who do we)\b', lowered)
+        return pick('top_overdue', kind='suppliers' if suppliers else 'customers')
     name = _contact_name(text)
     if name and re.search(r'\bowe[sd]?\b|\boutstanding\b|\bbalance\b', lowered):
         side = 'we_owe' if re.search(r'\bwe\s+owe\b', lowered) else 'owed_to_us' if re.search(
             r'\b(?:does|do|did)\s+.+\s+owe\b|\bowed?\s+(?:to us\s+)?by\b', lowered) else 'either'
         return pick('contact_balance', contact=name, side=side)
+    supplier = _history_supplier(text)
+    if supplier:
+        start, end = named or (None, None)
+        return pick('supplier_history', supplier=supplier, from_date=start, to_date=min(end, today) if end else None)
+    filters = find_filters(text, today)
+    if filters and (re.search(r'\b(find|search|look for|look up|where is|show|list|any|is there|which)\b', lowered)
+                    or 'number' in filters) and not re.search(r'\b(due|overdue)\b', lowered):
+        return pick('find_document', **filters)
     if re.search(r'\b(due|overdue|late|unpaid|outstanding|owe|owed|ageing|aging|to pay|to collect|collect)\b', lowered):
         receivable = re.search(r'\b(invoices?|customers?|receivables?|collect|owed to us|owe us)\b', lowered)
         overdue = bool(re.search(r'\b(overdue|late|unpaid|outstanding|ageing|aging)\b', lowered))

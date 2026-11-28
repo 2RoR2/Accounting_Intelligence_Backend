@@ -49,9 +49,11 @@ def test_flag_on_checks_the_budget_then_answers(monkeypatch, signed_in):
     monkeypatch.setenv('AI_ASSIST', 'on')
     seen = {}
     monkeypatch.setattr(routes, 'check_question_budget', lambda user, **limits: seen.update(limits))
-    monkeypatch.setattr(routes, 'ask', lambda user, question, context: {'answer': question, 'context': context})
+    monkeypatch.setattr(routes, 'ask', lambda user, question, context, history: {'answer': question, 'context': context,
+                                                                                 'history': history})
     body = routes.AskInput(question='  Which bills are due?  ', context={'page': 'today'})
-    assert routes.ask_question(ADMIN, body) == {'answer': 'Which bills are due?', 'context': {'page': 'today'}}
+    assert routes.ask_question(ADMIN, body) == {'answer': 'Which bills are due?', 'context': {'page': 'today'},
+                                               'history': []}
     assert seen['user_limit'] == 20 and seen['tenant_limit'] == 200
     assert routes.suggestions(ADMIN, page='Today')['suggestions'][0] == 'Which bills are due next week?'
 

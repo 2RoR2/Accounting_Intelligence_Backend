@@ -88,6 +88,9 @@ def model_payload(tool: Tool, ids: list[str], notes: list[str], ctx: ToolContext
             view['value'] = mask_text(masker, view['value'])
         facts.append(view)
     data: dict[str, Any] = {'tool': tool.name, 'facts': facts, 'notes': notes}
+    if tool.name == 'help_lookup' and ctx.help:
+        # The curated guide's own text (server-written, the same for every company): no figures, no company data.
+        data['guide'] = [{'title': item['title'], 'text': item['text']} for item in ctx.help[:2]]
     body = {'note': DATA_NOTE, 'data': data}
     encoded = json.dumps(body, ensure_ascii=False)
     while len(encoded) > max_chars and facts:
