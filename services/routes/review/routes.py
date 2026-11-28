@@ -95,3 +95,5 @@ def register(router, handlers):
     register_lanes(router)
     from .posting_preview import register as register_posting_preview  # Proposed journal before approval (P10).
     register_posting_preview(router)
+    from .account_suggestions import register as register_account_suggestions  # Suggested expense account (AI_ASSIST).
+    register_account_suggestions(router)
