@@ -26,6 +26,18 @@ run to `asOf`, which is the end of the month, or today for the current month (mo
   "currency": "MYR",
   "generatedAt": "2026-11-27T15:04:05+00:00",
 
+  // The primary "customers owe / we owe" figure (audit 29 Nov, #7; services/routes/reporting/owed.py), the same block
+  // as GET /api/home/summary → owed and the Business summary's position. total = posted control-account balance at
+  // asOf (as on the balance sheet); openItems = the ageing; unposted + onAccount explain the difference (note).
+  "owed": {
+    "asOf": "2026-11-29",
+    "receivables": { "total": "70950.13", "openItems": "71450.13", "unallocated": "500.00", "unposted": "0.00",
+      "onAccount": "500.00", "overdue": "35064.35", "overdueCount": 9, "openCount": 20, "definition": "posted_control_account",
+      "basis": "Posted balance at 29 Nov 2026, as on the balance sheet: …", "note": "Open invoices RM 71,450.13 less …",
+      "overdueBasis": "Open invoices past their due date at 29 Nov 2026 (ageing).", "buckets": { "current": "…" } },
+    "payables": { /* same shape */ }
+  },
+
   "forecast": {
     "kind": "projection",
     "basis": "Projection from recorded due dates: ...",          // show this text under the chart
