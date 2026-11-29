@@ -21,6 +21,17 @@ VALID = {
     'search_records': {'query': 'Pauh Builders', 'kind': 'purchases'},
     'search_document_text': {'query': 'electricity'},
     'explain_document': {'document_id': '00000000-0000-4000-8000-000000000001'},
+    'sales_by_customer': {'from_date': '2026-11-01', 'to_date': '2026-11-30'},
+    'purchases_by_supplier': {'from_date': '2026-11-01', 'to_date': '2026-11-30', 'limit': 5},
+    'expenses_by_account': {'months': 6, 'end_month': '2026-11', 'account': 'rent'},
+    'cash_in_out_by_month': {'months': 3},
+    'top_overdue': {'kind': 'both', 'limit': 3},
+    'trial_balance': {'as_of': '2026-11-27'},
+    'recorded_tax_summary': {'from_date': '2026-10-01', 'to_date': '2026-10-31'},
+    'find_document': {'number': 'INV-1042', 'min_amount': '100.00', 'kind': 'sales'},
+    'bank_balances': {},
+    'supplier_history': {'supplier': 'Pauh Builders Supply', 'from_date': '2026-01-01'},
+    'help_lookup': {'topic': 'credit note'},
 }
 # One field per tool that holds a date, an enum or a bounded number, and a value it must refuse.
 BAD_VALUES = {
@@ -35,6 +46,17 @@ BAD_VALUES = {
     'search_records': [('kind', 'all tenants'), ('query', 'a'), ('query', 'q' * 81)],
     'search_document_text': [('query', ''), ('query', 'z' * 81)],
     'explain_document': [('document_id', "1 OR 1=1"), ('document_id', 'not-a-uuid')],
+    'sales_by_customer': [('limit', 13), ('from_date', '1999-01-01'), ('to_date', '2026-10-01')],
+    'purchases_by_supplier': [('limit', 0), ('to_date', 'yesterday')],
+    'expenses_by_account': [('months', 1), ('months', 13), ('end_month', '2026-13'), ('account', 'x' * 61)],
+    'cash_in_out_by_month': [('months', 30), ('end_month', 'November')],
+    'top_overdue': [('kind', 'all companies'), ('limit', 9)],
+    'trial_balance': [('as_of', '2010-01-01')],
+    'recorded_tax_summary': [('from_date', 'last month'), ('to_date', '2026-09-01')],
+    'find_document': [('amount', '-5'), ('min_amount', '1e20'), ('kind', 'everything'), ('number', 'n' * 41)],
+    'bank_balances': [('as_of', '2040-01-01')],
+    'supplier_history': [('supplier', 's'), ('to_date', '2025-01-01')],
+    'help_lookup': [('topic', 'x'), ('topic', 't' * 121)],
 }
 
 

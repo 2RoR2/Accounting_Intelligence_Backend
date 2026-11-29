@@ -134,6 +134,10 @@ class ToolContext:
     flags: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     document_text: bool = False
+    # How the first tool's facts are best drawn (ToolContext.view); fact ids only, never values.
+    views: list[dict] = field(default_factory=list)
+    # Entries help_lookup found in the curated guide (services/assistant/help/*.md): trusted, server-written text.
+    help: list[dict] = field(default_factory=list)
 
     @property
     def tenant(self):
@@ -155,6 +159,26 @@ class ToolContext:
 
     def note(self, text: str) -> None:
         self.notes.append(text)
+
+    def view(self, kind: str, title: str, items: list[dict], *, total: str | None = None,
+             columns: list[str] | None = None, months: list[str] | None = None,
+             series: list[dict] | None = None) -> None:
+        """Record how these facts are best drawn. ``items`` are {"factId", "label", "sub"?}; labels are text the
+        tool already passed through ``untrusted``. A view refers to facts by id only, so the numbers it shows are
+        always the facts' own values."""
+        items = [item for item in items if item.get('factId')]
+        if not items and not series:
+            return
+        view: dict[str, Any] = {'kind': kind, 'title': title[:120], 'items': items[:15]}
+        if total:
+            view['totalFactId'] = total
+        if columns:
+            view['columns'] = columns[:4]
+        if months:
+            view['months'] = months[:12]
+        if series:
+            view['series'] = [{'name': s['name'][:60], 'factIds': list(s['factIds'])[:12]} for s in series[:3]]
+        self.views.append(view)
 
 
 def _clean_schema(node):
@@ -637,3 +661,9 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
          'Why a document is flagged: readiness reasons, risk level, open exceptions and failing checks.',
          ExplainDocumentArgs, explain_document),
 )}
+
+# The smart-ask tools (sales/purchases splits, trends, overdue by contact, trial balance, recorded tax, find,
+# bank balances, supplier history, the help guide). Imported last: that module builds on the helpers above.
+from services.assistant.books_tools import MORE_TOOLS
+
+TOOLS.update({tool.name: tool for tool in MORE_TOOLS})

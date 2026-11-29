@@ -50,9 +50,17 @@ def test_the_agent_answer_has_no_double_negative(fake_tools, monkeypatch):
     provider = FakeProvider(
         reply(calls=[tool_call('compare_periods', {'period_a': '2026-10', 'period_b': '2026-11'})]),
         answer('Income fell by {{f1}} from October to November.', ['f1']))
-    result = ask(USER, 'Explain this report', {'page': 'insights', 'period': '2026-11'}, environ={'AI_ASSIST': 'on'},
+    result = ask(USER, 'Explain this report', {'page': 'insights', 'period': '2026-11'},
+                 environ={'AI_ASSIST': 'on', 'AI_ASSIST_ROUTE_FIRST': 'off'},
                  providers=[provider], connect_fn=FakeConnect(), today=TODAY)
     assert result['fallback'] is False and result['refused'] is False
     assert result['answer'] == 'Income fell by RM 2,200.70 from October to November.'
     # The fact itself is unchanged: the signed value still goes to the panel and the audit.
     assert result['facts'][0]['value'] == '-2200.70'
+
+    # Routed (the default): the server runs compare_periods itself and the model only words the answer.
+    provider = FakeProvider(answer('Income fell by {{f1}} from October to November.', ['f1']))
+    result = ask(USER, 'Explain this report', {'page': 'insights', 'period': '2026-11'}, environ={'AI_ASSIST': 'on'},
+                 providers=[provider], connect_fn=FakeConnect(), today=TODAY)
+    assert result['answer'] == 'Income fell by RM 2,200.70 from October to November.'
+    assert len(provider.requests) == 1 and provider.requests[0]['tools'] is None

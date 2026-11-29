@@ -172,7 +172,8 @@ def test_inbox_proposes_each_kind_with_existing_endpoints(books, capsys):
         for action in entry['actions']:
             assert action['method'] in {'POST', 'LINK', 'COPY', 'MAILTO'}
             if action['method'] == 'POST':
-                assert action['path'].startswith(('/api/erp/contacts', '/api/documents/', '/api/bank/'))
+                assert action['path'].startswith(('/api/erp/contacts', '/api/documents/', '/api/bank/',
+                                                       '/api/review/anomalies/'))
 
 
 def test_reading_the_inbox_and_shields_writes_nothing(books):

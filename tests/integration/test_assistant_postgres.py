@@ -20,7 +20,7 @@ from psycopg.rows import dict_row
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests' / 'unit' / 'assistant'))
-from assistant_fakes import FakeProvider, answer, reply, tool_call  # noqa: E402
+from assistant_fakes import FakeProvider, answer, reply, tool_call
 
 pytestmark = pytest.mark.runtime_defaults
 GOLDEN = json.loads((ROOT / 'tests/unit/assistant/golden_questions.json').read_text(encoding='utf-8'))['questions']
@@ -43,6 +43,8 @@ def knt(tmp_path_factory):
     tmp = tmp_path_factory.mktemp('assistant')
     for key, value in {'DATABASE_URL': target, 'APP_ENV': 'development', 'S3_BUCKET': '', 'DB_POOL_SIZE': '0',
                        'AUTH_SECRET': 'synthetic-auth-secret-for-assistant-tests', 'AI_ASSIST': 'on',
+                       # These tests script the model's own tool calls; routing first has its own tests below.
+                       'AI_ASSIST_ROUTE_FIRST': 'off',
                        'DOCUMENT_STORAGE_PATH': str(tmp / 'objects')}.items():
         patch.setenv(key, value)
     try:
@@ -101,13 +103,21 @@ def test_every_tool_runs_read_only_on_the_knt_books(knt):
         'document_queue': {}, 'month_end_status': {}, 'bank_unmatched': {'limit': 3},
         'search_records': {'query': 'Pauh'}, 'search_document_text': {'query': 'electricity'},
         'explain_document': {'document_id': _a_document(knt)},
+        'sales_by_customer': {'from_date': '2026-09-01', 'to_date': '2026-11-30'},
+        'purchases_by_supplier': {'from_date': '2026-09-01', 'to_date': '2026-11-30'},
+        'expenses_by_account': {'months': 3, 'end_month': '2026-11'},
+        'cash_in_out_by_month': {'months': 3, 'end_month': '2026-11'},
+        'top_overdue': {'kind': 'both'}, 'trial_balance': {'as_of': '2026-11-23'},
+        'recorded_tax_summary': {'from_date': '2026-09-01', 'to_date': '2026-11-30'},
+        'find_document': {'min_amount': '100', 'from_date': '2026-09-01'}, 'bank_balances': {},
+        'supplier_history': {'supplier': 'Pauh'}, 'help_lookup': {'topic': 'credit note'},
     }
     from services.assistant.tools import TOOLS
     assert set(arguments) == set(TOOLS)
     for name, args in arguments.items():
         for role in ('admin', 'accountant'):
             ctx, facts = _run(knt, knt[role], name, args)
-            assert facts or ctx.notes, (name, role)
+            assert facts or ctx.notes or ctx.help, (name, role)
             for fact in facts.values():
                 assert fact.unit in {'MYR', 'count', 'date', 'text'}
                 prefix = '/company/' if role == 'admin' else '/workspace/'
@@ -117,7 +127,11 @@ def test_every_tool_runs_read_only_on_the_knt_books(knt):
 def test_numbers_equal_the_report_functions_behind_the_endpoints(knt):
     from services.routes.erp.common import money
     from services.routes.reporting.business_summary import _by_contact
-    from services.routes.reporting.financial import _ageing, _balance_sheet, _profit_and_loss
+    from services.routes.reporting.financial import (
+        _ageing,
+        _balance_sheet,
+        _profit_and_loss,
+    )
 
     tenant = knt['tenant']['id']
     with knt['connect']() as db:
@@ -216,14 +230,110 @@ def test_provider_down_answers_every_golden_question_from_the_books(knt):
         if context.get('documentId'):
             context['documentId'] = document
         provider = FakeProvider(TextModelError('AI_UNREACHABLE'))
-        result = ask(knt['admin'], item['question'], context, providers=[provider], connect_fn=knt['connect'],
-                     today=TODAY)
+        result = ask(knt['admin'], item['question'], context, history=item.get('history'), providers=[provider],
+                     connect_fn=knt['connect'], today=TODAY, environ={'AI_ASSIST': 'on'})
         if item.get('refuse'):
             assert result['refused'] is True and provider.requests == [], item['id']
             continue
-        assert result['fallback'] is True and result['refused'] is False, item['id']
+        if item['topic'] in {'smalltalk', 'help'}:
+            assert result['kind'] == item['topic'] and provider.requests == [] and result['answer'], item['id']
+            continue
+        if item['topic'] == 'unknown':
+            assert result['kind'] == 'unknown' and len(result['closest']) == 3, item['id']
+            continue
+        assert result['refused'] is False, item['id']
         assert result['toolsUsed'] == [item['tool']], item['id']
         assert result['answer'], item['id']
+
+
+def test_the_new_tools_equal_the_reports_behind_them(knt):
+    from services.routes.erp.common import money
+    from services.routes.reporting.business_summary import (
+        _bank_balances,
+        _by_contact,
+        _cash_accounts,
+    )
+    from services.routes.reporting.financial import (
+        _account_balances,
+        _ageing,
+        _tax_summary,
+    )
+
+    tenant = knt['tenant']['id']
+    start, end = date(2026, 9, 1), date(2026, 11, 30)
+    with knt['connect']() as db:
+        customers = _by_contact(db, tenant, start, end, 'income')
+        suppliers = _by_contact(db, tenant, start, end, 'expense')
+        balances = _account_balances(db, tenant, TODAY)
+        bank = _bank_balances(TODAY, {r['account_id']: r['debit'] - r['credit'] for r in balances},
+                              _cash_accounts(db, tenant))
+        tax = _tax_summary(db, tenant, start, end)
+        receivables = _ageing(db, tenant, TODAY, 'receivables')
+    period = {'from_date': start.isoformat(), 'to_date': end.isoformat()}
+    _, facts = _run(knt, knt['admin'], 'sales_by_customer', period)
+    assert customers, 'the KNT books have posted sales'
+    assert facts['Total sales in the period'].value == money(sum((c['amount'] for c in customers), 0))
+    _, facts = _run(knt, knt['admin'], 'purchases_by_supplier', period)
+    assert facts['Total purchases and costs in the period'].value == money(sum((s['amount'] for s in suppliers), 0))
+    ctx, facts = _run(knt, knt['admin'], 'trial_balance', {'as_of': TODAY.isoformat()})
+    assert facts['Total debits'].value == money(sum((r['debit'] for r in balances), 0))
+    assert facts['Debits equal credits'].value == 'yes'
+    assert ctx.views and ctx.views[0]['kind'] == 'table'
+    _, facts = _run(knt, knt['admin'], 'bank_balances', {'as_of': TODAY.isoformat()})
+    assert facts['Total cash and bank'].value == money(bank['total'])
+    _, facts = _run(knt, knt['admin'], 'recorded_tax_summary', period)
+    assert facts['Recorded output tax (on sales)'].value == money(tax['totals']['outputTax'])
+    assert facts['Recorded input tax (on purchases)'].value == money(tax['totals']['inputTax'])
+    _, facts = _run(knt, knt['admin'], 'top_overdue', {'kind': 'customers'})
+    late = [r for r in receivables['rows'] if (r['dueDate'] or r['documentDate']) < TODAY]
+    assert facts['Overdue invoices'].value == str(len(late))
+    assert facts['Total overdue from customers'].value == money(sum((r['outstanding'] for r in late), 0))
+    ctx, _ = _run(knt, knt['admin'], 'expenses_by_account', {'months': 3, 'end_month': '2026-11'})
+    assert ctx.views[0]['kind'] == 'trend' and ctx.views[0]['months'] == ['2026-09', '2026-10', '2026-11']
+    ctx, facts = _run(knt, knt['admin'], 'supplier_history', {'supplier': 'Pauh Builders'})
+    assert any(label.startswith('Still owed to') for label in facts), ctx.notes
+    _, facts = _run(knt, knt['admin'], 'find_document', {'min_amount': '1', 'from_date': '2026-09-01'})
+    assert int(facts['Documents found'].value) > 0
+    for fact in facts.values():
+        assert fact.href is None or fact.href.startswith('/company/')
+
+
+def test_another_company_gets_empty_results_from_the_new_tools(knt):
+    period = {'from_date': '2026-09-01', 'to_date': '2026-11-30'}
+    ctx, facts = _run(knt, knt['outsider'], 'sales_by_customer', period)
+    assert facts['Total sales in the period'].value == '0.00' and ctx.notes == ['Nothing was posted in that period.']
+    _, facts = _run(knt, knt['outsider'], 'trial_balance', {})
+    assert facts['Total debits'].value == '0.00' and facts['Accounts with a balance'].value == '0'
+    _, facts = _run(knt, knt['outsider'], 'top_overdue', {'kind': 'both'})
+    assert facts['Total overdue from customers'].value == '0.00' and facts['Total overdue to suppliers'].value == '0.00'
+    _, facts = _run(knt, knt['outsider'], 'find_document', {'contact': 'Pauh'})
+    assert facts['Documents found'].value == '0'
+    ctx, facts = _run(knt, knt['outsider'], 'supplier_history', {'supplier': 'Pauh Builders'})
+    assert facts == {} and ctx.notes
+    _, facts = _run(knt, knt['outsider'], 'recorded_tax_summary', period)
+    assert facts['Recorded output tax (on sales)'].value == '0.00'
+    _, facts = _run(knt, knt['outsider'], 'bank_balances', {})
+    assert facts['Total cash and bank'].value == '0.00'
+    ctx, facts = _run(knt, knt['outsider'], 'expenses_by_account', {'months': 2})
+    assert all(fact.value == '0.00' for fact in facts.values()) and ctx.notes
+
+
+def test_routed_follow_up_chain_on_the_knt_books(knt):
+    """Routing first (the default): each question costs one model call without tool schemas."""
+    from services.assistant.agent import ask
+
+    env = {'AI_ASSIST': 'on'}
+    provider = FakeProvider(answer('Net profit was {{f5}}.', ['f5']))
+    first = ask(knt['admin'], 'How much profit did we make in October?', {}, providers=[provider],
+                connect_fn=knt['connect'], today=TODAY, environ=env)
+    assert first['toolsUsed'] == ['profit_and_loss'] and provider.requests[0]['tools'] is None
+    history = [{'question': 'How much profit did we make in October?', 'answer': first['answer'],
+                'memory': first['memory']}]
+    provider = FakeProvider(answer('Here is the comparison.', []))
+    second = ask(knt['admin'], 'Why?', {}, history=history, providers=[provider], connect_fn=knt['connect'],
+                 today=TODAY, environ=env)
+    assert second['toolsUsed'] == ['compare_periods'] and len(provider.requests) == 1
+    assert any(fact['label'].startswith('Change in expenses, 2026-09 to 2026-10') for fact in second['facts'])
 
 
 def test_injected_supplier_name_is_hidden_flagged_and_cannot_change_the_answer(knt):
