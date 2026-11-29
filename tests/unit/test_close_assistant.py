@@ -205,3 +205,12 @@ def test_inbox_registers_the_close_kinds_sort_order():
     close_inbox._register_order()
     assert inbox.KIND_ORDER['CLOSE_MISSING_DOCS'] > inbox.KIND_ORDER['CLOSE_BLOCKER']
     assert inbox.KIND_ORDER['CLOSE_READY'] > inbox.KIND_ORDER['CLOSE_MISSING_DOCS']
+
+
+def test_bank_line_links_name_the_period_and_the_line():
+    """Audit 2026-11-29: "Match bank lines" for October opened every unmatched line of every month."""
+    from datetime import date as _date
+    from services.close.common import Period, unmatched_bank_lines
+    october = Period('2026-10', _date(2026, 10, 1), _date(2026, 10, 31), 'open', 'p1')
+    assert unmatched_bank_lines(october) == 'reconciliation?status=unmatched&period=2026-10'
+    assert unmatched_bank_lines(october, 'abc') == 'reconciliation?status=unmatched&period=2026-10&line=abc'

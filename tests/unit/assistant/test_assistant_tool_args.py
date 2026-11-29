@@ -32,6 +32,10 @@ VALID = {
     'bank_balances': {},
     'supplier_history': {'supplier': 'Pauh Builders Supply', 'from_date': '2026-01-01'},
     'help_lookup': {'topic': 'credit note'},
+    'financial_ratio': {'ratio': 'gross_margin', 'from_date': '2026-01-01', 'to_date': '2026-11-27'},
+    'next_steps': {},
+    'collections_status': {},
+    'close_readiness': {},
 }
 # One field per tool that holds a date, an enum or a bounded number, and a value it must refuse.
 BAD_VALUES = {
@@ -57,6 +61,8 @@ BAD_VALUES = {
     'bank_balances': [('as_of', '2040-01-01')],
     'supplier_history': [('supplier', 's'), ('to_date', '2025-01-01')],
     'help_lookup': [('topic', 'x'), ('topic', 't' * 121)],
+    'financial_ratio': [('ratio', 'tax_rate'), ('ratio', "x'; DROP TABLE ledger_accounts; --"),
+                        ('from_date', '1999-01-01'), ('to_date', '2025-12-31')],
 }
 
 

@@ -1,6 +1,8 @@
-"""The 70-question golden set: every question is answered the expected way before any model call (the router or the
-follow-up resolver picks the expected tool, small talk and guide questions are recognised, must-refuse questions are
-refused, unknown questions get "not yet"), and every page suggestion is answerable without the model."""
+"""The golden set: every question is answered the expected way before any model call (the router or the follow-up
+resolver picks the expected tool, small talk and guide questions are recognised, must-refuse questions are refused,
+unknown questions get "not yet"; ask v3: general-guidance questions go to general guidance, multi-part questions are
+split into the expected tools, off-topic questions get the friendly redirect), and every page suggestion is
+answerable without the model."""
 import json
 from collections import Counter
 from pathlib import Path
@@ -22,6 +24,8 @@ def test_golden_set_covers_every_topic():
     topics = Counter(item['topic'] for item in GOLDEN)
     assert topics['books'] >= 30 and topics['follow-up'] >= 5 and topics['smalltalk'] >= 4
     assert topics['help'] >= 5 and topics['refusal'] >= 5 and topics['unknown'] >= 2
+    assert topics['general'] >= 10 and topics['multi'] >= 6 and topics['offtopic'] >= 4
+    assert sum(1 for item in GOLDEN if item.get('v3')) >= 12
     from services.assistant.tools import TOOLS
     asked = {item['tool'] for item in GOLDEN if item.get('tool')}
     # Every tool except the guide (asked through help questions) is the expected tool of at least one question.
@@ -54,6 +58,21 @@ def test_small_talk_guide_and_unknown_questions(item):
         assert planned['kind'] == 'help' and planned['entry'].id == item['help']
     else:
         assert planned == {'kind': 'open'}
+
+
+@pytest.mark.parametrize('item', [q for q in GOLDEN if q['topic'] in {'general', 'offtopic'}], ids=lambda q: q['id'])
+def test_general_and_off_topic_questions(item):
+    planned = _plan(item)
+    assert planned['kind'] == ('general' if item['topic'] == 'general' else 'offtopic'), item['id']
+
+
+@pytest.mark.parametrize('item', [q for q in GOLDEN if q['topic'] == 'multi'], ids=lambda q: q['id'])
+def test_multi_part_questions_are_split_into_the_expected_tools(item):
+    planned = _plan(item)
+    assert planned['kind'] == 'multi', item['id']
+    tools = [part['tool'].name for part in planned['parts'] if part['kind'] == 'tool']
+    assert tools == item['tools'] and len(tools) <= 3
+    assert any(part['kind'] == 'general' for part in planned['parts']) is item['general']
 
 
 @pytest.mark.parametrize('item', [q for q in GOLDEN if q.get('refuse')], ids=lambda q: q['id'])

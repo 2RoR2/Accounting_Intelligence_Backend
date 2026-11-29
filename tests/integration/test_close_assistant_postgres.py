@@ -173,7 +173,7 @@ def test_checklist_score_and_blocking_checks(books):
     assert checks['recurring_present']['blocking'] is False and checks['contact_balances']['blocking'] is False
     for check in checks.values():
         assert (check['fix'] is None) == (check['status'] == 'pass'), check
-    assert checks['bank_matched']['fix']['path'] == 'reconciliation?status=unmatched'
+    assert checks['bank_matched']['fix']['path'].startswith('reconciliation?status=unmatched&period=')
     assert '9901' in checks['reconciliation_done']['detail'] and '000026119901' not in json.dumps(close)
     assert close['signOff']['allowed'] is False and close['signOff']['history'] == []
 

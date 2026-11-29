@@ -69,7 +69,9 @@ def _invoice(row, event, as_of: date) -> dict:
     days = (as_of - due).days
     total = event['amount'] if event else row['outstanding']
     paid = max(ZERO, total - row['outstanding'])
-    return {'id': row['itemId'], 'source': row['source'], 'number': row['documentNumber'], 'date': row['documentDate'],
+    # documentType lets the page link a typed item to its own page (invoice or debit note); audit 2026-11-29.
+    return {'id': row['itemId'], 'source': row['source'], 'documentType': event['type'] if event else None,
+            'number': row['documentNumber'], 'date': row['documentDate'],
             'dueDate': row['dueDate'], 'total': total, 'paid': paid, 'outstanding': row['outstanding'],
             'daysOverdue': max(days, 0), 'overdue': days > 0, 'bucket': row['bucket']}
 

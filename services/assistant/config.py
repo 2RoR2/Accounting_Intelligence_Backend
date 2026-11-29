@@ -13,7 +13,8 @@ from services.extraction.ai.text_llm import (
 
 DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
 GROQ_HOST = 'api.groq.com'
-MAX_ROUNDS = 3
+MAX_ROUNDS = 2  # two tool rounds + one strict final call: at most MAX_MODEL_CALLS per question
+MAX_MODEL_CALLS = 3
 MAX_TOOL_CALLS = 4
 MAX_TOKENS_PER_CALL = 1200
 MAX_FACTS = 40

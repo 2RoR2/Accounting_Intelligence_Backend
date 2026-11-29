@@ -162,7 +162,7 @@ class ToolContext:
 
     def view(self, kind: str, title: str, items: list[dict], *, total: str | None = None,
              columns: list[str] | None = None, months: list[str] | None = None,
-             series: list[dict] | None = None) -> None:
+             series: list[dict] | None = None, formula: str | None = None) -> None:
         """Record how these facts are best drawn. ``items`` are {"factId", "label", "sub"?}; labels are text the
         tool already passed through ``untrusted``. A view refers to facts by id only, so the numbers it shows are
         always the facts' own values."""
@@ -178,6 +178,8 @@ class ToolContext:
             view['months'] = months[:12]
         if series:
             view['series'] = [{'name': s['name'][:60], 'factIds': list(s['factIds'])[:12]} for s in series[:3]]
+        if formula:
+            view['formula'] = formula[:160]  # server-written text (a ratio's formula), never model text
         self.views.append(view)
 
 
@@ -667,3 +669,8 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
 from services.assistant.books_tools import MORE_TOOLS
 
 TOOLS.update({tool.name: tool for tool in MORE_TOOLS})
+
+# Ask v3: ratios worked out by the server, and the AI Inbox, collections and close assistant (read only).
+from services.assistant.insight_tools import INSIGHT_TOOLS
+
+TOOLS.update({tool.name: tool for tool in INSIGHT_TOOLS})

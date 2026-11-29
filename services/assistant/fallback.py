@@ -187,15 +187,82 @@ def _contact_name(text: str) -> str | None:
         found = re.search(pattern, text, re.IGNORECASE)
         if found:
             name = re.sub(r'^(the|our|us)\s+', '', found.group(1).strip(' .,?'), flags=re.IGNORECASE)
-            if len(name) >= 2 and name.lower() not in {'us', 'we', 'them', 'anyone', 'people', 'suppliers', 'customers'}:
+            if len(name) >= 2 and name.lower() not in GROUPS and not NOT_A_NAME.search(name):
                 return name[:80]
     return None
+
+
+# Words that make a captured phrase a description, not a contact: "How much do customers owe us that is overdue?"
+# used to look up a customer called "that is overdue" and answer "nothing overdue" (deep audit, 29 Nov 2026).
+GROUPS = {'us', 'we', 'them', 'anyone', 'people', 'suppliers', 'customers', 'clients', 'debtors', 'creditors',
+          'vendors', 'everyone', 'anybody', 'all customers', 'all suppliers', 'our customers', 'our suppliers'}
+NOT_A_NAME = re.compile(r'^(?:that|which|who|what|in total|altogether|overall|so far|now|today|right now|all|any)\b|'
+                        r'\b(?:overdue|outstanding|late|past due|unpaid|in total|altogether|this month|last month|'
+                        r'customers?|clients?|suppliers?|vendors?|debtors?|creditors?)\b', re.IGNORECASE)
 
 
 EXPLAIN = re.compile(r'\b(explain|summar\w*|walk me through|what does .* (show|mean))\b')
 FORECAST = re.compile(r'\b(predict\w*|forecast\w*|projections?|projected|budget(?:ed)? for next|'
                       r'will (?:we|our|it|the company) (?:make|earn|sell|have|be)|next (?:year|quarter))\b')
 REPORT_PAGES = {'insights', 'reports', 'dashboard'}
+
+# Ask v3: ratios the server works out, "what should I do next?", collections and close readiness.
+RATIO_PATTERNS = (
+    ('gross_margin', re.compile(r'\bgross (?:profit )?margins?\b|\bgross profit (?:percentage|ratio)\b')),
+    ('net_margin', re.compile(r'\b(?:net |profit |net profit )?margins?\b')),
+    ('working_capital', re.compile(r'\bworking capital\b')),
+    ('current_ratio', re.compile(r'\bcurrent ratio\b|\bquick ratio\b|\bliquidity\b|\bliquid\b')),
+    ('debtor_days', re.compile(r'\bdebtors? days\b|\bdays sales outstanding\b|\bdso\b|\b(?:debt )?collection period\b|'
+                               r'\bhow long (?:do|does it take) (?:our )?customers (?:take )?to pay\b')),
+    ('creditor_days', re.compile(r'\bcreditors? days\b|\bdays payables? outstanding\b|\bdpo\b|'
+                                 r'\bhow long (?:do|does it take) (?:we|us) (?:take )?to pay\b')),
+)
+NEXT_STEPS = re.compile(r"\bwhat should (?:i|we) (?:do|work on|focus on|look at|tackle|check|prioriti[sz]e)\b|"
+                        r"\bwhat(?:'s| is) next\b|\bnext steps?\b|\bneeds? (?:my |our )?attention\b|"
+                        r"\bwhat to do (?:today|next|first)\b|\bpriorit\w*\b|\bwhere should (?:i|we) start\b|"
+                        r"\b(?:anything|what(?:'s| is)) urgent\b|\bto-?do list\b|\bai inbox\b|\binbox\b")
+COLLECTIONS = re.compile(r'\bcollections?\b|\bpromise[sd]? to pay\b|\bbroken promises?\b|\bpromises?\b.{0,30}\bpay\w*\b|'
+                         r'\bdisput\w*\b|\bwho (?:should|do) (?:i|we) chase first\b|\bchasing\b')
+CLOSE_READY = re.compile(r"\bready to (?:close|sign off)\b|\bcan (?:we|i) (?:close|sign off)\b|\bclose readiness\b|"
+                         r"\bblock\w* (?:the )?(?:month[- ]end )?clos\w*\b|\bclose blockers?\b|"
+                         r"\b(?:stopping|preventing) (?:us from )?(?:the )?(?:month[- ]end )?clos\w*\b|"
+                         r"\bwhy can'?t (?:we|i) close\b|\bsign[- ]?off\b|\bmissing documents\b|\bclose checklist\b|"
+                         r"\bclose assistant\b")
+WHY_CHANGE = re.compile(r"\bwhy\b|\bhow come\b|\bwhat (?:caused|drove|explains)\b")
+CHANGE_SUBJECT = re.compile(r'\b(profit|income|sales|revenue|expense\w*|costs?|spend\w*|spent)\b')
+
+
+def strong_route(question: str) -> tuple[Tool, Args] | None:
+    """Close readiness, collections and next steps: asked as "what is ...?" they are still about this company
+    ("What is blocking the month-end close?"), so they are routed before the guide is consulted."""
+    lowered = ' '.join((question or '').split()).lower()
+    for name, pattern in (('close_readiness', CLOSE_READY), ('collections_status', COLLECTIONS),
+                          ('next_steps', NEXT_STEPS)):
+        if pattern.search(lowered):
+            tool = TOOLS[name]
+            return tool, tool.args.model_validate({})
+    return None
+
+
+def route_v3(text: str, lowered: str, today: date) -> tuple[str, dict] | None:
+    """Ratios, next steps, collections, close readiness and "why did X change?" (compare with the month before)."""
+    for ratio, pattern in RATIO_PATTERNS:
+        if pattern.search(lowered):
+            named = mentioned_period(text, today)
+            if ratio in {'gross_margin', 'net_margin'}:
+                start, end = named if named else (date(today.year, 1, 1), today)
+                return 'financial_ratio', {'ratio': ratio, 'from_date': start, 'to_date': min(end, today)}
+            return 'financial_ratio', {'ratio': ratio, 'to_date': min(named[1], today) if named else None}
+    if CLOSE_READY.search(lowered):
+        return 'close_readiness', {}
+    if COLLECTIONS.search(lowered):
+        return 'collections_status', {}
+    if NEXT_STEPS.search(lowered):
+        return 'next_steps', {}
+    if WHY_CHANGE.search(lowered) and CHANGE_SUBJECT.search(lowered):
+        a, b = compare_months(text, today)
+        return 'compare_periods', {'period_a': a, 'period_b': b}
+    return None
 
 
 def explain_report(lowered: str, context: dict, today: date) -> tuple[str, dict] | None:
@@ -236,6 +303,9 @@ def route_question(question: str, context: dict, today: date) -> tuple[Tool, Arg
     if document_id and re.search(r'\b(why|explain|flag\w*|wrong|check\w*|problem|issue|exception|blocked|this document)\b',
                                  lowered):
         return pick('explain_document', document_id=str(document_id))
+    v3 = route_v3(text, lowered, today)
+    if v3:
+        return pick(v3[0], **v3[1])
     named = mentioned_period(text, today)
     as_of = min(named[1], today) if named else today
     if re.search(r'\btrial balance\b|\btb\b', lowered):

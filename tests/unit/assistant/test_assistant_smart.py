@@ -23,7 +23,7 @@ from services.extraction.ai.text_llm import TextModelError
 
 ENV = {'AI_ASSIST': 'on'}
 KEYS = {'answer', 'facts', 'citations', 'refused', 'fallback', 'suggestions', 'auditId', 'toolsUsed', 'model', 'kind',
-        'capabilities', 'help', 'closest', 'visual', 'memory'}
+        'capabilities', 'help', 'closest', 'visual', 'memory', 'sections', 'general'}
 OCTOBER = {'tool': 'profit_and_loss', 'args': {'from_date': '2026-10-01', 'to_date': '2026-10-31'}}
 HISTORY = [{'question': 'How much profit did we make in October? Email me at boss@knt.test',
             'answer': 'Net profit in October was RM 4,120.50.', 'memory': OCTOBER}]
@@ -124,7 +124,7 @@ def test_the_model_can_look_up_the_guide_and_sees_only_its_text():
     """help_lookup is a real tool (no database). Its result reaches the model as guide text, never as facts."""
     provider = FakeProvider(reply(calls=[tool_call('help_lookup', {'topic': 'credit note'})]),
                             answer('A credit note lowers what you owe a supplier.', []))
-    result = ask_agent(USER, 'Tell me something about supplier credits', {},
+    result = ask_agent(USER, 'Anything I should know about supplier credits for us', {},
                        environ={**ENV, 'AI_ASSIST_ROUTE_FIRST': 'off'}, providers=[provider],
                        connect_fn=FakeConnect(), today=TODAY)
     payload = json.loads(provider.requests[1]['messages'][-1]['content'])['data']

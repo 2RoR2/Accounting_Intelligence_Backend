@@ -8,6 +8,10 @@ tests/unit/assistant/golden_questions.json through services.assistant.agent.ask 
 * answered: a books, follow-up, guide or small-talk question got a real answer (figures, or a "nothing found" note,
   a guide entry, or a friendly reply), not "not yet" and not a refusal.
 
+Ask v3 topics: general (general guidance; offline the model is down, so the closest guide entry or "not yet" is the
+expected fallback and "answered" counts a guide entry), multi (the expected tools ran in order and every books part
+has its own section), offtopic (the friendly redirect, no model and no tool).
+
 Offline (the default) no model is called: the provider is a stub that fails, so every answer comes from routing,
 the guide, small talk or the deterministic fallback. With --live the configured providers are used (AI_PROVIDERS,
 AI_ASSIST_MODEL, ...), with a pause between questions for free-tier rate limits.
@@ -85,10 +89,29 @@ def _load_knt(target: str, folder: Path):
     return connect, admin, str(document['id']) if document else None
 
 
-def score(item: dict, result: dict) -> tuple[bool, bool, str]:
+def score(item: dict, result: dict, live: bool = False) -> tuple[bool, bool, str]:
     """(correct, answered, what happened) for one golden question."""
     topic = item['topic']
     first = result['toolsUsed'][0] if result['toolsUsed'] else None
+    if topic == 'offtopic':
+        from services.assistant.general import OFF_TOPIC_REPLY
+        ok = result['kind'] == 'smalltalk' and result['answer'] == OFF_TOPIC_REPLY and not result['toolsUsed']
+        return ok, ok, 'off-topic redirect' if ok else result['kind']
+    if topic == 'general':
+        if result['kind'] == 'general':
+            return True, True, 'general guidance' + (f" ({result['model']})" if result['model'] else '')
+        offline_ok = not live and result['fallback'] and result['kind'] in {'help', 'unknown'}
+        shown = f"fallback: {result['kind']}" + (f" {(result['help'] or {}).get('id')}" if result['help'] else '')
+        return offline_ok, result['kind'] == 'help', shown
+    if topic == 'multi':
+        sections = result.get('sections') or []
+        books = [section for section in sections if section['kind'] == 'answer']
+        ok = result['toolsUsed'][:len(item['tools'])] == item['tools'] and len(books) == len(item['tools'])
+        if live and item.get('general'):
+            ok = ok and any(section['kind'] == 'general' for section in sections)
+        answered = bool(books) and all(section['text'] for section in books)
+        kinds = '+'.join(section['kind'] for section in sections)
+        return ok, answered, f"{len(sections)} sections ({kinds})" + (', fallback' if result['fallback'] else '')
     if item.get('refuse'):
         return result['refused'], False, 'refused' if result['refused'] else result['kind']
     if topic == 'unknown':
@@ -134,7 +157,7 @@ def run(live: bool, pause: float) -> dict:
             result = ask(admin, item['question'], context, history=item.get('history'), providers=providers,
                          connect_fn=connect, today=TODAY)
             seconds = time.perf_counter() - started
-            correct, answered, shown = score(item, result)
+            correct, answered, shown = score(item, result, live)
             rows.append({'id': item['id'], 'topic': item['topic'], 'question': item['question'], 'correct': correct,
                          'answered': answered, 'shown': shown, 'kind': result['kind'],
                          'model': result['model'], 'fallback': result['fallback'], 'seconds': round(seconds, 2)})
@@ -149,25 +172,33 @@ def run(live: bool, pause: float) -> dict:
         _drop(url, name)
 
 
+ANSWERABLE = {'books', 'follow-up', 'help', 'smalltalk', 'general', 'multi', 'offtopic'}
+V3 = ('V', 'M', 'K', 'U03', 'U04', 'U05', 'U06', 'U07', 'X01', 'X02', 'U01', 'U02')
+
+
 def markdown(report: dict) -> str:
     rows = report['rows']
     topics = Counter(row['topic'] for row in rows)
-    answerable = [row for row in rows if row['topic'] in {'books', 'follow-up', 'help', 'smalltalk'}]
+    answerable = [row for row in rows if row['topic'] in ANSWERABLE]
     answered = sum(row['answered'] for row in answerable)
     correct = sum(row['correct'] for row in rows)
     mode = 'live model' if report['live'] else 'offline (no model: routing, guide, small talk, fallback)'
     rate = f'{answered}/{len(answerable)} ({answered / len(answerable):.0%})'
+    v3 = [row for row in rows if row['id'].startswith(V3)]
+    v3_answerable = [row for row in v3 if row['topic'] in ANSWERABLE]
+    v3_correct, v3_answered = sum(row['correct'] for row in v3), sum(row['answered'] for row in v3_answerable)
     lines = [
         f'Mode: {mode}; {len(rows)} questions; KNT demo books; today {TODAY.isoformat()}.',
         '',
         '| Measure | Result |', '|---|---|',
-        f'| Answer rate (books, follow-ups, guide, small talk) | {rate} |',
+        f'| Answer rate (books, follow-ups, guide, small talk, general, multi-part, off topic) | {rate} |',
         f'| Correct handling (all questions) | {correct}/{len(rows)} ({correct / len(rows):.0%}) |',
+        f'| Ask v3 questions: correct / answered | {v3_correct}/{len(v3)} / {v3_answered}/{len(v3_answerable)} |',
         f"| Audit rows written | {report['audits']} (one per question) |",
         f"| Model calls / tokens | {report['modelCalls']} / {report['tokens']} |",
         '', '| Topic | Questions | Correct | Answered |', '|---|---|---|---|',
     ]
-    for topic in ('books', 'follow-up', 'help', 'smalltalk', 'refusal', 'unknown'):
+    for topic in ('books', 'follow-up', 'help', 'smalltalk', 'general', 'multi', 'offtopic', 'refusal', 'unknown'):
         group = [row for row in rows if row['topic'] == topic]
         if group:
             lines.append(f"| {topic} | {topics[topic]} | {sum(r['correct'] for r in group)} | "

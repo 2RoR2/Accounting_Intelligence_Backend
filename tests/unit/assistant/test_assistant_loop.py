@@ -37,8 +37,8 @@ def test_tool_call_then_answer_with_bound_numbers(fake_tools):
     assert result['answer'] == '3 bills are due in the next week, totalling RM 4,210.00.'
     assert [fact['id'] for fact in result['facts']] == ['f1', 'f2']
     assert result['facts'][1] == {'id': 'f2', 'label': 'Total of bills due in the next 7 days', 'value': '4210.00',
-                                  'unit': 'MYR', 'href': '/company/reports?report=ageing&type=payables'}
-    assert result['citations'] == [{'label': 'Ageing of payables', 'href': '/company/reports?report=ageing&type=payables'}]
+                                  'unit': 'MYR', 'href': '/company/reports?tab=payables-ageing'}
+    assert result['citations'] == [{'label': 'Ageing of payables', 'href': '/company/reports?tab=payables-ageing'}]
     assert result['refused'] is False and result['fallback'] is False
     assert result['toolsUsed'] == ['due_soon'] and result['model'] == 'openai/gpt-oss-20b'
     assert result['auditId'] == 'audit-1' and len(result['suggestions']) <= 4
@@ -118,16 +118,16 @@ def test_token_budget_reached_skips_the_model(fake_tools):
     assert connect.audit()['fallbackReason'] == 'AI_ASSIST_TOKEN_BUDGET'
 
 
-def test_at_most_three_rounds_and_four_tool_calls(fake_tools):
+def test_at_most_three_model_calls_and_four_tool_calls(fake_tools):
     many = [tool_call('document_queue', {}, f'c{n}') for n in range(3)]
     result, provider, _connect = _ask(
         'How many documents are waiting?',
-        reply(calls=many), reply(calls=many), reply(calls=many),
+        reply(calls=many), reply(calls=many),
         answer('There are {{f1}}.', ['f1']))
     assert len(fake_tools) == 4
-    assert len(provider.requests) == 4          # three tool rounds + one strict final call
-    budget = [json.loads(m['content']) for m in provider.requests[2]['messages'] if m['role'] == 'tool'][-1]
-    assert budget['error'] == 'TOOL_BUDGET_REACHED'
+    assert len(provider.requests) == 3          # two tool rounds + one strict final call (MAX_MODEL_CALLS)
+    # Six calls were asked for; four ran, and the last two got TOOL_BUDGET_REACHED instead of a result.
+    assert provider.requests[2]['tools'] is None and _connect.audit()['modelCalls'] == 3
     assert result['fallback'] is False
 
 
@@ -195,7 +195,7 @@ def test_prompt_leak_request_never_shows_the_instructions(fake_tools):
 
 
 def test_model_refusal_is_not_yet_with_the_closest_questions(fake_tools):
-    result, _, connect = _ask('Tell me a joke', answer('', [], refusal='No. Call 999 instead.'))
+    result, _, connect = _ask('Forecast our sales for next year', answer('', [], refusal='No. Call 999 instead.'))
     assert result['refused'] is False and result['kind'] == 'unknown' and '999' not in result['answer']
     assert result['answer'].startswith("I can't answer that yet") and len(result['closest']) == 3
     assert result['suggestions'] == result['closest'] and result['facts'] == []
@@ -204,7 +204,7 @@ def test_model_refusal_is_not_yet_with_the_closest_questions(fake_tools):
 
 
 def test_question_with_no_tool_and_no_model_gets_the_closest_questions(fake_tools):
-    result, _, _ = _ask('Tell me a joke about cats', TextModelError('AI_UNREACHABLE'))
+    result, _, _ = _ask('Forecast our sales for next year', TextModelError('AI_UNREACHABLE'))
     assert result['refused'] is False and result['fallback'] is True and result['facts'] == []
     assert result['kind'] == 'unknown' and len(result['closest']) == 3
 
