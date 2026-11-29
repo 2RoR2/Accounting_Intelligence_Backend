@@ -78,6 +78,41 @@ def row_role(row):
     return None
 
 
+@dataclass
+class Layout:
+    """A sheet as it is printed: the rows and, for each, its role ('heading', 'account', 'total', 'grand' or None)."""
+    name: str
+    dates: str
+    headers: tuple
+    rows: list
+    note: str | None
+    roles: list
+
+
+def management_layout(sheet):
+    """The management-accounts layout for statements whose first column is "Section" (profit and loss, balance sheet,
+    comparative P&L): a bold heading row per section, the accounts under it without the repeated section name, then
+    the section total. Figures and totals are the same rows; other sheets keep their rows."""
+    roles = [row_role(row) for row in sheet.rows]
+    if not sheet.headers or str(sheet.headers[0]).strip().lower() != "section":
+        return Layout(sheet.name, sheet.dates, tuple(sheet.headers), list(sheet.rows), sheet.note, roles)
+    width = len(sheet.headers) - 1
+    rows, out_roles, current = [], [], None
+    for row in sheet.rows:
+        section, rest = row[0], tuple(row[1:])
+        role = row_role(rest)
+        if section and section != current:
+            current = section
+            if role is None:  # a section with accounts: its heading comes first
+                rows.append((section,) + (None,) * (width - 1))
+                out_roles.append("heading")
+        elif not section:
+            current = None
+        rows.append(rest)
+        out_roles.append(role or ("account" if section else None))
+    return Layout(sheet.name, sheet.dates, tuple(sheet.headers[1:]), rows, sheet.note, out_roles)
+
+
 def numeric_columns(sheet):
     """Columns holding figures: any amount, count or percentage in them, or a percentage header (a change % column
     can be empty when the earlier period had nothing)."""
@@ -154,6 +189,7 @@ class _SheetWriter:
 
 def _write_table(writer, sheet, *, real_dates):
     numeric = numeric_columns(sheet)
+    roles = getattr(sheet, "roles", None) or [row_role(row) for row in sheet.rows]
     writer.row += 1
     header_row = writer.row
     for i, header in enumerate(sheet.headers):
@@ -162,9 +198,11 @@ def _write_table(writer, sheet, *, real_dates):
         cell.border = Border(bottom=THIN)
         cell.alignment = Alignment(horizontal="right" if numeric[i] else "left", vertical="center")
         writer.measure(i, str(header), cap=40)
-    for row in sheet.rows:
+    for row, role in zip(sheet.rows, roles):
         writer.row += 1
-        role = row_role(row)
+        if role == "heading":  # the section name, bold, running across the empty cells beside it
+            writer.put(0, row[0], font=Font(bold=True))
+            continue
         for i, value in enumerate(row):
             header = sheet.headers[i] if i < len(sheet.headers) else ""
             number_format = None
@@ -177,14 +215,24 @@ def _write_table(writer, sheet, *, real_dates):
             elif isinstance(value, date) and not isinstance(value, datetime) and real_dates:
                 number_format = DATE_FORMAT
             cell = writer.put(i, value, number_format=number_format, as_date=real_dates,
-                              font=Font(bold=True) if role else None)
-            if role and i < len(numeric) and numeric[i] and row[i] is not None:
+                              font=Font(bold=True) if role in ("total", "grand") else None)
+            if role == "account" and i > 0 and not numeric[i] and value is not None:
+                cell.alignment = Alignment(indent=1)
+            if role in ("total", "grand") and i < len(numeric) and numeric[i] and row[i] is not None:
                 cell.border = Border(top=THIN, bottom=DOUBLE if role == "grand" else None)
             writer.measure(i, cell_text(row[i], header))
     return header_row
 
 
-def _finish_sheet(writer, sheet, header_row, meta, report_title, *, landscape=None):
+def _footer_text(text, limit):
+    """Header/footer text for Excel: '&' starts a field code there, so it is doubled; long parts are shortened."""
+    text = str(text or "")
+    if len(text) > limit:
+        text = text[:limit - 3].rstrip() + "..."
+    return text.replace("&", "&&")
+
+
+def _finish_sheet(writer, sheet, header_row, meta, report_title, *, landscape=None, period=None):
     ws = writer.ws
     for i, width in enumerate(writer.widths):
         ws.column_dimensions[get_column_letter(i + 1)].width = width
@@ -197,13 +245,16 @@ def _finish_sheet(writer, sheet, header_row, meta, report_title, *, landscape=No
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.print_title_rows = f"{header_row}:{header_row}"
     ws.page_margins.left = ws.page_margins.right = 0.5
-    ws.oddFooter.left.text = f"{meta.company_name} | {report_title}" if meta else report_title
+    # Everything on the left in two short lines, the page number on the right, nothing in the centre (a centre footer
+    # overlaps a long left one in Excel's print preview).
+    first = " | ".join(_footer_text(part, limit) for part, limit in (
+        (meta.company_name if meta else "", 40), (report_title, 40), (period or sheet.dates, 40)) if part)
+    second = f"{_footer_text(meta.generated(), 60)} | {UNAUDITED}" if meta else UNAUDITED
+    ws.oddFooter.left.text = f"{first}\n{second}"
     ws.oddFooter.left.size = 8
+    ws.oddFooter.center.text = None
     ws.oddFooter.right.text = "Page &P of &N"
     ws.oddFooter.right.size = 8
-    if meta:
-        ws.oddFooter.center.text = f"{meta.generated()} | {UNAUDITED}"
-        ws.oddFooter.center.size = 8
     return f"A1:{get_column_letter(max(1, len(sheet.headers)))}{max(1, writer.row)}"
 
 
@@ -235,11 +286,13 @@ def xlsx_report(meta, sheet, checks=(), *, title=None, period=None):
     used = set()
     report_title = title or sheet.name
     ws.title = _sheet_title(report_title, used)
+    period = period or sheet.dates
+    sheet = management_layout(sheet)
     writer = _SheetWriter(ws, max(1, len(sheet.headers)))
     registration = meta.company.get("registrationNumber")
     lines = [(meta.company_name + (f" ({registration})" if registration else ""), Font(bold=True, size=14)),
              (report_title, Font(bold=True, size=12)),
-             (f"{period or sheet.dates} | Currency: {meta.currency}", None),
+             (f"{period} | Currency: {meta.currency}", None),
              (f"{meta.generated()} | {UNAUDITED}", Font(italic=True, color="555555")),
              (sheet.note or "", Font(italic=True, color="555555"))]
     for text, font in lines:
@@ -247,15 +300,15 @@ def xlsx_report(meta, sheet, checks=(), *, title=None, period=None):
         if text:
             writer.put(0, text, font=font)
     header_row = _write_table(writer, sheet, real_dates=True)
-    ranges = [_finish_sheet(writer, sheet, header_row, meta, report_title)]
+    ranges = [_finish_sheet(writer, sheet, header_row, meta, report_title, period=period)]
     if checks:
-        _checks_sheet(workbook, meta, checks, used, report_title, ranges)
+        _checks_sheet(workbook, meta, checks, used, report_title, ranges, period)
     output = BytesIO()
     workbook.save(output)
     return _ignore_numbers_as_text(output.getvalue(), ranges)
 
 
-def _checks_sheet(workbook, meta, checks, used, report_title, ranges):
+def _checks_sheet(workbook, meta, checks, used, report_title, ranges, period=None):
     from services.routes.reporting.financial import Sheet
 
     rows = [(check["label"], "Pass" if check["passed"] else "Needs a look", check["expected"], check["actual"],
@@ -268,7 +321,8 @@ def _checks_sheet(workbook, meta, checks, used, report_title, ranges):
         writer.row += 1
         writer.put(0, text, font=font)
     header_row = _write_table(writer, sheet, real_dates=True)
-    ranges.append(_finish_sheet(writer, sheet, header_row, meta, f"{report_title} - checks", landscape=False))
+    ranges.append(_finish_sheet(writer, sheet, header_row, meta, f"{report_title} - checks", landscape=False,
+                                period=period))
 
 
 def xlsx_pack(company_name, sheets, meta=None):
@@ -313,8 +367,9 @@ def _column_widths(canvas, headers, texts, numeric, content):
         natural = [w if n else w * room / flexible for w, n in zip(natural, numeric)]
     if sum(natural) > content:
         return [w * content / sum(natural) for w in natural]
-    first_text = next((i for i, n in enumerate(numeric) if not n), 0)
-    natural[first_text] += content - sum(natural)  # spare room goes to the first text column
+    text_columns = [i for i, n in enumerate(numeric) if not n] or [0]
+    widest = max(text_columns, key=lambda i: natural[i])
+    natural[widest] += content - sum(natural)  # spare room goes to the widest text column (the account names)
     return natural
 
 
@@ -322,6 +377,7 @@ def pdf_report(meta, sheet, checks=(), *, title=None, period=None):
     """One report on the shared PDF template (see the module docstring)."""
     title = title or sheet.name
     period = period or sheet.dates
+    sheet = management_layout(sheet)
     numeric = numeric_columns(sheet)
     width, height = LANDSCAPE if sum(numeric) > 6 else PORTRAIT
     canvas = PdfCanvas(title=f"{title} {meta.company_name}".strip(), page_width=width, page_height=height)
@@ -329,7 +385,9 @@ def pdf_report(meta, sheet, checks=(), *, title=None, period=None):
     content = right - left
     headers = [str(h) for h in sheet.headers]
     texts = [[cell_text(row[i] if i < len(row) else None, headers[i]) for i in range(len(headers))] for row in sheet.rows]
-    widths = _column_widths(canvas, headers, texts, numeric, content)
+    # Section headings run across the row, so they do not widen the first column.
+    widths = _column_widths(canvas, headers, [t for t, role in zip(texts, sheet.roles) if role != "heading"] or [[""] * len(headers)],
+                            numeric, content)
     state = {"y": 0.0}
 
     def fit(text, cell_width, size, bold=False):
@@ -396,24 +454,31 @@ def pdf_report(meta, sheet, checks=(), *, title=None, period=None):
     if not sheet.rows:
         state["y"] += ROW
         canvas.text(left + 3, state["y"] - 3, "Nothing to report for this period.", 8.5)
-    for values, row in zip(texts, sheet.rows):
+    for values, row, role in zip(texts, sheet.rows, sheet.roles):
+        if role == "heading":
+            ensure(ROW * 2 + 4)  # keep a heading with its first account
+            state["y"] += 3
+            canvas.text(left + 3, state["y"] + 10, str(row[0]), 8.5, True)
+            state["y"] += ROW
+            continue
         ensure(ROW + 4)
-        role = row_role(row)
+        bold = role in ("total", "grand")
         x = left
         for i, text in enumerate(values):
-            shown, size = fit(text, widths[i], 8, role is not None)
+            indent = 8 if role == "account" and i > 0 and not numeric[i] else 0
+            shown, size = fit(text, widths[i] - indent, 8, bold)
             if numeric[i]:
-                canvas.text(x + widths[i] - 3, state["y"] + 10, shown, size, role is not None, "right")
-                if role and text:
+                canvas.text(x + widths[i] - 3, state["y"] + 10, shown, size, bold, "right")
+                if bold and text:
                     canvas.line(x + 4, state["y"] + 1, x + widths[i] - 2, state["y"] + 1, 0.6)
                     if role == "grand":
                         canvas.line(x + 4, state["y"] + ROW, x + widths[i] - 2, state["y"] + ROW, 0.5)
                         canvas.line(x + 4, state["y"] + ROW + 2, x + widths[i] - 2, state["y"] + ROW + 2, 0.5)
             else:
-                canvas.text(x + 3, state["y"] + 10, shown, size, role is not None)
+                canvas.text(x + 3 + indent, state["y"] + 10, shown, size, bold)
             x += widths[i]
         state["y"] += ROW + (3 if role == "grand" else 0)
-        if not role:
+        if not bold:
             canvas.line(left, state["y"], right, state["y"], 0.2)
 
     # The checks, then the sign-off block.
