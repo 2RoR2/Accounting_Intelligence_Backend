@@ -187,25 +187,38 @@ def test_excel_export_is_a_working_paper():
     assert ws["A3"].value == "November 2026 to date (1-29 Nov) | Currency: MYR"
     assert ws["A4"].value == "Generated 29 Nov 2026 14:05 by Aina Accountant | Unaudited management report"
     assert ws["A5"].value == "Amounts exclude recorded tax."
-    # Header row: bold, filled, frozen beneath; repeated on every printed page.
-    assert [c.value for c in ws[6]] == ["Section", "Code", "Account", "Amount", "Share %"]
+    # Header row: bold, filled, frozen beneath; repeated on every printed page. No repeated Section column.
+    assert [c.value for c in ws[6]] == ["Code", "Account", "Amount", "Share %"]
     assert all(c.font.bold and c.fill.fgColor.rgb.endswith("DCE6F1") for c in ws[6])
     assert ws.freeze_panes == "A7" and ws.print_title_rows == "$6:$6"
+    # Management layout: a bold heading per section, its accounts indented, then the section total.
+    assert [tuple(c.value for c in ws[r]) for r in range(7, 13)] == [
+        ("Trading income", None, None, None),
+        ("4000", "Sales - Goods sold to trade customers", 12500, 0.625),
+        (None, "Total Trading income", 12500, 0.625),
+        ("Expenses", None, None, None),
+        ("6110", "Electricity", -180.4, None),
+        (None, "Net profit", 12319.6, None)]
+    assert ws["A7"].font.bold and ws["A10"].font.bold and ws["B8"].alignment.indent == 1
+    values = [c.value for row in ws.iter_rows(min_row=7) for c in row]
+    assert values.count("Trading income") == 1 and values.count("Expenses") == 1
     # Codes stay text; amounts are numbers in the accountant's format; percentages are real percentages.
-    assert ws["B7"].value == "4000" and ws["B7"].data_type == "s"
-    assert ws["D7"].value == 12500 and ws["D7"].number_format == "#,##0.00;(#,##0.00)"
-    assert ws["D9"].value == -180.4 and ws["D9"].number_format == "#,##0.00;(#,##0.00)"
-    assert ws["E7"].value == 0.625 and ws["E7"].number_format == "0.0%"
+    assert ws["A8"].value == "4000" and ws["A8"].data_type == "s"
+    assert ws["C8"].number_format == "#,##0.00;(#,##0.00)" and ws["C11"].number_format == "#,##0.00;(#,##0.00)"
+    assert ws["D8"].number_format == "0.0%"
     # Totals: bold with a top rule; the net profit also has a double bottom rule.
-    assert ws["C8"].font.bold and ws["D8"].border.top.style == "thin" and (ws["D8"].border.bottom is None or ws["D8"].border.bottom.style is None)
-    assert ws["D10"].font.bold and ws["D10"].border.top.style == "thin" and ws["D10"].border.bottom.style == "double"
-    assert not ws["D7"].font.bold
-    # Column widths fit the longest account name and the amounts (no "Sales - Goo").
-    assert ws.column_dimensions["C"].width >= len("Sales - Goods sold to trade customers")
-    assert ws.column_dimensions["D"].width >= len("12,500.00")
-    # Print setup: A4, fit to one page wide, page numbers in the footer.
+    assert ws["B9"].font.bold and ws["C9"].border.top.style == "thin" and (ws["C9"].border.bottom is None or ws["C9"].border.bottom.style is None)
+    assert ws["C12"].font.bold and ws["C12"].border.top.style == "thin" and ws["C12"].border.bottom.style == "double"
+    assert not ws["C8"].font.bold
+    # Column widths fit the longest account name and the amounts (no "Sales - Goo"); headings do not widen the codes.
+    assert ws.column_dimensions["B"].width >= len("Sales - Goods sold to trade customers")
+    assert ws.column_dimensions["C"].width >= len("12,500.00") and ws.column_dimensions["A"].width < 12
+    # Print setup: A4, fit to one page wide. Footer: two short lines on the left, the page on the right, no centre.
     assert str(ws.page_setup.paperSize) == ws.PAPERSIZE_A4 and ws.page_setup.fitToWidth == 1
-    assert ws.sheet_properties.pageSetUpPr.fitToPage and "Page &P of &N" in ws.oddFooter.right.text
+    assert ws.sheet_properties.pageSetUpPr.fitToPage
+    assert ws.oddFooter.left.text == ("KNT Trading Sdn. Bhd. | Profit and loss | November 2026 to date (1-29 Nov)\n"
+                                      "Generated 29 Nov 2026 14:05 by Aina Accountant | Unaudited management report")
+    assert ws.oddFooter.right.text == "Page &P of &N" and not ws.oddFooter.center.text
     # Checks sheet.
     rows = [tuple(c.value for c in row) for row in book["Checks"].iter_rows(min_row=3, max_row=4)]
     assert rows == [("Check", "Result", "Expected", "Shown", "Difference"),
@@ -213,7 +226,7 @@ def test_excel_export_is_a_working_paper():
     # No "number stored as text" warnings for the codes.
     import zipfile
     xml = zipfile.ZipFile(BytesIO(content)).read("xl/worksheets/sheet1.xml").decode()
-    assert '<ignoredErrors><ignoredError sqref="A1:E10" numberStoredAsText="1"/></ignoredErrors>' in xml
+    assert '<ignoredErrors><ignoredError sqref="A1:D12" numberStoredAsText="1"/></ignoredErrors>' in xml
     assert xml.index("<ignoredErrors>") > xml.index("<pageSetup")
 
 
@@ -236,3 +249,27 @@ def test_wide_reports_print_landscape():
     page = Reader(BytesIO(exports.pdf_report(META, sheet))).pages[0]
     assert float(page.mediabox.width) > float(page.mediabox.height)
     assert exports.money_text(D("-1234.5")) == "(1,234.50)" and exports.money_text(D("0")) == "0.00"
+
+
+def test_footer_doubles_ampersands_and_keeps_lines_short():
+    from openpyxl import load_workbook
+
+    meta = exports.ExportMeta(company={"name": "Tan & Sons Hardware Trading Company Sendirian Berhad (Kuching Branch)"},
+                              generated_by="Aina", generated_at=META.generated_at)
+    ws = load_workbook(BytesIO(exports.xlsx_report(meta, _pnl_sheet(), title="Profit and loss"))).active
+    first = ws.oddFooter.left.text.split("\n")[0]
+    assert first.startswith("Tan && Sons Hardware Trading Company S...") and len(first) < 110
+
+
+def test_pdf_prints_each_section_heading_once():
+    text = PdfReader(BytesIO(exports.pdf_report(META, _pnl_sheet(), title="Profit and loss"))).pages[0].extract_text()
+    lines = [line.strip() for line in text.splitlines()]
+    assert lines.count("Trading income") == 1 and lines.count("Expenses") == 1
+    assert "Total Trading income" in text and "Net profit" in text and "12,319.60" in text and "(180.40)" in text
+    assert "Section" not in lines[0:30]
+
+
+def test_sheets_without_sections_keep_their_rows():
+    sheet = report_pack.Sheet("Trial balance", "As of 2026-11-30", ("Code", "Account", "Debit"), [("4000", "Sales", D("1.00"))])
+    layout = exports.management_layout(sheet)
+    assert layout.headers == sheet.headers and layout.rows == sheet.rows and layout.roles == [None]
