@@ -842,10 +842,10 @@ def _scanned_rows(db, tenant_id, document_type, *, search=None, contact=None, da
                      AND lower(btrim(COALESCE(r.buyer_name,''))) = lower(btrim((SELECT customer_name FROM customers WHERE id=%s::uuid)))))
             AND (%s::date IS NULL OR r.invoice_date >= %s::date) AND (%s::date IS NULL OR r.invoice_date <= %s::date)
             AND (%s::text IS NULL OR COALESCE(r.invoice_number,'') ILIKE %s OR COALESCE(r.supplier_name,'') ILIKE %s
-                 OR COALESCE(r.buyer_name,'') ILIKE %s OR r.record_code ILIKE %s)
+                 OR COALESCE(r.buyer_name,'') ILIKE %s OR r.record_code ILIKE %s OR COALESCE(r.reference_number,'') ILIKE %s)
         ORDER BY r.invoice_date DESC NULLS LAST LIMIT 1000""",
                       (tenant_id, category, list(kinds), contact, contact, contact, date_from, date_from, date_to, date_to,
-                       search, *([f"%{search}%"] * 4 if search else [None] * 4))).fetchall()
+                       search, *([f"%{search}%"] * 5 if search else [None] * 5))).fetchall()
     result = []
     codes: dict = {}
     for r in rows:
@@ -858,7 +858,7 @@ def _scanned_rows(db, tenant_id, document_type, *, search=None, contact=None, da
         due = Decimal(r["amount_due"] if r["amount_due"] is not None else total)
         party = r["supplier_name"] if category == "accounts_payable" else r["buyer_name"]
         code = codes.setdefault(party, naming.code_for_party_name(db, tenant_id, "supplier" if category == "accounts_payable" else "customer", party))
-        result.append({"id": str(r["id"]), "source": "scanned", "type": document_type, "number": r["invoice_number"] or r["record_code"],
+        result.append({"id": str(r["id"]), "source": "scanned", "type": document_type, "number": r["invoice_number"] or r["reference_number"] or r["record_code"],
                        "contactCode": code,
                        "displayName": naming.display_name(r["invoice_date"], code, naming.type_code(kind=r["kind"], category=category),
                                                           r["invoice_number"] or r["reference_number"] or r["record_code"],

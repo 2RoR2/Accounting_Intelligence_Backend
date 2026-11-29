@@ -1481,14 +1481,31 @@ def notification_label(kind: str | None, category: str | None, number: str | Non
 
 
 def review_notification(db, tenant_id, document_id, code: str | None, decision: str) -> tuple[str, str]:
-    """Title and message for the person who submitted the document, once the admin decides."""
-    row = db.execute("""SELECT d.kind,r.category,
-            COALESCE(NULLIF(BTRIM(r.invoice_number),''),NULLIF(BTRIM(r.reference_number),'')) AS number
-        FROM documents d LEFT JOIN standardised_records r
-            ON r.document_id=d.id AND r.tenant_id=d.tenant_id AND r.is_current
-        WHERE d.id=%s AND d.tenant_id=%s ORDER BY r.revision_number DESC NULLS LAST LIMIT 1""",
-                     (document_id, tenant_id)).fetchone() or {}
-    label = notification_label(row.get('kind'), row.get('category'), row.get('number'), code)
+    """Title and message for the person who submitted the document, once the admin decides.
+
+    Only a document in review can be decided, so its record does not exist yet: the side comes from the document
+    (chosen at upload) and the number from the reviewed fields, read the way the record will be (record_values applies
+    the accountant's corrections). All of it runs in a savepoint: the wording must never stop a decision, so any failure
+    falls back to "Document <code>".
+    """
+    from services.extraction.contracts.accounting_contract import record_values
+    kind = category = number = None
+    db.execute('SAVEPOINT review_notification')
+    try:
+        row = db.execute('SELECT kind,category FROM documents WHERE id=%s AND tenant_id=%s',
+                         (document_id, tenant_id)).fetchone() or {}
+        kind, category = row.get('kind'), row.get('category')
+        fields = db.execute("""SELECT p.* FROM field_predictions p JOIN raw_extractions x ON x.id=p.extraction_id
+            WHERE p.document_id=%s AND x.document_id=%s AND x.is_current""", (document_id, document_id)).fetchall()
+        values = record_values(fields)
+        # The same fallbacks the record uses for bills and receipts (not the account number: that is the payer's).
+        number = str(next((values.get(key) for key in ('invoice', 'reference', 'bill_number', 'bill_reference',
+                                                         'receipt_number', 'receipt_reference') if values.get(key)),
+                          '')).strip() or None
+        db.execute('RELEASE SAVEPOINT review_notification')
+    except Exception:
+        db.execute('ROLLBACK TO SAVEPOINT review_notification')
+    label = notification_label(kind, category, number, code)
     suffix = f' ({code})' if code and code not in label else ''
     if decision == 'approved':
         return f'{label} approved', f'{label}{suffix} was approved.'

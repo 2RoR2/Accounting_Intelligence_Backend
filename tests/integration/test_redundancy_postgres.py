@@ -164,6 +164,28 @@ def test_old_step_count_card_is_gone(reads):
     assert not [title for title in titles if re.match(r'^\d{4}-\d{2} close:', title)], titles
 
 
+def test_a_scanned_bill_without_an_invoice_number_lists_and_searches_by_its_bill_number(books):
+    """Found uploading a scanned utility bill on 30 Nov: Purchases › Bills (the bill list since R5) showed it as
+    "REC-10020" although its bill number was read and saved as the reference number. KNT's seeded utility bills
+    (UB-2609-01, …) have the same shape and showed as REC-10002, … too."""
+    from fastapi.testclient import TestClient
+    tenant = books['users']['accountant']['tenant_id']
+    with books['connect']() as db:
+        bills = db.execute("""SELECT r.id,r.reference_number FROM standardised_records r JOIN documents d ON d.id=r.document_id
+            WHERE r.tenant_id=%s AND r.is_current AND r.validation_status='passed' AND r.category='accounts_payable'
+                AND d.kind='bill' AND d.excluded_at IS NULL AND COALESCE(BTRIM(r.invoice_number),'')=''
+                AND r.reference_number IS NOT NULL ORDER BY r.created_at""", (tenant,)).fetchall()
+    assert bills, 'KNT seeds scanned utility bills that carry only a reference number'
+    with closing(TestClient(main.app, base_url='http://127.0.0.1')) as client:
+        listed = _get(client, books['tokens']['accountant'], '/api/erp/documents/bill?source=scanned&pageSize=100')
+        numbers = {item['id']: item['number'] for item in listed['items']}
+        for bill in bills:
+            assert numbers[str(bill['id'])] == bill['reference_number']
+        found = _get(client, books['tokens']['accountant'],
+                     f'/api/erp/documents/bill?source=scanned&search={bills[0]["reference_number"]}')
+    assert str(bills[0]['id']) in [item['id'] for item in found['items']]
+
+
 def test_home_summary_survives_a_failing_close_check(books, monkeypatch):
     from services.close import service
 
