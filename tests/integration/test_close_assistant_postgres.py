@@ -244,7 +244,7 @@ def test_inbox_shows_the_missing_documents_card_with_the_request_list(books):
     assert card['severity'] == 'high' and card['draft']['body'].count('\n1. ') == 1
     assert card['actions'][0]['method'] == 'COPY' and card['actions'][1]['path'] == 'close?period=2026-11'
     assert not any(entry['kind'] == 'CLOSE_READY' for entry in feed['items'])
-    assert any(entry['kind'] == 'CLOSE_BLOCKER' for entry in feed['items'])  # the existing card is untouched
+    assert any(entry['kind'] == 'CLOSE_BLOCKER' for entry in feed['items'])  # November still has blocking checks
 
 
 def _journal(connect, books, key, debit_code, credit_code, amount):

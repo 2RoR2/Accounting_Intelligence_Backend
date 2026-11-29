@@ -245,6 +245,41 @@ def month_end(db, user, today: date) -> dict:
             'period': {**period, 'startsOn': str(start), 'endsOn': str(end)}, 'steps': steps}
 
 
+def _guarded(db, name: str, build, reason: str, link: dict) -> dict:
+    """One optional block of the summary; a failure in it must not take the Dashboard down."""
+    import logging
+
+    db.execute(f'SAVEPOINT {name}')
+    try:
+        block = build()
+    except Exception:
+        logging.getLogger(__name__).exception('%s skipped on the home summary', name)
+        db.execute(f'ROLLBACK TO SAVEPOINT {name}')
+        return unavailable(reason, link)
+    db.execute(f'RELEASE SAVEPOINT {name}')
+    return {'available': True, **block}
+
+
+def owed_summary(db, user, today: date) -> dict:
+    """The primary "customers owe / we owe" figures, shared with the Business summary and Insights (owed.py)."""
+    from fastapi.encoders import jsonable_encoder
+
+    from services.routes.erp.common import money
+    from services.routes.reporting import owed
+
+    return _guarded(db, 'home_owed', lambda: jsonable_encoder(owed.owed_position(db, user['tenant_id'], today),
+                                                              custom_encoder={Decimal: money}),
+                    'What customers owe could not be worked out just now.', _link('reports', 'view=receivables-ageing'))
+
+
+def close_summary(db, user, today: date) -> dict:
+    """The close assistant's one line for the Dashboard (audit R1), the same status the AI Inbox card carries."""
+    from services.close.service import close_status
+
+    return _guarded(db, 'home_close', lambda: close_status(db, user, today=today),
+                    'The month-end close could not be checked just now.', _link('close'))
+
+
 def home_summary(request: Request, asOf: date | None = None):
     user = require_workspace_user(request, ROLES)
     with connect() as db:
@@ -261,7 +296,12 @@ def home_summary(request: Request, asOf: date | None = None):
             'paymentsToPost': bank_payments_tile(db, user),
         }
         month = month_end(db, user, today)
-    return {'asOf': str(today), 'currency': HOME_CURRENCY, 'role': user['role'].upper(), 'tiles': tiles, 'monthEnd': month}
+        owed = owed_summary(db, user, today)
+        close = close_summary(db, user, today)
+    # monthEnd (the current month's step counts) stays for older readers; the Dashboard shows `close`, the close
+    # assistant's period and checks, so it agrees with the AI Inbox and the close page.
+    return {'asOf': str(today), 'currency': HOME_CURRENCY, 'role': user['role'].upper(), 'tiles': tiles, 'monthEnd': month,
+            'owed': owed, 'close': close}
 
 
 def register(router, handlers):

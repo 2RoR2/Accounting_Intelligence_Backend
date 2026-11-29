@@ -319,7 +319,7 @@ def _supplier_history(db, tenant, first: date) -> dict[str, list[Decimal]]:
 
 def build_overview(db, tenant, start: date, end: date) -> dict[str, Any]:
     """The full overview for the period ``start``..``end`` (``end`` is the as-of date)."""
-    from services.routes.reporting import business_summary
+    from services.routes.reporting import business_summary, owed
 
     first = start.replace(day=1)
     contact_rows = business_summary._by_contact(db, tenant, start, end, "expense")
@@ -339,6 +339,8 @@ def build_overview(db, tenant, start: date, end: date) -> dict[str, Any]:
         month["flags"] = flagged.get(month["month"], [])
     return {"period": f"{first:%Y-%m}", "fromDate": start, "toDate": end, "asOf": end, "currency": CURRENCY,
             "generatedAt": datetime.now(UTC).isoformat(timespec="seconds"),
+            # The primary "customers owe / we owe" figure, the same one the Dashboard and Business summary show.
+            "owed": owed.owed_position(db, tenant, end),
             "forecast": build_forecast(db, tenant, end),
             "spendBySupplier": {"total": supplier_total, "items": suppliers},
             "spendByCategory": _spend_by_category(db, tenant, start, end),

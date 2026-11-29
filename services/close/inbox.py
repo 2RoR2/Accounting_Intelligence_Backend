@@ -1,11 +1,15 @@
 """The close assistant's AI Inbox cards (registered in services/insights/inbox.build_inbox).
 
+* CLOSE_BLOCKER: the suggested period has checks that block sign-off ("Close October 2026: 3 checks block · 6 of 9
+  checks pass"), each with its fix link, and a link to the close page. Since the audit of 29 Nov (R1) this replaces the
+  old card that counted the Today page's month-end steps for the current month, so the inbox, the Dashboard line and
+  the close page show the same period, score and checks.
 * CLOSE_MISSING_DOCS: the suggested period still has documents to ask the client for. Carries the copy-only request
   list as its draft; AccordAI sends nothing.
 * CLOSE_READY: every blocking check passes and the accounting period is open, so a local admin can sign off.
 
-The existing CLOSE_BLOCKER card keeps counting the open steps, so nothing here repeats it. A failure in the close
-assistant must not take the inbox down: the builder runs inside a savepoint and returns no cards if it fails.
+Every card carries ``close`` (services.close.service.status_dto), which the inbox summary tile reads. A failure in the
+close assistant must not take the inbox down: the builder runs inside a savepoint and returns no cards if it fails.
 """
 from __future__ import annotations
 
@@ -40,8 +44,20 @@ def items(db, user, ctx, today: date) -> list[dict]:
         return []
     db.execute('RELEASE SAVEPOINT close_inbox')
     period = state['period']
+    status = state['status']
     page = f'close?period={period["code"]}'
     cards = []
+    if status['blocking'] and period['status'] != 'closed':
+        evidence = [ev(check['title'], short(check['detail'], 140),
+                       check['fix']['path'] if check.get('fix') and check['fix'].get('path') else page)
+                    for check in status['blockingChecks']]
+        actions = [link(check['fix']['label'], check['fix']['path']) for check in status['blockingChecks']
+                   if check.get('fix') and check['fix'].get('path') and check['fix'].get('label')][:3]
+        cards.append(item(
+            'CLOSE_BLOCKER', f'{period["code"]}|{",".join(sorted(c["key"] for c in status["blockingChecks"]))}',
+            'medium', status['headline'],
+            'These checks stop the month from being signed off. The close page lists every check.',
+            evidence, [*actions, link('Open close assistant', page)]))
     missing = state['missingDocuments']
     if missing['count']:
         entries = missing['items']
@@ -71,4 +87,6 @@ def items(db, user, ctx, today: date) -> list[dict]:
             [ev(check['title'], 'Pass' if check['status'] == 'pass' else check['detail'], page)
              for check in state['checks'] if check['status'] != 'off'][:9],
             [link('Review and sign off', page)]))
+    for card in cards:
+        card['close'] = status
     return cards

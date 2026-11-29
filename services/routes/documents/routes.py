@@ -1469,6 +1469,32 @@ class _SameReviewer(HTTPException):
         super().__init__(422, "The document has not been submitted for approval.")
 
 
+_NOTIFICATION_KINDS = {'bill': 'Bill', 'invoice': 'Invoice', 'receipt': 'Receipt', 'credit_note': 'Credit note',
+                       'debit_note': 'Debit note'}
+
+
+def notification_label(kind: str | None, category: str | None, number: str | None, code: str | None) -> str:
+    """'Bill HS1001' (audit 29 Nov #20): a person's name for a document, by kind and its own number. A supplier's
+    invoice is a bill; without a number the internal code is used, so the label is never empty."""
+    noun = 'Bill' if kind == 'invoice' and category == 'accounts_payable' else _NOTIFICATION_KINDS.get(kind or '', 'Document')
+    return f"{noun} {(number or '').strip() or code or ''}".strip()
+
+
+def review_notification(db, tenant_id, document_id, code: str | None, decision: str) -> tuple[str, str]:
+    """Title and message for the person who submitted the document, once the admin decides."""
+    row = db.execute("""SELECT d.kind,r.category,
+            COALESCE(NULLIF(BTRIM(r.invoice_number),''),NULLIF(BTRIM(r.reference_number),'')) AS number
+        FROM documents d LEFT JOIN standardised_records r
+            ON r.document_id=d.id AND r.tenant_id=d.tenant_id AND r.is_current
+        WHERE d.id=%s AND d.tenant_id=%s ORDER BY r.revision_number DESC NULLS LAST LIMIT 1""",
+                     (document_id, tenant_id)).fetchone() or {}
+    label = notification_label(row.get('kind'), row.get('category'), row.get('number'), code)
+    suffix = f' ({code})' if code and code not in label else ''
+    if decision == 'approved':
+        return f'{label} approved', f'{label}{suffix} was approved.'
+    return f'{label} sent back to fix', f'{label}{suffix} was sent back to you to fix. Open it to see the review note.'
+
+
 def _decide_document_review(db, user, document_id, data):
     document = _lock_workspace_document(db, document_id, user)
     _require_current_extraction(db, document_id)
@@ -1491,8 +1517,7 @@ def _decide_document_review(db, user, document_id, data):
     next_status = "validated" if data.decision == "approved" else "exception"
     db.execute("UPDATE documents SET status=%s,updated_at=now() WHERE id=%s", (next_status, document_id))
     _document_action(db, user, document_id, 'document.' + data.decision, {'content_revision': document['content_revision'], 'submission_id': str(submission['id']), 'note': data.note})
-    title = 'Document approved' if data.decision == 'approved' else 'Document review updated'
-    message = f"{document.get('document_code', 'A document')} was approved." if data.decision == 'approved' else f"{document.get('document_code', 'A document')} review status is {next_status}."
+    title, message = review_notification(db, user['tenant_id'], document_id, document.get('document_code'), data.decision)
     db.execute("INSERT INTO notifications(tenant_id,user_id,type,title,message,resource) VALUES (%s,%s,%s,%s,%s,%s)", (user['tenant_id'], submission['submitted_by'], 'document_workflow', title, message, f"documents/{document_id}"))
     return {"documentId": document_id, "decision": data.decision, "reviewedBy": str(user["id"]), "status": next_status.upper()}
 

@@ -436,64 +436,6 @@ def _bank_item(line: dict, record: dict, rule: dict | None, basis: list[str], am
                 [accept, link('Review on Reconcile page', 'reconciliation?status=unmatched')], basis=basis)
 
 
-STEP_LABELS = {'reviewed': ('document still to review', 'documents still to review', 'Review documents'),
-               'matched': ('bank line to match', 'bank lines to match', 'Match bank lines'),
-               'posted': ('approved record not posted', 'approved records not posted', 'Post records'),
-               'reconciled': ('reconciliation period not completed', 'reconciliation periods not completed',
-                              'Open reconciliation')}
-
-
-def _month_key(value: date) -> str:
-    return value.strftime('%Y-%m')
-
-
-def _previous_months(start: date, count: int) -> list[str]:
-    months, cursor = [], start
-    for _ in range(count):
-        cursor = (cursor.replace(day=1) - timedelta(days=1)).replace(day=1)
-        months.append(_month_key(cursor))
-    return months
-
-
-def close_items(db, user, ctx: fraud.Context, today: date) -> list[dict]:
-    from services.routes.home.routes import month_end
-
-    month = month_end(db, user, today)
-    period = month['period']
-    evidence, actions, parts = [], [], []
-    for step in month['steps']:
-        if not step.get('available') or step['done'] >= step['total']:
-            continue
-        left = step['total'] - step['done']
-        one, many, button = STEP_LABELS.get(step['key'], (step['key'], step['key'], 'Open'))
-        label = one if left == 1 else many
-        target = step['link']['page'] + (f"?{step['link']['query']}" if step['link'].get('query') else '')
-        parts.append(f'{left} {label}')
-        evidence.append(ev(many.capitalize(), f'{left} of {step["total"]} left', target))
-        actions.append(link(button, target))
-    start = date.fromisoformat(period['startsOn'])
-    end = date.fromisoformat(period['endsOn'])
-    earlier = _previous_months(start, 3)
-    billed: dict[str, set[str]] = defaultdict(set)
-    names: dict[str, str] = {}
-    for doc in ctx.docs:
-        if doc.category == 'accounts_payable' and doc.kind in {'invoice', 'bill'} and doc.party_key:
-            billed[doc.party_key].add(_month_key(doc.when) if not (start <= doc.when <= end) else 'current')
-            names.setdefault(doc.party_key, doc.counterparty or doc.party_key)
-    missing = sorted(names[key] for key, months in billed.items() if set(earlier) <= months and 'current' not in months)
-    for name in missing[:5]:
-        evidence.append(ev(f'{name} usually bills monthly', f'No bill yet for {period["code"]}', 'documents'))
-    if missing:
-        parts.append(f'{fraud.plural(len(missing), "regular supplier")} with no bill yet')
-        if not any(action['path'] == 'documents' for action in actions):
-            actions.append(link('Open documents', 'documents'))
-    if not parts:
-        return []
-    return [item('CLOSE_BLOCKER', period['code'], 'medium', f'{period["code"]} close: ' + ', '.join(parts),
-                 'These steps stop the month from closing. The counts are the same as on the Today page.',
-                 evidence, actions)]
-
-
 # ---------------------------------------------------------------------------------------------------------------
 # The inbox
 # ---------------------------------------------------------------------------------------------------------------
@@ -508,7 +450,7 @@ def build_inbox(db, user, *, today: date | None = None, complete=None, environ=N
     ctx = fraud.load_documents(db, user)
     today = today or company_today(db, user['tenant_id'])
     items = [*fraud_items(db, user, ctx, use_model=model_wording_enabled(environ), complete=complete),
-             *exception_items(db, user, ctx), *bank_items(db, user), *close_items(db, user, ctx, today),
+             *exception_items(db, user, ctx), *bank_items(db, user),
              *senior_review.inbox_items(db, user, today),
              *close_inbox.items(db, user, ctx, today),
              *collections_inbox.inbox_items(db, user, today)]
