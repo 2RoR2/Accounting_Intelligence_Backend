@@ -5,13 +5,11 @@ import csv
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from io import BytesIO, StringIO
+from io import StringIO
 from urllib.parse import quote
 
 from fastapi import HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
-from openpyxl import Workbook
-from openpyxl.styles import Font
 
 from main import _uuid_or_422, connect, require_workspace_user
 from services.routes.accounting.journal_sources import (
@@ -371,27 +369,10 @@ def _csv_export(sheet, filename):
     return _attachment(filename, output.getvalue().encode("utf-8"), "text/csv")
 
 
-def _xlsx_export(company, sheets, filename):
-    workbook = Workbook()
-    workbook.remove(workbook.active)
-    for data in sheets:
-        sheet = workbook.create_sheet(data.name)
-        sheet.append([f"{company} | {data.name} | {data.dates}"])
-        sheet["A1"].data_type = "s"
-        sheet["A1"].font = Font(bold=True)
-        if data.note:
-            sheet.append([data.note])
-        sheet.append(data.headers)
-        for row_number, row in enumerate(data.rows, start=4 if data.note else 3):
-            for column, value in enumerate(row, start=1):
-                cell = sheet.cell(row_number, column, value.isoformat() if isinstance(value, date) else value)
-                if isinstance(value, Decimal):
-                    cell.number_format = "0.00"
-                elif isinstance(value, str):
-                    cell.data_type = "s"
-    output = BytesIO()
-    workbook.save(output)
-    return _attachment(filename, output.getvalue(), XLSX)
+def _xlsx_export(company, sheets, filename, meta=None):
+    """Several sheets in the compact pack layout (the Monthly Accounting Pack), with accountant formatting."""
+    from services.routes.reporting.exports import xlsx_pack
+    return _attachment(filename, xlsx_pack(company, sheets, meta), XLSX)
 
 
 def _report_date(value, name):
@@ -417,24 +398,43 @@ def _tenant(request):
     return require_workspace_user(request, {"local_admin", "accountant"})["tenant_id"]
 
 
+def _user(request):
+    return require_workspace_user(request, {"local_admin", "accountant"})
+
+
+def export_meta(db, user):
+    """The company letterhead (company settings) and who generated the export, for the title block and the PDF."""
+    from services.routes.erp.documents import _company_for_print
+    from services.routes.reporting.exports import ExportMeta
+    return ExportMeta(company=_company_for_print(db, user["tenant_id"]), generated_by=user.get("name") or user.get("email") or "")
+
+
+def export_response(meta, sheet, export_format, filename, checks=(), *, title=None, period=None):
+    """The xlsx, pdf or csv download of one report, on the shared templates."""
+    from services.routes.reporting.exports import pdf_report, xlsx_report
+    if export_format == "csv":
+        return _csv_export(sheet, f"{filename}.csv")
+    if export_format == "xlsx":
+        return _attachment(f"{filename}.xlsx", xlsx_report(meta, sheet, checks, title=title, period=period), XLSX)
+    return _attachment(f"{filename}.pdf", pdf_report(meta, sheet, checks, title=title, period=period), "application/pdf")
+
+
 def _company_name(db, tenant):
     return db.execute("SELECT name FROM tenants WHERE id=%s", (tenant,)).fetchone()["name"]
 
 
 def _report(request, export_format, load, to_sheet, *args):
-    tenant = _tenant(request)
-    if export_format not in (None, "csv", "xlsx"):
-        raise HTTPException(422, "Choose csv or xlsx for format.")
+    user = _user(request)
+    tenant = user["tenant_id"]
+    if export_format not in (None, "csv", "xlsx", "pdf"):
+        raise HTTPException(422, "Choose csv, xlsx or pdf for format.")
     with connect() as db:
         report = load(db, tenant, *args)
-        company = _company_name(db, tenant) if export_format == "xlsx" else None
+        meta = export_meta(db, user) if export_format in ("xlsx", "pdf") else None
     if export_format is None:
         return jsonable_encoder(report, custom_encoder={Decimal: money})
     sheet = to_sheet(report)
-    filename = f"{sheet.name.lower().replace(' ', '-')}.{export_format}"
-    if export_format == "csv":
-        return _csv_export(sheet, filename)
-    return _xlsx_export(company, [sheet], filename)
+    return export_response(meta, sheet, export_format, sheet.name.lower().replace(" ", "-"))
 
 
 def profit_and_loss(request: Request, fromDate: str | None = None, toDate: str | None = None, format: str | None = None):
@@ -463,7 +463,8 @@ def tax_summary(request: Request, fromDate: str | None = None, toDate: str | Non
 
 
 def month_pack(request: Request, period: str | None = None, format: str | None = None):
-    tenant = _tenant(request)
+    user = _user(request)
+    tenant = user["tenant_id"]
     if not period:
         raise HTTPException(422, "Enter an accounting period code.")
     if format not in (None, "xlsx"):
@@ -491,7 +492,8 @@ def month_pack(request: Request, period: str | None = None, format: str | None =
             _tax_summary_sheet(_tax_summary(db, tenant, start, end)),
             _exceptions_sheet(db, tenant, start, end),
         ]
-    return _xlsx_export(company, sheets, f"monthly-accounting-pack-{period}.xlsx")
+        meta = export_meta(db, user)
+    return _xlsx_export(company, sheets, f"monthly-accounting-pack-{period}.xlsx", meta)
 
 
 def register(router):

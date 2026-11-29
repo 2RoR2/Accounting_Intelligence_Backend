@@ -14,7 +14,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
-from fastapi import HTTPException, Request, Response
+from fastapi import HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 
 from main import _uuid_or_422, connect
@@ -71,11 +71,26 @@ def _whole_months(start, end):
     return (end.year - start.year) * 12 + end.month - start.month + 1
 
 
+def _month_to_date(start, end):
+    """A month to date: from the 1st to a day before the month's end, in one month (1-29 Nov)."""
+    return start.day == 1 and (start.year, start.month) == (end.year, end.month) and end != _month_end(end)
+
+
+def _same_days(first, day):
+    """Day `day` of the month starting `first`, held to the month's last day (31 Mar -> 28 or 29 Feb)."""
+    return first.replace(day=min(day, monthrange(first.year, first.month)[1]))
+
+
 def previous_period(start, end):
-    """The period of the same length just before start..end: whole months shift by months, else by days."""
+    """The period to compare with: whole months move back by the same number of months; a month to date compares with
+    the same days of the month before (1-29 Nov with 1-29 Oct, as accountants and Insights do); any other range moves
+    back by its own length in days."""
     months = _whole_months(start, end)
     if months:
         return _shift_month(start, -months), start - timedelta(days=1)
+    if _month_to_date(start, end):
+        first = _shift_month(start, -1)
+        return first, _same_days(first, end.day)
     days = (end - start).days + 1
     return start - timedelta(days=days), start - timedelta(days=1)
 
@@ -88,6 +103,7 @@ def _year_before(day):
 
 
 def same_period_last_year(start, end):
+    """The same months a year earlier; a month to date or other range, the same days a year earlier."""
     months = _whole_months(start, end)
     if months:
         first = _year_before(start)
@@ -95,8 +111,34 @@ def same_period_last_year(start, end):
     return _year_before(start), _year_before(end)
 
 
-def _period(start, end):
-    return {"fromDate": start, "toDate": end}
+MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December")
+
+
+def _day(day):
+    return f"{day.day} {MONTH_NAMES[day.month - 1][:3]}"
+
+
+def period_label(start, end, *, compared=False):
+    """How a period reads on screen and in exports: "November 2026", "July to September 2026",
+    "November 2026 to date (1-29 Nov)", or for the comparison "October 2026, same days (1-29 Oct)"."""
+    months = _whole_months(start, end)
+    if months == 1:
+        return f"{MONTH_NAMES[start.month - 1]} {start.year}"
+    if months:
+        first = MONTH_NAMES[start.month - 1] + ("" if start.year == end.year else f" {start.year}")
+        return f"{first} to {MONTH_NAMES[end.month - 1]} {end.year}"
+    if _month_to_date(start, end):
+        month = f"{MONTH_NAMES[start.month - 1]} {start.year}"
+        days = f"1-{end.day} {MONTH_NAMES[end.month - 1][:3]}"
+        return f"{month}, same days ({days})" if compared else f"{month} to date ({days})"
+    if start == end:
+        return f"{_day(start)} {start.year}"
+    return f"{_day(start)} {start.year} to {_day(end)} {end.year}"
+
+
+def _period(start, end, *, compared=False):
+    return {"fromDate": start, "toDate": end, "label": period_label(start, end, compared=compared)}
 
 
 def _month_code(value, name="month"):
@@ -196,7 +238,8 @@ def by_contact(db, tenant, start, end, report_key):
                pnl_before[pnl_key], previous_total),
     ]
     return {"report": report_key, "title": title, "currency": CURRENCY, "partyLabel": party, **_period(start, end),
-            "previous": _period(*before), "rows": rows, "totals": totals, "checks": checks,
+            "previous": _period(*before, compared=True), "periodLabel": period_label(start, end),
+            "rows": rows, "totals": totals, "checks": checks,
             "note": "Amounts exclude recorded tax. Entries with no named party are shown as their own line."}
 
 
@@ -211,7 +254,7 @@ def _by_contact_sheet(report):
     name = "Sales by customer" if report["report"] == "sales-by-customer" else "Purchases by supplier"
     return Sheet(name, financial._date_title(report),
                  (report["partyLabel"], "Entries", "Amount", "Share %",
-                  f"Previous ({previous['fromDate']} to {previous['toDate']})", "Change", "Change %"),
+                  f"Previous: {previous['label']}", "Change", "Change %"),
                  rows, report["note"])
 
 
@@ -315,8 +358,9 @@ def comparative_profit_and_loss(db, tenant, start, end):
         checks.append(_check(f"{key}-sections-tie", f"{label}: sections add up to net profit",
                              reports[key]["netProfit"], section_net))
     return {"report": "comparative-profit-and-loss", "title": "Comparative profit and loss", "currency": CURRENCY,
-            **_period(start, end), "previous": _period(*periods["previous"]),
-            "lastYear": _period(*periods["lastYear"]), "sections": out, "totals": totals, "checks": checks,
+            **_period(start, end), "periodLabel": period_label(start, end),
+            "previous": _period(*periods["previous"], compared=True),
+            "lastYear": _period(*periods["lastYear"], compared=True), "sections": out, "totals": totals, "checks": checks,
             "note": "Profit figures exclude recorded tax. Change compares this period with each earlier period."}
 
 
@@ -333,8 +377,8 @@ def _comparative_sheet(report):
         rows.append(("", "", label, *values(report["totals"][key])))
     p, y = report["previous"], report["lastYear"]
     return Sheet("Comparative P&L", financial._date_title(report),
-                 ("Section", "Code", "Account", "This period", f"Previous ({p['fromDate']} to {p['toDate']})",
-                  f"Last year ({y['fromDate']} to {y['toDate']})", "Change vs previous", "Change %",
+                 ("Section", "Code", "Account", f"This period: {report['periodLabel']}", f"Previous: {p['label']}",
+                  f"Last year: {y['label']}", "Change vs previous", "Change %",
                   "Change vs last year", "Change %"), rows, report["note"])
 
 
@@ -592,107 +636,10 @@ def _bank_reconciliation_sheet(report):
 
 # ---------------------------------------------------------------- exports
 
-def _cell(value):
-    if value is None:
-        return ""
-    if isinstance(value, Decimal):
-        return money(value)
-    if isinstance(value, float):
-        return f"{value:.1f}%"
-    return str(value)
-
-
-def render_report_pdf(company, sheet, checks):
-    """One report as an A4 PDF with the documents' dependency-free writer (services.routes.erp.pdf): a title block,
-    the table (header repeated on each page, last row bold as the total), the note, and the checks."""
-    from services.routes.erp.pdf import (
-        BOTTOM,
-        CONTENT_WIDTH,
-        LEFT,
-        PAGE_WIDTH,
-        RIGHT,
-        TOP,
-        PdfCanvas,
-    )
-
-    canvas = PdfCanvas(title=f"{sheet.name} {company}")
-    width = len(sheet.headers)
-    numeric = [any(isinstance(row[i], (Decimal, float, int)) and not isinstance(row[i], bool)
-                   for row in sheet.rows if i < len(row)) for i in range(width)]
-    weights = [1.0 if numeric[i] else (2.6 if i == min(
-        (j for j in range(width) if not numeric[j]), default=0) else 1.4) for i in range(width)]
-    widths = [CONTENT_WIDTH * w / sum(weights) for w in weights]
-    state = {"y": TOP}
-
-    def fit(text, cell_width, size, bold):
-        while size > 5.5 and canvas.text_width(text, size, bold) > cell_width - 6:
-            size -= 0.5
-        while text and canvas.text_width(text, size, bold) > cell_width - 6:
-            text = text[:-2] + "." if len(text) > 2 else ""
-        return text, size
-
-    def row(values, bold=False, fill=None):
-        if state["y"] + 14 > BOTTOM:
-            new_page()
-        if fill is not None:
-            canvas.rect(LEFT, state["y"], CONTENT_WIDTH, 14, fill_gray=fill, stroke=False)
-        x = LEFT
-        for i, value in enumerate(values):
-            text, size = fit(_cell(value), widths[i], 8, bold)
-            if numeric[i] and fill is None:
-                canvas.text(x + widths[i] - 3, state["y"] + 10, text, size, bold, "right")
-            else:
-                canvas.text(x + 3, state["y"] + 10, text, size, bold)
-            x += widths[i]
-        state["y"] += 14
-        canvas.line(LEFT, state["y"], RIGHT, state["y"], 0.25)
-
-    def table_header():
-        row(sheet.headers, bold=True, fill=0.9)
-
-    def new_page():
-        canvas.new_page()
-        state["y"] = TOP + 12
-        canvas.text(LEFT, state["y"], f"{sheet.name} (continued)", 10, True)
-        canvas.text(RIGHT, state["y"], company, 8, align="right")
-        state["y"] += 10
-        table_header()
-
-    state["y"] += 16
-    canvas.text(LEFT, state["y"], company, 14, True)
-    canvas.text(RIGHT, state["y"], sheet.name, 14, True, "right")
-    state["y"] += 14
-    canvas.text(LEFT, state["y"], f"{sheet.dates} | {CURRENCY} | Prepared by AccordAI from posted books", 8.5)
-    state["y"] += 8
-    canvas.line(LEFT, state["y"], RIGHT, state["y"], 0.75)
-    state["y"] += 8
-    table_header()
-    for index, values in enumerate(sheet.rows):
-        row(values, bold=index == len(sheet.rows) - 1)
-    lines = canvas.wrap(sheet.note, CONTENT_WIDTH, 8) if sheet.note else []
-    lines += ["", "Checks"] + [f"{'Pass' if c['passed'] else 'Needs a look'}: {c['label']} "
-                               f"(expected {_cell(c['expected'])}, shown {_cell(c['actual'])})" for c in checks]
-    state["y"] += 6
-    for text in lines:
-        for part in canvas.wrap(text, CONTENT_WIDTH, 8) or [""]:
-            if state["y"] + 11 > BOTTOM:
-                canvas.new_page()
-                state["y"] = TOP + 12
-            state["y"] += 11
-            canvas.text(LEFT, state["y"], part, 8, text == "Checks")
-    total = canvas.page_count
-    for i in range(total):
-        canvas.set_page(i)
-        canvas.line(LEFT, 796, RIGHT, 796, 0.5)
-        canvas.text(PAGE_WIDTH / 2, 808, "Figures from posted books. Recorded tax only - never calculated.", 7.5,
-                    align="center")
-        canvas.text(LEFT, 820, sheet.name, 7.5)
-        canvas.text(RIGHT, 820, f"Page {i + 1} of {total}", 7.5, align="right")
-    return canvas.to_bytes()
-
-
 def _respond(request, export_format, load, to_sheet, *args):
-    tenant = financial._tenant(request)
+    """JSON, or the xlsx / pdf / csv export on the shared accountant templates (services/routes/reporting/exports.py)."""
+    user = financial._user(request)
+    tenant = user["tenant_id"]
     if export_format not in (None, "csv", "xlsx", "pdf"):
         raise HTTPException(422, "Choose csv, xlsx or pdf for format.")
     with connect() as db:
@@ -700,18 +647,15 @@ def _respond(request, export_format, load, to_sheet, *args):
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         report = load(db, tenant, *args)
         company = financial._company_name(db, tenant)
+        meta = financial.export_meta(db, user) if export_format in ("xlsx", "pdf") else None
     report["company"] = company
     report["passed"] = all(check["passed"] for check in report["checks"])
     if export_format is None:
         return jsonable_encoder(report, custom_encoder={Decimal: money})
     sheet = to_sheet(report)
     filename = sheet.name.lower().replace("&", "and").replace(" ", "-")
-    if export_format == "csv":
-        return financial._csv_export(sheet, f"{filename}.csv")
-    if export_format == "xlsx":
-        return financial._xlsx_export(company, [sheet], f"{filename}.xlsx")
-    return Response(render_report_pdf(company, sheet, report["checks"]), media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{filename}.pdf"'})
+    return financial.export_response(meta, sheet, export_format, filename, report["checks"], title=report["title"],
+                                     period=report.get("periodLabel"))
 
 
 # ---------------------------------------------------------------- routes

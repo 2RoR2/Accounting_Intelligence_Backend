@@ -464,7 +464,7 @@ def test_csv_and_month_pack(workspace, monkeypatch):
     assert ("Recorded tax", "Output tax", 12) in rows and ("Top suppliers", "Scanned Supplier", 50) in rows
     assert book["Profit and loss"]["A1"].value == "Financial Test Co. | Profit and loss | 2026-08-01 to 2026-08-31"
     assert book["Profit and loss"]["D3"].value == 200
-    assert book["Profit and loss"]["D3"].number_format == "0.00"
+    assert book["Profit and loss"]["D3"].number_format == "#,##0.00;(#,##0.00)"
     assert book["Trial balance"]["D3"].value == 1333
     assert book["Trial balance"]["F10"].value == 0
     assert book["Tax summary"]["A2"].value == "Recorded tax only - not a tax return"
@@ -607,7 +607,7 @@ def test_isolation_and_parameters(workspace):
                          ("general-ledger", {**AUGUST, "fromDate": "2026-09-01"}),
                          ("balance-sheet", {"asOf": "2026-02-31"}),
                          ("ageing", {**AS_OF, "type": "unknown"}),
-                         ("tax-summary", {**AUGUST, "format": "pdf"})):
+                         ("tax-summary", {**AUGUST, "format": "docx"})):
         response = accountant.get(f"{REPORTS}/{path}", params=params)
         assert response.status_code == 422
         assert isinstance(response.json()["detail"], str)

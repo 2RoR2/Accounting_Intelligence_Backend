@@ -34,10 +34,25 @@ Rules that shape the contract:
 A check names two figures that must be equal: `expected` comes from an existing report (the profit and loss, the
 balance sheet, the statement), `actual` from this report. A failed check is shown, never hidden.
 
-Exports download the same rows: `format=xlsx` (openpyxl, the same writer as the Monthly Accounting Pack),
-`format=pdf` (the dependency-free writer in `services/routes/erp/pdf.py` that the sales documents and statements of
-account already use; A4, header row repeated on each page, the checks printed at the end) and `format=csv`. Anything
-else is `422`.
+Exports download the same rows on shared templates (`services/routes/reporting/exports.py`), used by every report
+(this pack, the list reports, and the older P&L, balance sheet, general ledger, ageing and tax summary):
+
+- `format=xlsx` (the working paper): title block (company and registration number, report, period, currency, generated
+  date and user, "Unaudited management report", the note), bold filled header row with the panes frozen below it,
+  fitted column widths, amounts as numbers in `#,##0.00;(#,##0.00)`, percentages as `0.0%`, codes and document numbers
+  as text with Excel's "number stored as text" warning switched off for the sheet, bold totals with a top rule and a
+  double bottom rule on grand totals (net profit, total, difference), a "Checks" sheet, and print setup (A4, fit to one
+  page wide, header row repeated, landscape over six number columns, footer with page x of y). The Monthly Accounting
+  Pack keeps its compact layout (title row, note row, header) with the same cell formatting.
+- `format=pdf` (to send to the owner, client or auditor): letterhead from the company settings (name, registration
+  number, address, phone, email), report title, period, currency, "Unaudited management report", the table with
+  right-aligned amounts and negatives in parentheses, single rules over totals and a double rule under grand totals,
+  the checks, a Prepared / Reviewed / Approved sign-off block (prepared by the user who exported), and on every page the
+  generated date, time and user and "Page x of y". Landscape over six number columns; long headers wrap. It uses the
+  dependency-free writer in `services/routes/erp/pdf.py` (no new library).
+- `format=csv`: unchanged, for importing into other software.
+
+Anything else is `422`.
 
 ## Endpoints
 
@@ -54,10 +69,14 @@ else is `422`.
 
 ### Periods
 
-- *Previous period*: a whole-month range moves back by the same number of months (November → October, Q1 → Q4 of the
-  year before); any other range moves back by the same number of days.
-- *Same period last year*: the same months a year earlier (February 2024 → February 2023, to the 28th); other ranges
-  move each date back a year (29 February → 28 February).
+- *Previous period*: whole months move back by the same number of months (November -> October, Q1 -> Q4 of the year
+  before). **A month to date compares with the same days of the month before**: 1-29 Nov 2026 with 1-29 Oct 2026, held
+  to the month's last day (1-30 Mar with 1-28 Feb, or 1-29 Feb in a leap year), as accountants and Insights compare it.
+  Any other range moves back by its own length in days.
+- *Same period last year*: the same months a year earlier (February 2024 -> February 2023, to the 28th); a month to
+  date or other range moves each date back a year (29 February -> 28 February).
+- Labels: `periodLabel` ("November 2026 to date (1-29 Nov)") and `previous.label` / `lastYear.label` ("October 2026,
+  same days (1-29 Oct)") are shown on screen and in the export column headers.
 
 ### Cash flow (direct method)
 
