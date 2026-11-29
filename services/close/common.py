@@ -135,6 +135,16 @@ def link(label: str, path: str) -> dict:
     return {'label': label, 'path': path}
 
 
+def unmatched_bank_lines(period: Period, line_id=None) -> str:
+    """The Reconcile page showing the period's bank lines still to match, with one line opened when given.
+
+    Audit 2026-11-29: the close page's "Match bank lines" and "Open bank line" opened every unmatched line of every
+    month, so the one October line was mixed with November's. The page reads ?period=YYYY-MM and ?line=<id>.
+    """
+    path = f'reconciliation?status=unmatched&period={period.starts_on:%Y-%m}'
+    return f'{path}&line={line_id}' if line_id else path
+
+
 def table_exists(db, name: str) -> bool:
     return bool(db.execute('SELECT to_regclass(%s) IS NOT NULL AS ok', (name,)).fetchone()['ok'])
 
