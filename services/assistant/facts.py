@@ -32,6 +32,20 @@ def _value_text(value, unit: str) -> str:
     return '' if value is None else str(value)
 
 
+def report_query(query: dict) -> dict:
+    """The Reports page opens a report from ``?tab=<key>`` (profit-and-loss, balance-sheet, receivables-ageing,
+    payables-ageing, tax-summary) or ``?view=<key>``; a ``report=`` link opened the first tab instead. The dates stay
+    in the link (the source label names the period too)."""
+    if 'report' not in query or 'tab' in query:
+        return query
+    clean = dict(query)
+    report = clean.pop('report')
+    if report == 'ageing':
+        kind = clean.pop('type', 'receivables')
+        report = 'payables-ageing' if kind == 'payables' else 'receivables-ageing'
+    return {'tab': report, **clean}
+
+
 @dataclass
 class Fact:
     id: str
@@ -59,6 +73,8 @@ class FactBook:
     def link(self, page: str, query: dict | None = None, item: str | None = None) -> str:
         path = f'/{self.area}/{page}' + (f'/{item}' if item else '')
         clean = {key: value for key, value in (query or {}).items() if value is not None}
+        if page == 'reports':
+            clean = report_query(clean)
         return path + ('?' + urlencode(clean) if clean else '')
 
     def add(self, label: str, value, unit: str, *, source: str, href: str | None = None,

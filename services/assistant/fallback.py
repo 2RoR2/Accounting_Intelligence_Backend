@@ -187,9 +187,18 @@ def _contact_name(text: str) -> str | None:
         found = re.search(pattern, text, re.IGNORECASE)
         if found:
             name = re.sub(r'^(the|our|us)\s+', '', found.group(1).strip(' .,?'), flags=re.IGNORECASE)
-            if len(name) >= 2 and name.lower() not in {'us', 'we', 'them', 'anyone', 'people', 'suppliers', 'customers'}:
+            if len(name) >= 2 and name.lower() not in GROUPS and not NOT_A_NAME.search(name):
                 return name[:80]
     return None
+
+
+# Words that make a captured phrase a description, not a contact: "How much do customers owe us that is overdue?"
+# used to look up a customer called "that is overdue" and answer "nothing overdue" (deep audit, 29 Nov 2026).
+GROUPS = {'us', 'we', 'them', 'anyone', 'people', 'suppliers', 'customers', 'clients', 'debtors', 'creditors',
+          'vendors', 'everyone', 'anybody', 'all customers', 'all suppliers', 'our customers', 'our suppliers'}
+NOT_A_NAME = re.compile(r'^(?:that|which|who|what|in total|altogether|overall|so far|now|today|right now|all|any)\b|'
+                        r'\b(?:overdue|outstanding|late|past due|unpaid|in total|altogether|this month|last month|'
+                        r'customers?|clients?|suppliers?|vendors?|debtors?|creditors?)\b', re.IGNORECASE)
 
 
 EXPLAIN = re.compile(r'\b(explain|summar\w*|walk me through|what does .* (show|mean))\b')

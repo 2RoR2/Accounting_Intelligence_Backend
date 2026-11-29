@@ -80,10 +80,10 @@ def test_facts_keep_ids_links_and_citations():
     second = facts.add('Count', 2, 'count', source='P&L', href=facts.link('reports', {'report': 'profit-and-loss'}))
     third = facts.add('Record', '5', 'MYR', source='Record R', href=facts.link('records', item='abc'))
     assert (first, second, third) == ('f1', 'f2', 'f3')
-    assert facts.items['f1'].value == '10.00' and facts.items['f1'].href == '/workspace/reports?report=profit-and-loss'
+    assert facts.items['f1'].value == '10.00' and facts.items['f1'].href == '/workspace/reports?tab=profit-and-loss'
     assert facts.items['f3'].href == '/workspace/records/abc'
     assert facts.citations(['f1', 'f2', 'f3']) == [
-        {'label': 'P&L', 'href': '/workspace/reports?report=profit-and-loss'},
+        {'label': 'P&L', 'href': '/workspace/reports?tab=profit-and-loss'},
         {'label': 'Record R', 'href': '/workspace/records/abc'}]
     assert FactBook('local_admin').link('today') == '/company/today'
     with pytest.raises(ValueError):

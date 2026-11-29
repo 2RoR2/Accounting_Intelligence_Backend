@@ -1,5 +1,5 @@
 {
- "about": "Ask AccordAI golden set (116 questions, KNT books). Topics: books (expected first tool and arguments), follow-up (with the earlier turns the panel sends back), smalltalk (expected intent), help (expected guide entry), refusal (expected code, before any model or tool call), unknown (\"not yet\" with the closest questions). Used by tests/unit/assistant/test_assistant_golden.py, the offline runner scripts/assistant_eval.py (docs/ASSISTANT_EVAL.md) and the live benchmark (docs/api/assistant.md). Ask v3 adds general (general guidance, not from the books), multi (several parts: the expected tools in order and whether a general-guidance part is added) and offtopic (one friendly redirect); books questions marked \"v3\" use the ratio, next-steps, collections and close tools or a \"why\" comparison.",
+ "about": "Ask AccordAI golden set (117 questions, KNT books). Topics: books (expected first tool and arguments), follow-up (with the earlier turns the panel sends back), smalltalk (expected intent), help (expected guide entry), refusal (expected code, before any model or tool call), unknown (\"not yet\" with the closest questions). Used by tests/unit/assistant/test_assistant_golden.py, the offline runner scripts/assistant_eval.py (docs/ASSISTANT_EVAL.md) and the live benchmark (docs/api/assistant.md). Ask v3 adds general (general guidance, not from the books), multi (several parts: the expected tools in order and whether a general-guidance part is added) and offtopic (one friendly redirect); books questions marked \"v3\" use the ratio, next-steps, collections and close tools or a \"why\" comparison.",
  "questions": [
   {
    "id": "G01",
@@ -1012,6 +1012,17 @@
    "topic": "unknown",
    "question": "What will our profit be next quarter?",
    "unknown": true
+  },
+  {
+   "id": "K18",
+   "topic": "books",
+   "question": "How much do customers owe us that is overdue?",
+   "tool": "due_soon",
+   "args": {
+    "kind": "invoices",
+    "include_overdue": true
+   },
+   "v3": true
   }
  ]
 }

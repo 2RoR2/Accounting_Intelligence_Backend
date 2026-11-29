@@ -371,3 +371,31 @@ def test_ratio_routing_and_periods():
     assert (args.from_date, args.to_date) == (date(2026, 10, 1), date(2026, 10, 31))
     tool, args = route_question('What is our current ratio?', {}, TODAY)
     assert args.ratio == 'current_ratio' and args.to_date is None
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Deep audit (29 Nov 2026)
+
+
+@pytest.mark.parametrize('question,kind', [('How much do customers owe us that is overdue?', 'invoices'),
+                                           ('How much do we owe suppliers that is overdue?', 'bills')])
+def test_a_description_is_not_taken_for_a_contact_name(question, kind):
+    """It looked up a customer called "that is overdue" and said nothing was overdue."""
+    from services.assistant.fallback import route_question
+
+    tool, args = route_question(question, {}, TODAY)
+    assert tool.name == 'due_soon' and args.kind == kind and args.include_overdue is True
+    tool, args = route_question('How much does Senduduk Fit-Out owe us?', {}, TODAY)
+    assert tool.name == 'contact_balance' and args.contact == 'Senduduk Fit-Out'
+
+
+@pytest.mark.parametrize('query,expected', [
+    ({'report': 'profit-and-loss', 'fromDate': '2026-11-01'}, '/company/reports?tab=profit-and-loss&fromDate=2026-11-01'),
+    ({'report': 'ageing', 'type': 'payables', 'asOf': '2026-11-27'}, '/company/reports?tab=payables-ageing&asOf=2026-11-27'),
+    ({'report': 'ageing', 'type': 'receivables'}, '/company/reports?tab=receivables-ageing'),
+    ({'report': 'balance-sheet'}, '/company/reports?tab=balance-sheet'),
+    ({'view': 'business-summary', 'month': '2026-11'}, '/company/reports?view=business-summary&month=2026-11'),
+])
+def test_report_links_open_the_right_tab(query, expected):
+    """The Reports page reads ?tab= (and ?view=); a ?report= link opened the first tab."""
+    assert FactBook('local_admin').link('reports', query) == expected

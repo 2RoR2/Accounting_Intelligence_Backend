@@ -75,8 +75,7 @@ Response `200`:
 change?") and work when `history` is sent.
 
 **Hrefs** use the role's area: `/company/...` for a local admin, `/workspace/...` for an accountant (as
-`src/lib/today.ts` `linkHref` does). Report links are `/{area}/reports?report=<profit-and-loss|balance-sheet|ageing>&...`;
-the reports page currently ignores `report`, so the link opens the reports page.
+`src/lib/today.ts` `linkHref` does). Report links are `/{area}/reports?tab=<profit-and-loss|balance-sheet|receivables-ageing|payables-ageing|tax-summary>&...` (the tab the Reports page opens; the dates stay in the link and the source label) or `?view=business-summary&month=YYYY-MM`.
 
 Errors:
 

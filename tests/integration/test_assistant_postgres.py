@@ -215,7 +215,7 @@ def test_full_loop_writes_one_audit_row_and_counts_tokens(knt):
                  {'page': 'today'}, providers=[provider], connect_fn=knt['connect'], today=TODAY)
     assert result['fallback'] is False and result['refused'] is False
     assert result['answer'].startswith(result['facts'][0]['value']) and 'RM ' in result['answer']
-    assert result['facts'][0]['href'].startswith('/workspace/reports?report=ageing')
+    assert result['facts'][0]['href'].startswith('/workspace/reports?tab=')
     with knt['connect']() as db:
         row = db.execute('SELECT * FROM audit_logs WHERE id=%s', (result['auditId'],)).fetchone()
         spent = tokens_spent_today(db, knt['tenant']['id'])

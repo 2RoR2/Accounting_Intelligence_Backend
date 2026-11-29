@@ -37,8 +37,8 @@ def test_tool_call_then_answer_with_bound_numbers(fake_tools):
     assert result['answer'] == '3 bills are due in the next week, totalling RM 4,210.00.'
     assert [fact['id'] for fact in result['facts']] == ['f1', 'f2']
     assert result['facts'][1] == {'id': 'f2', 'label': 'Total of bills due in the next 7 days', 'value': '4210.00',
-                                  'unit': 'MYR', 'href': '/company/reports?report=ageing&type=payables'}
-    assert result['citations'] == [{'label': 'Ageing of payables', 'href': '/company/reports?report=ageing&type=payables'}]
+                                  'unit': 'MYR', 'href': '/company/reports?tab=payables-ageing'}
+    assert result['citations'] == [{'label': 'Ageing of payables', 'href': '/company/reports?tab=payables-ageing'}]
     assert result['refused'] is False and result['fallback'] is False
     assert result['toolsUsed'] == ['due_soon'] and result['model'] == 'openai/gpt-oss-20b'
     assert result['auditId'] == 'audit-1' and len(result['suggestions']) <= 4
