@@ -195,7 +195,7 @@ This is a list of proposals. A person accepts or dismisses each one. Nothing run
 | `SUPPLIER_QUERY_DRAFT` | Each `FS-BANK-CHANGE` flag | `COPY` "Copy email", `MAILTO` "Open in mail app", `LINK` "Open document". **AccordAI sends nothing.** |
 | `EXCEPTION_GROUP` | Open exceptions grouped by root cause. EX-008 (supplier or customer not on the list) is grouped per normalised name; other codes are grouped per code. | EX-008 with no close match: `POST /api/erp/contacts` `{kind, legalName}`, then `POST /api/documents/{id}/revalidate` for each document. If the name is already on the list: only the revalidate calls. If there is a close but not exact match, or for any other code: `LINK` to the first document and the Exceptions page. |
 | `BANK_MATCH` | Unmatched bank lines on confirmed statements, with their best approved open record of exactly the same amount, currency and direction | If a rule candidate exists: `POST /api/bank/reconciliation/decisions` `{candidateId, decision: "confirmed", expectedRevision, postPayment: false}`. Otherwise: `POST /api/bank/transactions/{id}/match-many` `{expectedAllocated, allocations: [{recordId, amount}]}`. Both only match. **Posting stays on the existing confirm-and-post path.** There is also a `LINK` "Review on Reconcile page". |
-| `CLOSE_BLOCKER` | The current period's month-end steps that are not complete (the same figures as the Today page), plus suppliers that billed in each of the last 3 months but not this one | `LINK` per step. |
+| `CLOSE_BLOCKER` | Since 29 Nov (audit R1) built by the close assistant (`services/close/inbox.py`): the suggested period's blocking checks, with its score; see close-assistant.md | `LINK` per fix, and to the close page. |
 
 `basis` labels for `BANK_MATCH`:
 
