@@ -162,7 +162,7 @@ def test_duplicate_payment_negative_cases():
 
 def journal(lines, number='JV-1', day=date(2026, 11, 27)):
     return Posting(key=f'typed:{number}', kind='journal-entry', number=number, party_key=None, party=None,
-                   document_date=day, ledger_date=day, total=D('3000'), href=f'bank-entries/{number}?type=journal-entry',
+                   document_date=day, ledger_date=day, total=D('3000'), href=f'ledger?section=journals&q=J-{number}',
                    lines=tuple(lines))
 
 
@@ -211,3 +211,14 @@ def test_inbox_item_carries_the_decision_actions_and_the_comparison():
 def test_period_validation():
     with pytest.raises(review.ReviewError):
         review.resolve_period(None, 't', 'November', date(2026, 11, 29))
+
+
+def test_record_links_open_a_page_that_exists():
+    """Audit 2026-11-29: a typed journal entry linked to bank-entries/<id>?type=journal-entry, which the app refuses
+    ("This document type is unavailable in this section"). Journals open in the ledger instead."""
+    from services.anomalies import books
+    assert books._href('bill', 'b1') == 'purchases/b1?type=bill'
+    assert books._href('money-out', 'm1') == 'bank-entries/m1?type=money-out'
+    assert books._href('journal-entry', 'd1', 'j1') == 'ledger?section=journals&q=j1'
+    assert books._href('journal-entry', 'd1') == 'ledger?section=journals'
+    assert books.journal_href('j2') == 'ledger?section=journals&q=j2'
