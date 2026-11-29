@@ -1,0 +1,2 @@
+# Upload-pack PDFs are byte-exact files (xref offsets); never convert their line endings.
+demo_upload/**/*.pdf binary
