@@ -36,6 +36,7 @@ from services.close.common import (
     rm,
     short,
     table_exists,
+    unmatched_bank_lines,
 )
 from services.routes.home.lanes import (
     APPROVED_RECORD,
@@ -113,7 +114,7 @@ def bank_items(db, tenant, period: Period) -> list[dict]:
         currency = (line['currency'] or 'MYR').strip()
         text = short(line['description'] or line['reference'] or 'Bank payment')
         bank_ev = ev('Bank line', f'{day_label(line["posted_date"])} · {rm(amount, currency)} · {text}',
-                     'reconciliation?status=unmatched')
+                     unmatched_bank_lines(period, line['id']))
         if CASH_WITHDRAWAL.search(f'{line["description"] or ""} {line["reference"] or ""}'):
             items.append({
                 'id': fingerprint('cash_withdrawal', str(line['id'])), 'kind': 'cash_withdrawal',
@@ -122,7 +123,7 @@ def bank_items(db, tenant, period: Period) -> list[dict]:
                 'need': 'receipts for what the cash was spent on',
                 'reason': (f'{rm(amount, currency)} was withdrawn in cash on {day_label(line["posted_date"])} and no '
                            'receipt or record explains what it paid for.'),
-                'evidence': [bank_ev], 'fix': link('Open bank line', 'reconciliation?status=unmatched'),
+                'evidence': [bank_ev], 'fix': link('Open bank line', unmatched_bank_lines(period, line['id'])),
                 'bankTransactionId': str(line['id']), 'basis': 'Bank statement'})
             continue
         if (amount, currency) in open_bills:
@@ -134,7 +135,7 @@ def bank_items(db, tenant, period: Period) -> list[dict]:
             'need': 'the bill, invoice or receipt for this payment',
             'reason': (f'{rm(amount, currency)} left the bank on {day_label(line["posted_date"])} ("{text}"), and no '
                        'bill, receipt or record in AccordAI matches it.'),
-            'evidence': [bank_ev], 'fix': link('Open bank line', 'reconciliation?status=unmatched'),
+            'evidence': [bank_ev], 'fix': link('Open bank line', unmatched_bank_lines(period, line['id'])),
             'bankTransactionId': str(line['id']), 'basis': 'Bank statement'})
     return items
 

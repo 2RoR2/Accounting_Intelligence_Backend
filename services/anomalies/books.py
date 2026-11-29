@@ -23,9 +23,20 @@ GROUPS = {'bill': 'purchases', 'purchase-payment': 'purchases', 'purchase-refund
           'invoice': 'sales', 'payment': 'sales', 'refund': 'sales'}
 
 
-def _href(document_type: str, document_id) -> str:
-    """The app page of a typed document (frontend documentHref: <group>/<id>?type=<type>)."""
+def _href(document_type: str, document_id, journal_id=None) -> str:
+    """The app page of a typed document (frontend documentHref: <group>/<id>?type=<type>).
+
+    A typed journal entry has no document page in the app (bank-entries shows money in, money out and transfers
+    only), so it opens its journal in the ledger, as the ledger's own "?q=<journal id>" link does.
+    """
+    if document_type == 'journal-entry':
+        return journal_href(journal_id)
     return f'{GROUPS.get(document_type, "bank-entries")}/{document_id}?type={document_type}'
+
+
+def journal_href(journal_id) -> str:
+    """The ledger's journals list with one journal opened (frontend ledger page, ?q=<journal id>)."""
+    return f'ledger?section=journals&q={journal_id}' if journal_id else 'ledger?section=journals'
 
 
 def _flagged_accounts(db, tenant) -> tuple[set[str], set[str]]:
@@ -65,7 +76,7 @@ def _vendor_keys(db, tenant) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def typed_postings(db, tenant, bank, suspense, end: date) -> list[Posting]:
-    rows = db.execute("""SELECT h.id,h.document_type,h.document_number,h.document_date,h.total_amount,h.currency,
+    rows = db.execute("""SELECT h.id,h.journal_id,h.document_type,h.document_number,h.document_date,h.total_amount,h.currency,
             h.vendor_id,h.customer_id,COALESCE(v.vendor_name,c.customer_name,h.contact_name) AS party,
             j.journal_date,l.line_number,l.account_id,l.debit,l.credit,a.code,a.name,a.account_type,
             (SELECT array_agg(x.target_document_id::text) FROM erp_document_allocations x
@@ -92,7 +103,7 @@ def typed_postings(db, tenant, bank, suspense, end: date) -> list[Posting]:
             key=f'typed:{document_id}', kind=row['document_type'], number=row['document_number'],
             party_key=str(party_id) if party_id else None, party=row['party'], document_date=row['document_date'],
             ledger_date=row['journal_date'], total=row['total_amount'], currency=(row['currency'] or 'MYR').strip(),
-            href=_href(row['document_type'], document_id), lines=tuple(entry['lines']),
+            href=_href(row['document_type'], document_id, row['journal_id']), lines=tuple(entry['lines']),
             targets=frozenset(row['targets'] or ())))
     return postings
 
@@ -193,7 +204,7 @@ def manual_journals(db, tenant, bank, suspense, start: date, end: date) -> list[
         postings.append(Posting(
             key=f'journal:{journal_id}', kind='manual', number=(row['description'] or 'Journal')[:60], party_key=None,
             party=None, document_date=row['journal_date'], ledger_date=row['journal_date'], total=total,
-            href='ledger', lines=lines))
+            href=journal_href(journal_id), lines=lines))
     return postings
 
 

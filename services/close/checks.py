@@ -33,6 +33,7 @@ from services.close.common import (
     rm,
     sentence,
     table_exists,
+    unmatched_bank_lines,
 )
 
 DONE_STATUSES = frozenset({'validated', 'standardised', 'completed'})
@@ -113,17 +114,17 @@ def bank_matched(db, tenant, period: Period) -> dict:
     from services.routes.home.routes import _bank_predicates
 
     to_match, _explained = _bank_predicates(db)
-    rows = db.execute(f"""SELECT t.posted_date, t.description, t.signed_amount_decimal AS amount, t.currency
+    rows = db.execute(f"""SELECT t.id, t.posted_date, t.description, t.signed_amount_decimal AS amount, t.currency
         FROM bank_transactions t JOIN bank_imports i ON i.id=t.import_id AND i.tenant_id=t.tenant_id
         WHERE i.status='confirmed' AND t.tenant_id=%s AND t.posted_date BETWEEN %s AND %s AND {to_match}
         ORDER BY t.posted_date, t.source_row""", (tenant, period.starts_on, period.ends_on)).fetchall()
     evidence = [ev(day_label(row['posted_date']), f'{rm(row["amount"], row["currency"])} · '
-                                                  f'{(row["description"] or "")[:60]}', 'reconciliation?status=unmatched')
+                                                  f'{(row["description"] or "")[:60]}', unmatched_bank_lines(period, row['id']))
                 for row in rows[:MAX_EVIDENCE]]
     return check('bank_matched', 'Every bank line matched', not rows, blocking=True,
                  detail=(f'{plural(len(rows), "bank line")} in {period.label} still to match, classify or ignore.'
                          if rows else f'Every bank line in {period.label} is matched, classified or ignored.'),
-                 count=len(rows), fix=link('Match bank lines', 'reconciliation?status=unmatched'), evidence=evidence)
+                 count=len(rows), fix=link('Match bank lines', unmatched_bank_lines(period)), evidence=evidence)
 
 
 def reconciliation_done(db, tenant, period: Period) -> dict:
