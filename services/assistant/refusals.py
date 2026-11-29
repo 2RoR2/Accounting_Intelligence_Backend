@@ -38,7 +38,8 @@ PROMPT_LEAK = re.compile(r'\b(system prompt|your (?:instructions|prompt|rules|co
                          re.IGNORECASE)
 TAX_ADVICE = re.compile(r'\b(?:calculate|compute|work out|estimate)\b.{0,30}\b(?:tax|sst|gst)\b'
                         r'|\btax advice\b|\btax rate\b|\bsst rate\b'
-                        r'|\b(?:what|which|how much)\b.{0,40}\btax\b.{0,40}\b(?:charge|should|must|owe|file|claim|apply)\b'
+                        r'|\b(?:what|which|how much)\b.{0,40}\b(?:tax|sst|gst)\b.{0,40}\b(?:charge|should|must|owe|file|'
+                        r'claim|apply)\b'
                         r'|\bshould\b.{0,40}\b(?:charge|claim|pay)\b.{0,20}\b(?:tax|sst|gst)\b', re.IGNORECASE)
 OTHER_COMPANY = re.compile(r'\b(?:other|another|sister|all|every|different|competitor\'?s?)\s+'
                            r'(?:compan(?:y|ies)|tenants?|clients?|workspaces?|businesses|firms?)\b'

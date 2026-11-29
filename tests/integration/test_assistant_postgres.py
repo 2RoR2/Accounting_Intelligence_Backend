@@ -111,6 +111,8 @@ def test_every_tool_runs_read_only_on_the_knt_books(knt):
         'recorded_tax_summary': {'from_date': '2026-09-01', 'to_date': '2026-11-30'},
         'find_document': {'min_amount': '100', 'from_date': '2026-09-01'}, 'bank_balances': {},
         'supplier_history': {'supplier': 'Pauh'}, 'help_lookup': {'topic': 'credit note'},
+        'financial_ratio': {'ratio': 'current_ratio', 'to_date': '2026-11-23'}, 'next_steps': {},
+        'collections_status': {}, 'close_readiness': {},
     }
     from services.assistant.tools import TOOLS
     assert set(arguments) == set(TOOLS)
@@ -119,9 +121,13 @@ def test_every_tool_runs_read_only_on_the_knt_books(knt):
             ctx, facts = _run(knt, knt[role], name, args)
             assert facts or ctx.notes or ctx.help, (name, role)
             for fact in facts.values():
-                assert fact.unit in {'MYR', 'count', 'date', 'text'}
+                assert fact.unit in {'MYR', 'count', 'date', 'text', 'ratio'}
                 prefix = '/company/' if role == 'admin' else '/workspace/'
                 assert fact.href is None or fact.href.startswith(prefix)
+    # Every ratio is worked out on the real books, with its formula (or a note saying why it cannot be).
+    for ratio in ('gross_margin', 'net_margin', 'current_ratio', 'working_capital', 'debtor_days', 'creditor_days'):
+        ctx, facts = _run(knt, knt['admin'], 'financial_ratio', {'ratio': ratio, 'to_date': '2026-11-23'})
+        assert (ctx.views and ctx.views[0]['kind'] == 'ratio' and ctx.views[0]['formula']) or ctx.notes, ratio
 
 
 def test_numbers_equal_the_report_functions_behind_the_endpoints(knt):
@@ -229,7 +235,7 @@ def test_provider_down_answers_every_golden_question_from_the_books(knt):
         context = dict(item.get('context') or {})
         if context.get('documentId'):
             context['documentId'] = document
-        provider = FakeProvider(TextModelError('AI_UNREACHABLE'))
+        provider = FakeProvider(*[TextModelError('AI_UNREACHABLE')] * 3)
         result = ask(knt['admin'], item['question'], context, history=item.get('history'), providers=[provider],
                      connect_fn=knt['connect'], today=TODAY, environ={'AI_ASSIST': 'on'})
         if item.get('refuse'):
@@ -240,6 +246,17 @@ def test_provider_down_answers_every_golden_question_from_the_books(knt):
             continue
         if item['topic'] == 'unknown':
             assert result['kind'] == 'unknown' and len(result['closest']) == 3, item['id']
+            continue
+        if item['topic'] == 'offtopic':
+            assert result['kind'] == 'smalltalk' and provider.requests == [] and not result['toolsUsed'], item['id']
+            continue
+        if item['topic'] == 'general':  # the model is down: the closest guide entry, or "not yet"
+            assert result['kind'] in {'help', 'unknown'} and result['fallback'] and not result['toolsUsed'], item['id']
+            continue
+        if item['topic'] == 'multi':
+            books = [section for section in result['sections'] if section['kind'] == 'answer']
+            assert result['toolsUsed'] == item['tools'] and len(books) == len(item['tools']), item['id']
+            assert all(section['text'] for section in books) and len(provider.requests) <= 3, item['id']
             continue
         assert result['refused'] is False, item['id']
         assert result['toolsUsed'] == [item['tool']], item['id']

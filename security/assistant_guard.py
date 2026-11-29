@@ -44,7 +44,8 @@ NUMBER_WORDS = re.compile(
     re.IGNORECASE)
 LINK = re.compile(r'(https?:|www\.|\]\()', re.IGNORECASE)
 MARKUP = re.compile(r'(```|\*\*|__|^\s*#{1,6}\s|<|>)', re.MULTILINE)
-UNITS = frozenset({'MYR', 'count', 'date', 'text'})
+# 'ratio' is a result the server worked out from report figures ("60.0%", "2.00 : 1"); printed as is.
+UNITS = frozenset({'MYR', 'count', 'date', 'text', 'ratio'})
 # Chat-specific signals on top of ai_guard.PROMPT_INJECTION_PATTERNS (which target extraction): role markers, persona
 # switches and plural objects ("send all invoices") that the extraction patterns' word boundaries miss.
 ASSISTANT_INJECTION_PATTERNS = (

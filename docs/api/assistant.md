@@ -54,7 +54,7 @@ Response `200`:
 | Field | Meaning |
 |---|---|
 | `answer` | Plain text, already rendered by the server (fact values are filled in). Render as text, never as HTML or Markdown. Line breaks (`\n`) are allowed. |
-| `facts` | The facts the answer uses (or, in a fallback, the figures shown). `value` is a string: money is a 2-decimal string (`"4210.00"`), counts are integers, dates are `YYYY-MM-DD`, names are text. `unit` is one of `MYR`, `count`, `date`, `text`. `href` is an app path built by the server, or `null`. |
+| `facts` | The facts the answer uses (or, in a fallback, the figures shown). `value` is a string: money is a 2-decimal string (`"4210.00"`), counts are integers, dates are `YYYY-MM-DD`, names are text. `unit` is one of `MYR`, `count`, `date`, `text`, `ratio` (a result the server worked out from report figures, such as `"60.0%"` or `"1.84 : 1"`; show it as sent). `href` is an app path built by the server, or `null`. |
 | `citations` | One entry per source report or record behind the facts, deduplicated. `href` is an app path or `null`. |
 | `refused` | `true` when the assistant declined (an action request, tax advice, another company, the system prompt, or no tool fits). `answer` then says why and where a person can do it. |
 | `fallback` | `true` when the model was not used or its answer was rejected; the answer is the deterministic fact table. |
@@ -62,12 +62,14 @@ Response `200`:
 | `auditId` | The `audit_logs` row id for this answer (`AI_ASSIST_ANSWER`), or `null` if the audit write failed. |
 | `toolsUsed` | Tool names that ran, in order (for the "Tools used" line). |
 | `model` | The model that wrote the answer, or `null` for a fallback, a deterministic refusal, small talk or a guide answer. |
-| `kind` | `answer` (from the books), `help` (from the AccordAI guide), `smalltalk` (greeting, who are you, what can you do, thanks), `unknown` ("I can't answer that yet" plus `closest`), or `refused` (an owner rule). |
+| `kind` | `answer` (from the books), `help` (from the AccordAI guide), `general` (general accounting guidance from the model's own knowledge, **not from the books**), `smalltalk` (greeting, who are you, what can you do, thanks, and the one-sentence off-topic redirect), `unknown` ("I can't answer that yet" plus `closest`), or `refused` (an owner rule). |
 | `capabilities` | For greetings, "who are you" and "what can you do": `[{"id", "title", "description", "examples": [question, ...]}]`, 8 topics. Each example is answered without the model. Otherwise `[]`. |
 | `help` | For a guide answer: `{"id", "title", "source": "AccordAI guide", "href": "/help#<id>"}`; the answer text is the entry. Otherwise `null`. |
 | `closest` | For `kind: "unknown"`: the 3 nearest questions the assistant can answer (also in `suggestions`). Otherwise `[]`. |
-| `visual` | How to draw the facts, or `null`: `{"kind": "ranking" \| "trend" \| "table" \| "figure", "title", "items": [{"factId", "label", "sub"?}], "totalFactId"?, "columns"?, "months"? (YYYY-MM), "series"? [{"name", "factIds": [one per month]}]}`. It names facts by id only; every fact it names is in `facts`. |
+| `visual` | How to draw the facts, or `null`: `{"kind": "ranking" \| "trend" \| "table" \| "figure" \| "ratio", "title", "items": [{"factId", "label", "sub"?}], "totalFactId"?, "columns"?, "months"? (YYYY-MM), "series"? [{"name", "factIds": [one per month]}], "formula"? (ratio only)}`. It names facts by id only; every fact it names is in `facts`. A `ratio` view's `totalFactId` is the result, its other items are the inputs, and `formula` is server-written text ("Current ratio = Current assets ÷ Current liabilities"). `null` when `sections` is set (each section has its own). |
 | `memory` | `{"tool", "args"}` the answer was built from, or `null`. Send it back in `history` with the next question. |
+| `sections` | For a question with several parts (ask v3), one section per answered part, in order; otherwise `null`. Each is `{"title" (the part), "kind": "answer" \| "general" \| "help", "text", "factIds" (facts of this part only, all in `facts`), "visual" (as above, or null), "label" ("General guidance, not from your books" on a general section, else null), "help" (a guide entry, or null), "citations"}`. `answer` is the sections' texts joined by a blank line, for older clients. |
+| `general` | For `kind: "general"`: `{"label": "General guidance, not from your books", "source": "General accounting knowledge"}`; otherwise `null`. Show the label with the answer. |
 
 `suggestions` after an answer are follow-ups for the tool that answered (for example "And last month?", "Why did it
 change?") and work when `history` is sent.
@@ -87,6 +89,38 @@ Errors:
 | 429 | `{"code": "AI_ASSIST_RATE_LIMITED", "message": "..."}` | More than `AI_ASSIST_USER_LIMIT` (20) questions in 10 minutes per user, or `AI_ASSIST_TENANT_DAILY_LIMIT` (200) per company per day. |
 
 A provider failure never returns an error: the answer comes back with `fallback: true`.
+
+### Ask v3: general guidance, several parts, ratios, next steps, off topic
+
+How a question is planned before any model call (`services/assistant/agent.plan`), in order:
+
+1. **Refused** (owner rules, `refusals.py`): act/post/pay/send, tax advice or a tax calculation for this company
+   (now also "how much SST should we charge"), SQL, the prompt, other companies, prompt injection.
+2. **Small talk**, then **off topic** (`general.is_off_topic`: weather, jokes, sport, films, recipes; a business word
+   such as "travel expenses" keeps a question on topic): one friendly sentence pointing back to what the assistant
+   does, `kind: "smalltalk"`, no model and no tool. The audit outcome is `off_topic`.
+3. **Several parts** (`parts.split`: "...and what does it mean?", "X? Y?"): each part is planned on its own (a tool,
+   a guide entry or general guidance; "what does it mean / is that good" explains the part before it). At least two
+   answerable parts and one books part make a multi-part answer: up to three tools run, one model call words every
+   books part as its own section, and each section may only use its own part's facts (a section that breaks a rule
+   keeps its server-written table; the others keep their wording). The general parts share one general call.
+4. **Close readiness, collections, next steps** asked as "what is ...?" ("What is blocking the month-end close?").
+5. **The guide** (curated entries win over general guidance).
+6. **General guidance** (`general.is_general`): an accounting or business-process question that does not point at
+   this company's figures ("our", "this month", "how much", "overdue", a month name...). The model answers from its
+   own knowledge with a separate system prompt; it receives only the masked question (never a fact, a name or a
+   figure from the books). The answer is checked (`general.check_general`): no links or markup, no currency, no
+   percentages, and no number other than a generic duration ("30 days", "12 months") or a simple ratio ("2:1");
+   a rejected answer is never shown. Tax concepts (what SST or MyInvois is) are explained; anything specific points
+   to a tax adviser. If the model says the question is off topic, the off-topic redirect is shown. When the model is
+   down or the answer is rejected, the closest guide entry is shown, else "not yet" with the closest questions.
+7. **A routed tool** (now including `financial_ratio`, `next_steps`, `collections_status`, `close_readiness` and
+   "why did X change?" as a comparison with the month before), or the follow-up resolver.
+8. **Open**: the model's tool loop, or "not yet" without a model.
+
+Every question makes at most **three model calls** (`config.MAX_MODEL_CALLS`; the tool loop now has two tool rounds
+plus the final call). Every question writes one audit row, now with `sections` (count) and `general` (bool), and the
+rate limits are unchanged.
 
 ## `GET /api/assistant/suggestions?page=<segment>`
 
@@ -136,6 +170,10 @@ because the Gemini unpaid tier may use submitted content.
 | `bank_balances` | `as_of?` | `business_summary._bank_balances` (the balance sheet's figures) |
 | `supplier_history` | `supplier` (2–80), `from_date?`, `to_date?` (default the last year) | One supplier's typed and scanned bills, credit notes and payments, and what is still owed (ageing) |
 | `help_lookup` | `topic` (2–120) | The curated AccordAI guide, `services/assistant/help/*.md` (24 entries); no database read |
+| `financial_ratio` | `ratio`: `gross_margin`\|`net_margin`\|`current_ratio`\|`working_capital`\|`debtor_days`\|`creditor_days`, `from_date?`, `to_date?` | Worked out by the server, never the model. Margins: `financial._profit_and_loss` (default this year); cost of sales = expense accounts whose report section or name says cost of sales. Current ratio and working capital: `financial._account_balances`, accounts whose report section says current (else by account name, and the answer says so). Debtor/creditor days: open items from `financial._ageing` ÷ the last 12 months' income/expenses × 365. Inputs and result are facts; the view carries the formula. |
+| `next_steps` | – | `insights.inbox.build_inbox` (the AI Inbox, model wording off): item counts by priority, the first five items and why |
+| `collections_status` | – | `collections.positions.overview`: total overdue, customers to chase first, promises this week, broken promises, disputes |
+| `close_readiness` | – | `close.service.build_close` (template wording, no model): checks passing, ready to sign off, what blocks the close, missing documents |
 
 Dates must be within five years of today. No tool has a tenant, user, SQL or free-form filter argument.
 
