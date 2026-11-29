@@ -83,10 +83,13 @@ def _num(value: float) -> str:
 
 
 class PdfCanvas:
-    """A small multi-page A4 portrait drawing surface that serializes to PDF 1.4."""
+    """A small multi-page drawing surface (A4 portrait unless a page size is given) that serializes to PDF 1.4."""
 
-    def __init__(self, title: str = "", producer: str = PRODUCER):
+    def __init__(self, title: str = "", producer: str = PRODUCER, page_width: float = PAGE_WIDTH,
+                 page_height: float = PAGE_HEIGHT):
         self.title = title
+        self.page_width = page_width
+        self.page_height = page_height
         self.producer = producer
         self._pages: list[list[str]] = [[]]
         self._current = 0
@@ -158,7 +161,7 @@ class PdfCanvas:
 
     def _text_op(self, x: float, y: float, data: bytes, size: float, bold: bool) -> str:
         font = "/F2" if bold else "/F1"
-        return (f"BT {font} {_num(size)} Tf {_num(x)} {_num(PAGE_HEIGHT - y)} Td "
+        return (f"BT {font} {_num(size)} Tf {_num(x)} {_num(self.page_height - y)} Td "
                 f"({_escape(data)}) Tj ET")
 
     def text(self, x: float, y: float, s: Any, size: float = 9, bold: bool = False,
@@ -174,8 +177,8 @@ class PdfCanvas:
         self._emit(self._text_op(x, y, data, size, bold))
 
     def line(self, x1: float, y1: float, x2: float, y2: float, width: float = 0.5) -> None:
-        self._emit(f"{_num(width)} w {_num(x1)} {_num(PAGE_HEIGHT - y1)} m "
-                   f"{_num(x2)} {_num(PAGE_HEIGHT - y2)} l S")
+        self._emit(f"{_num(width)} w {_num(x1)} {_num(self.page_height - y1)} m "
+                   f"{_num(x2)} {_num(self.page_height - y2)} l S")
 
     def rect(self, x: float, y: float, w: float, h: float, fill_gray: float | None = None,
              stroke: bool = True) -> None:
@@ -184,7 +187,7 @@ class PdfCanvas:
             return
         op = "B" if fill_gray is not None and stroke else ("f" if fill_gray is not None else "S")
         fill = f"{_num(fill_gray)} g " if fill_gray is not None else ""
-        self._emit(f"q {fill}0.5 w {_num(x)} {_num(PAGE_HEIGHT - y - h)} {_num(w)} {_num(h)} "
+        self._emit(f"q {fill}0.5 w {_num(x)} {_num(self.page_height - y - h)} {_num(w)} {_num(h)} "
                    f"re {op} Q")
 
     def set_watermark(self, s: Any, gray: float = 0.85, max_size: float = 64) -> None:
@@ -195,8 +198,8 @@ class PdfCanvas:
             return
         size = min(max_size, 500 * 1000.0 / max(1.0, self.text_width(s, 1000, True)))
         width = self.text_width(s, size, True)
-        x = (PAGE_WIDTH - width) / 2
-        y = PAGE_HEIGHT / 2 + size / 3
+        x = (self.page_width - width) / 2
+        y = self.page_height / 2 + size / 3
         self._underlay = [f"q {_num(gray)} g", self._text_op(x, y, data, size, True), "Q"]
 
     # -- serialization -----------------------------------------------------
@@ -223,7 +226,7 @@ class PdfCanvas:
         for i, ops in enumerate(self._pages):
             page_id = page_ids[i]
             content = "\n".join(self._underlay + ops).encode("ascii")
-            add(page_id, (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] "
+            add(page_id, (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_num(self.page_width)} {_num(self.page_height)}] "
                           f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> "
                           f"/Contents {page_id + 1} 0 R >>").encode("ascii"))
             add(page_id + 1, f"<< /Length {len(content)} >>\nstream\n".encode("ascii")

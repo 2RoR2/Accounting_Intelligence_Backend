@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from psycopg import sql
 from psycopg.rows import dict_row
+from pypdf import PdfReader
 
 import main
 from ai.synthetic.knt_pack import MONTHS
@@ -192,12 +193,20 @@ def test_every_report_exports_excel_pdf_and_csv(knt):
                          ("bank-reconciliation", {"asOf": "2026-11-23", "bankAccountRef": ref})):
         workbook = accountant.get(f"{BASE}/{path}", params={**params, "format": "xlsx"})
         assert workbook.status_code == 200, (path, workbook.text)
-        title = load_workbook(BytesIO(workbook.content)).active["A1"].value
-        assert " | " in title and title.split(" | ")[0] == accountant.get(f"{BASE}/{path}", params=params).json()["company"]
+        report = accountant.get(f"{BASE}/{path}", params=params).json()
+        book = load_workbook(BytesIO(workbook.content))
+        sheet = book.worksheets[0]
+        assert sheet["A1"].value.startswith(report["company"]) and sheet["A2"].value == report["title"]
+        assert sheet["A4"].value.startswith("Generated ") and "by pack-accountant" in sheet["A4"].value
+        assert book.sheetnames[-1] == "Checks" and sheet.freeze_panes == "A7"
         pdf = accountant.get(f"{BASE}/{path}", params={**params, "format": "pdf"})
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-"), path
         assert pdf.headers["content-type"] == "application/pdf"
         assert pdf.headers["content-disposition"].endswith('.pdf"')
+        text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
+        for expected in (report["company"], report["title"], "Unaudited management report", "Page 1 of",
+                         "Prepared by", "Reviewed by", "Approved by", "Name: pack-accountant"):
+            assert expected in text, (path, expected)
         assert accountant.get(f"{BASE}/{path}", params={**params, "format": "csv"}).status_code == 200
 
 
@@ -271,3 +280,42 @@ def test_list_report_routes_filter_scope_and_export(knt):
         pdf = accountant.get(f"{LISTS}/{key}", params={**params, "format": "pdf"})
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
         assert accountant.get(f"{LISTS}/{key}", params={**params, "format": "csv"}).status_code == 200
+
+
+def test_month_to_date_compares_with_the_same_days_of_the_month_before(knt):
+    """UAT bug: 1-29 Nov was compared with 3-31 Oct, so October's purchases on 1-2 Oct fell outside."""
+    tenant, start, end = knt["tenant"], date(2026, 11, 1), date(2026, 11, 23)
+    with knt["connect"]() as db:
+        comparative = report_pack.comparative_profit_and_loss(db, tenant, start, end)
+        sales = report_pack.by_contact(db, tenant, start, end, "sales-by-customer")
+        october = financial._profit_and_loss(db, tenant, date(2026, 10, 1), date(2026, 10, 23))
+        last_year = financial._profit_and_loss(db, tenant, date(2025, 11, 1), date(2025, 11, 23))
+    assert comparative["previous"] == {"fromDate": date(2026, 10, 1), "toDate": date(2026, 10, 23),
+                                       "label": "October 2026, same days (1-23 Oct)"}
+    assert comparative["periodLabel"] == "November 2026 to date (1-23 Nov)"
+    assert comparative["lastYear"]["label"] == "November 2025, same days (1-23 Nov)"
+    assert comparative["totals"]["netProfit"]["previous"] == october["netProfit"]
+    assert comparative["totals"]["netProfit"]["lastYear"] == last_year["netProfit"]
+    assert sales["previous"]["fromDate"] == date(2026, 10, 1) and sales["totals"]["previousAmount"] == october["totalIncome"]
+    _all_pass(comparative)
+    _all_pass(sales)
+
+
+def test_older_reports_export_on_the_same_templates(knt):
+    accountant = _client(knt, "pack-accountant")
+    for path, params, title in (("profit-and-loss", NOVEMBER, "Profit and loss"),
+                                ("balance-sheet", {"asOf": "2026-11-23"}, "Balance sheet"),
+                                ("ageing", {"type": "receivables", "asOf": "2026-11-23"}, "Receivables ageing"),
+                                ("general-ledger", NOVEMBER, "General ledger")):
+        workbook = accountant.get(f"/api/reports/financial/{path}", params={**params, "format": "xlsx"})
+        assert workbook.status_code == 200, (path, workbook.text)
+        sheet = load_workbook(BytesIO(workbook.content)).worksheets[0]
+        assert sheet.title == title and sheet["A2"].value == title and sheet["A1"].value.startswith("Ketapang Nibong")
+        money = [c for row in sheet.iter_rows(min_row=7) for c in row if isinstance(c.value, (int, float))
+                 and c.number_format == "#,##0.00;(#,##0.00)"]
+        assert money, path
+        pdf = accountant.get(f"/api/reports/financial/{path}", params={**params, "format": "pdf"})
+        assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf", path
+        text = PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
+        assert title in text and "Page 1 of" in text and "Unaudited management report" in text
+    assert accountant.get("/api/reports/financial/profit-and-loss", params={**NOVEMBER, "format": "docx"}).status_code == 422
