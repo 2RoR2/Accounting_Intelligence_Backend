@@ -172,8 +172,8 @@ def _sign_off_state(user, period: Period, score: dict) -> dict:
     return {'allowed': True, 'reason': None}
 
 
-def build_close(db, user, period_code: str | None = None, *, today: date | None = None, ctx=None, environ=None,
-                complete=None, lock: bool = False) -> dict:
+def _evaluate(db, user, period_code, today, ctx, environ, lock=False):
+    """The period, its missing documents, checklist and score: the one evaluation behind every close figure."""
     from services.insights import fraud
     from services.routes.home.lanes import company_today
 
@@ -184,7 +184,40 @@ def build_close(db, user, period_code: str | None = None, *, today: date | None 
     ctx = ctx or fraud.load_documents(db, user)
     items = close_missing.missing_documents(db, tenant, period, ctx, today, ai=ai)
     checklist = close_checks.run_checks(db, tenant, period, ctx, items, ai=ai)
-    score = close_checks.score(checklist)
+    return today, period, ai, items, checklist, close_checks.score(checklist)
+
+
+def headline(period: Period, score: dict) -> str:
+    """'Close October 2026: 3 checks block · 6 of 9 checks pass', the same words on the Dashboard and the AI Inbox."""
+    if period.status == 'closed':
+        return f'{period.label} is closed · {score["label"]}'
+    blocking = len(score['blockingFailures'])
+    if blocking:
+        return f'Close {period.label}: {blocking} {"check blocks" if blocking == 1 else "checks block"} · {score["label"]}'
+    return f'{period.label} is ready to sign off · {score["label"]}'
+
+
+def status_dto(period: Period, score: dict, checklist: list[dict], missing_count: int) -> dict:
+    """The close headline that the Dashboard line, the AI Inbox card and the inbox summary tile show (audit R1)."""
+    blocking = [check for check in checklist if check['key'] in score['blockingFailures']]
+    return {'period': period.dto(), 'passed': score['passed'], 'total': score['total'], 'percent': score['percent'],
+            'scoreLabel': score['label'], 'blocking': len(blocking), 'ready': not blocking,
+            'blockingChecks': [{'key': c['key'], 'title': c['title'], 'detail': c['detail'], 'fix': c['fix']}
+                               for c in blocking],
+            'missingDocuments': missing_count, 'headline': headline(period, score),
+            'link': {'page': 'close', 'query': f'period={period.code}'}}
+
+
+def close_status(db, user, *, today: date | None = None, ctx=None, environ=None) -> dict:
+    """The suggested period's close headline, without the request list (no model call): for the Dashboard."""
+    _, period, _, items, checklist, score = _evaluate(db, user, None, today, ctx, environ)
+    return status_dto(period, score, checklist, len(items))
+
+
+def build_close(db, user, period_code: str | None = None, *, today: date | None = None, ctx=None, environ=None,
+                complete=None, lock: bool = False) -> dict:
+    tenant = user['tenant_id']
+    today, period, ai, items, checklist, score = _evaluate(db, user, period_code, today, ctx, environ, lock=lock)
     company = db.execute('SELECT name FROM tenants WHERE id=%s', (tenant,)).fetchone()['name']
     requests = request_list(sorted(items, key=lambda entry: (entry['date'], entry['payee'])), period, company, user.get('name') or 'Your accountant',
                             use_model=ai and model_wording_enabled(environ), complete=complete)
@@ -196,6 +229,7 @@ def build_close(db, user, period_code: str | None = None, *, today: date | None 
         'missingDocuments': {'count': len(items), 'summary': close_missing.summary_text(items), 'items': items},
         'requestList': requests,
         'signOff': {**sign_off, 'history': history(db, tenant, period)},
+        'status': status_dto(period, score, checklist, len(items)),
     }
 
 

@@ -78,7 +78,9 @@ class FakeDb:
 
 
 def summary(user, db, **kwargs):
-    with patch.object(home, "require_workspace_user", return_value=user), patch.object(home, "connect", return_value=db):
+    # The owed figures and the close line reuse owed.py and the close assistant, covered on real books by
+    # test_redundancy_postgres.py; here they are stubbed so the fake database only answers the summary's own queries.
+    with patch.object(home, "require_workspace_user", return_value=user), patch.object(home, "connect", return_value=db),             patch.object(home, "owed_summary", return_value={"available": False}),             patch.object(home, "close_summary", return_value={"available": False}):
         return home.home_summary(None, **kwargs)
 
 

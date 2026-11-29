@@ -1469,6 +1469,49 @@ class _SameReviewer(HTTPException):
         super().__init__(422, "The document has not been submitted for approval.")
 
 
+_NOTIFICATION_KINDS = {'bill': 'Bill', 'invoice': 'Invoice', 'receipt': 'Receipt', 'credit_note': 'Credit note',
+                       'debit_note': 'Debit note'}
+
+
+def notification_label(kind: str | None, category: str | None, number: str | None, code: str | None) -> str:
+    """'Bill HS1001' (audit 29 Nov #20): a person's name for a document, by kind and its own number. A supplier's
+    invoice is a bill; without a number the internal code is used, so the label is never empty."""
+    noun = 'Bill' if kind == 'invoice' and category == 'accounts_payable' else _NOTIFICATION_KINDS.get(kind or '', 'Document')
+    return f"{noun} {(number or '').strip() or code or ''}".strip()
+
+
+def review_notification(db, tenant_id, document_id, code: str | None, decision: str) -> tuple[str, str]:
+    """Title and message for the person who submitted the document, once the admin decides.
+
+    Only a document in review can be decided, so its record does not exist yet: the side comes from the document
+    (chosen at upload) and the number from the reviewed fields, read the way the record will be (record_values applies
+    the accountant's corrections). All of it runs in a savepoint: the wording must never stop a decision, so any failure
+    falls back to "Document <code>".
+    """
+    from services.extraction.contracts.accounting_contract import record_values
+    kind = category = number = None
+    db.execute('SAVEPOINT review_notification')
+    try:
+        row = db.execute('SELECT kind,category FROM documents WHERE id=%s AND tenant_id=%s',
+                         (document_id, tenant_id)).fetchone() or {}
+        kind, category = row.get('kind'), row.get('category')
+        fields = db.execute("""SELECT p.* FROM field_predictions p JOIN raw_extractions x ON x.id=p.extraction_id
+            WHERE p.document_id=%s AND x.document_id=%s AND x.is_current""", (document_id, document_id)).fetchall()
+        values = record_values(fields)
+        # The same fallbacks the record uses for bills and receipts (not the account number: that is the payer's).
+        number = str(next((values.get(key) for key in ('invoice', 'reference', 'bill_number', 'bill_reference',
+                                                         'receipt_number', 'receipt_reference') if values.get(key)),
+                          '')).strip() or None
+        db.execute('RELEASE SAVEPOINT review_notification')
+    except Exception:
+        db.execute('ROLLBACK TO SAVEPOINT review_notification')
+    label = notification_label(kind, category, number, code)
+    suffix = f' ({code})' if code and code not in label else ''
+    if decision == 'approved':
+        return f'{label} approved', f'{label}{suffix} was approved.'
+    return f'{label} sent back to fix', f'{label}{suffix} was sent back to you to fix. Open it to see the review note.'
+
+
 def _decide_document_review(db, user, document_id, data):
     document = _lock_workspace_document(db, document_id, user)
     _require_current_extraction(db, document_id)
@@ -1491,8 +1534,7 @@ def _decide_document_review(db, user, document_id, data):
     next_status = "validated" if data.decision == "approved" else "exception"
     db.execute("UPDATE documents SET status=%s,updated_at=now() WHERE id=%s", (next_status, document_id))
     _document_action(db, user, document_id, 'document.' + data.decision, {'content_revision': document['content_revision'], 'submission_id': str(submission['id']), 'note': data.note})
-    title = 'Document approved' if data.decision == 'approved' else 'Document review updated'
-    message = f"{document.get('document_code', 'A document')} was approved." if data.decision == 'approved' else f"{document.get('document_code', 'A document')} review status is {next_status}."
+    title, message = review_notification(db, user['tenant_id'], document_id, document.get('document_code'), data.decision)
     db.execute("INSERT INTO notifications(tenant_id,user_id,type,title,message,resource) VALUES (%s,%s,%s,%s,%s,%s)", (user['tenant_id'], submission['submitted_by'], 'document_workflow', title, message, f"documents/{document_id}"))
     return {"documentId": document_id, "decision": data.decision, "reviewedBy": str(user["id"]), "status": next_status.upper()}
 

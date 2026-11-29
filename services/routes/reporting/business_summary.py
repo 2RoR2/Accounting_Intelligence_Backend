@@ -23,7 +23,7 @@ from services.routes.accounting.journal_sources import (
 )
 from services.routes.erp.common import money
 from services.routes.home.lanes import company_today
-from services.routes.reporting import financial
+from services.routes.reporting import financial, owed
 from services.routes.reporting.financial import (
     POSTED_JOURNALS,
     POSTED_LINES,
@@ -32,7 +32,6 @@ from services.routes.reporting.financial import (
 )
 
 TOP = 5
-OVERDUE_LIMIT = 10
 TREND_MONTHS = 6
 RECORDED_TAX_NOTE = "Recorded tax, not a tax return"
 PROFIT_NOTE = "Profit figures exclude recorded tax."
@@ -143,40 +142,16 @@ def _result(pnl, tracked):
 
 
 def _control_balance(db, tenant, balances, report_type):
-    """What the books say is owed: the receivables or payables control account, found as the ageing finds it."""
-    _, _, purpose = financial.AGEING_TYPES[report_type]
-    account = db.execute("""SELECT COALESCE(
-            (SELECT account_id FROM erp_posting_accounts WHERE tenant_id=%(tenant)s AND purpose=%(purpose)s),
-            (SELECT id FROM ledger_accounts WHERE tenant_id=%(tenant)s AND code=%(code)s
-                AND account_type=%(account_type)s)) AS id""",
-                         {"tenant": tenant, "purpose": purpose, "code": financial.DEFAULT_CODES[purpose],
-                          "account_type": financial.PURPOSE_TYPES[purpose]}).fetchone()["id"]
-    net = balances.get(account, ZERO)
-    return net if report_type == "receivables" else -net
+    """What the books say is owed: the receivables or payables control account (shared definition, owed.py)."""
+    return owed.control_balance(db, tenant, balances, report_type)
 
 
 def _owed(db, tenant, as_of, report_type, balances):
-    report = financial._ageing(db, tenant, as_of, report_type)
-    control = _control_balance(db, tenant, balances, report_type)
-    overdue = [r for r in report["rows"] if r["bucket"] != "current"]
-    rows = [{"contactName": r["contactName"], "documentNumber": r["documentNumber"],
-             "documentDate": r["documentDate"], "dueDate": r["dueDate"], "outstanding": r["outstanding"],
-             "daysOverdue": (as_of - (r["dueDate"] or r["documentDate"])).days}
-            for r in overdue]
-    rows.sort(key=lambda r: (-r["outstanding"], -r["daysOverdue"], r["documentNumber"] or ""))
-    open_items = report["totals"]["total"]
-    # The total is the control account, like the balance sheet. Open items miss payments posted on account
-    # and not yet allocated to an invoice or bill; the difference is shown, not hidden.
-    totals = {"total": control, "openItems": open_items, "unallocated": open_items - control,
-              "overdue": sum((r["outstanding"] for r in overdue), ZERO),
-              "overdueCount": len(overdue), "openCount": len(report["rows"]),
-              "buckets": {bucket: report["totals"][bucket] for bucket in report["buckets"]}}
-    return totals, rows[:OVERDUE_LIMIT]
+    return owed.owed_side(db, tenant, as_of, report_type, balances)
 
 
 def _position(db, tenant, as_of, cash_accounts):
-    balances = {row["account_id"]: row["debit"] - row["credit"]
-                for row in financial._account_balances(db, tenant, as_of)}
+    balances = owed.account_balances(db, tenant, as_of)
     receivables, overdue_invoices = _owed(db, tenant, as_of, "receivables", balances)
     payables, overdue_bills = _owed(db, tenant, as_of, "payables", balances)
     return {"asOf": as_of, "bank": _bank_balances(as_of, balances, cash_accounts),
@@ -302,8 +277,11 @@ def _summary_sheet(summary, start, end):
     for label, key in (("Owed to the company (receivables)", "receivables"), ("Owed by the company (payables)", "payables")):
         rows += [(label, "Total outstanding", position[key]["total"]), (label, "Overdue", position[key]["overdue"])]
         if position[key]["unallocated"] != ZERO:
-            rows.append((label, "Open items less unallocated payments", position[key]["openItems"]))
-            rows.append((label, "Unallocated payments", position[key]["unallocated"]))
+            rows.append((label, "Open items (ageing)", position[key]["openItems"]))
+            if position[key]["unposted"] != ZERO:
+                rows.append((label, "Approved, not yet posted", position[key]["unposted"]))
+            if position[key]["onAccount"] != ZERO:
+                rows.append((label, "On account, not yet allocated", position[key]["onAccount"]))
     rows += [("Recorded tax", "Output tax", month["recordedTax"]["outputTax"]),
              ("Recorded tax", "Input tax", month["recordedTax"]["inputTax"])]
     rows += [("Top customers", c["name"], c["amount"]) for c in summary["topCustomers"]]

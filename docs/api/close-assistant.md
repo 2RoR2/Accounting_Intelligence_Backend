@@ -121,8 +121,16 @@ Registered in `services/insights/inbox.build_inbox` (one import, one line). For 
 - `CLOSE_READY` (low): every blocking check passes and the period is open: `"November 2026 is ready to sign off · 9 of
   9 checks pass"`, a `LINK` to the close page.
 
-The existing `CLOSE_BLOCKER` card is unchanged. A failure in the close assistant is caught in a savepoint and the inbox
-loads without these cards.
+- `CLOSE_BLOCKER` (medium, since the audit of 29 Nov, R1): the suggested period has blocking checks: title
+  `"Close October 2026: 3 checks block · 6 of 9 checks pass"`, evidence = each blocking check (title, detail, fix
+  link), actions = the fix links (up to 3) and `LINK` `close?period=…`. It replaces the old card that counted the
+  Today page's month-end steps for the current month, so the inbox and the close page no longer show two periods.
+
+Every close card carries `close`, the close status (`service.status_dto`): `period`, `passed`, `total`, `percent`,
+`scoreLabel`, `blocking`, `ready`, `blockingChecks`, `missingDocuments`, `headline`, `link`. The AI Inbox summary tile
+and `GET /api/home/summary` → `close` (the Dashboard's one month-end line) read the same status; `GET /api/close` returns
+it as `status`. A failure in the close assistant is caught in a savepoint and the inbox loads without these cards (the
+home summary returns `close: {available: false, reason, link}`).
 
 ## Demo data (local only)
 
