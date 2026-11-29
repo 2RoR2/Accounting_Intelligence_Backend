@@ -1,0 +1,132 @@
+{
+  "D1_invoice_Sejingkat_SPK-1126.pdf": {
+    "supplier": "Sejingkat Packaging Supplies Sdn Bhd",
+    "buyer": "Ketapang Nibong Trading Sdn. Bhd.",
+    "number": "SPK-1126",
+    "date": "2026-11-26",
+    "due": "2026-12-26",
+    "currency": "MYR",
+    "subtotal": "1102.00",
+    "tax": "0.00",
+    "tax_label": "Tax",
+    "total": "1102.00",
+    "format": "PDF with a text layer",
+    "lines": [
+      {
+        "description": "Carton box, double wall, 40 x 30 x 30 cm",
+        "quantity": "200",
+        "unit_price": "3.85",
+        "amount": "770.00"
+      },
+      {
+        "description": "OPP packing tape 48 mm x 100 m",
+        "quantity": "36",
+        "unit_price": "4.20",
+        "amount": "151.20"
+      },
+      {
+        "description": "Stretch film 500 mm",
+        "quantity": "8",
+        "unit_price": "22.60",
+        "amount": "180.80"
+      }
+    ],
+    "expect": "Suggested account (status suggested, high confidence): 5050 Packaging Materials, used on 7 of the last 8 posted Sejingkat bills (SPK-1119 went to 6150). Apply sets it as the supplier default."
+  },
+  "D2_scanned_bill_Kenyalang_KCS-1124.jpg": {
+    "supplier": "Kenyalang Cleaning Services",
+    "buyer": "Ketapang Nibong Trading Sdn. Bhd.",
+    "number": "KCS-1124",
+    "date": "2026-11-24",
+    "due": "2026-12-24",
+    "currency": "MYR",
+    "subtotal": "445.00",
+    "tax": "0.00",
+    "tax_label": "Tax",
+    "total": "445.00",
+    "format": "scanned JPEG",
+    "lines": [
+      {
+        "description": "Daily office cleaning, Mon - Sat",
+        "quantity": "25",
+        "unit_price": "15.00",
+        "amount": "375.00"
+      },
+      {
+        "description": "Washroom consumables refill",
+        "quantity": "1",
+        "unit_price": "70.00",
+        "amount": "70.00"
+      }
+    ],
+    "expect": "November's regular Kenyalang bill. Upload it after showing the close assistant: the 'regular bill not received' item for Kenyalang Cleaning Services then has its document."
+  },
+  "D3_receipt_photo_Rengas_RS-089214.jpg": {
+    "supplier": "Rengas Stationers",
+    "buyer": "Ketapang Nibong Trading Sdn. Bhd.",
+    "number": "RS-089214",
+    "date": "2026-11-28",
+    "due": null,
+    "currency": "MYR",
+    "subtotal": "48.50",
+    "tax": "4.85",
+    "tax_label": "SST 10%",
+    "total": "53.35",
+    "format": "phone photo JPEG",
+    "lines": [
+      {
+        "description": "Envelope DL white (box 50)",
+        "quantity": "2",
+        "unit_price": "9.90",
+        "amount": "19.80"
+      },
+      {
+        "description": "Stapler No.10 with staples",
+        "quantity": "1",
+        "unit_price": "12.50",
+        "amount": "12.50"
+      },
+      {
+        "description": "Sticky notes 3x3 (pack 12)",
+        "quantity": "1",
+        "unit_price": "16.20",
+        "amount": "16.20"
+      }
+    ],
+    "expect": "A cash receipt (already paid); no due date."
+  },
+  "D4_spare_invoice_Pauh_PI-2611-07.pdf": {
+    "supplier": "Pauh Builders Supply Sdn. Bhd.",
+    "buyer": "Ketapang Nibong Trading Sdn. Bhd.",
+    "number": "PI-2611-07",
+    "date": "2026-11-27",
+    "due": "2026-12-27",
+    "currency": "MYR",
+    "subtotal": "1345.00",
+    "tax": "134.50",
+    "tax_label": "SST 10%",
+    "total": "1479.50",
+    "format": "PDF with a text layer",
+    "lines": [
+      {
+        "description": "Portland cement 50 kg (OPC)",
+        "quantity": "40",
+        "unit_price": "21.50",
+        "amount": "860.00"
+      },
+      {
+        "description": "Concrete hollow block 6 in",
+        "quantity": "300",
+        "unit_price": "1.35",
+        "amount": "405.00"
+      },
+      {
+        "description": "Delivery to site, Kuching",
+        "quantity": "1",
+        "unit_price": "80.00",
+        "amount": "80.00"
+      }
+    ],
+    "expect": "Spare. Account 5000 Purchases (status applied, high confidence): used on 3 of the last 3 posted Pauh bills and already the supplier's default."
+  }
+}

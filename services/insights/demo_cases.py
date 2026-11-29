@@ -15,7 +15,6 @@ The cases (all fictional; file names start with AIDEMO-, which is how a second r
 from __future__ import annotations
 
 import hashlib
-import io
 import os
 from contextlib import closing
 from dataclasses import dataclass
@@ -82,29 +81,11 @@ def plan() -> list[str]:
 
 
 def render_bill(bill: Bill) -> bytes:
-    """A plain fictional supplier bill as a JPEG, so the review page has something to show."""
-    from PIL import Image, ImageDraw, ImageFont
+    """The case's supplier bill as a JPEG: a realistic letterhead page (clean, scanned or photographed) whose printed
+    values are exactly the stored ones. Layouts and suppliers: services/insights/demo_documents.py."""
+    from services.insights.demo_documents import render_bill as render
 
-    image = Image.new('RGB', (1000, 1300), 'white')
-    draw = ImageDraw.Draw(image)
-    try:
-        font = ImageFont.load_default(size=28)
-        small = ImageFont.load_default(size=22)
-    except TypeError:  # Pillow without sized default fonts
-        font = small = ImageFont.load_default()
-    rows = [(bill.supplier, font), ('(Fictional supplier for the AccordAI demo)', small), ('', small),
-            (f'TAX INVOICE / BILL  {bill.number}', font), (f'Date: {bill.issued.isoformat()}', small),
-            (f'Bill to: {COMPANY["name"]}', small), ('', small), (bill.description, small),
-            (f'Amount: MYR {bill.total:,.2f}', small), (f'TOTAL MYR {bill.total:,.2f}', font), ('', small)]
-    if bill.account:
-        rows += [('Payment details', small), (f'Bank: {bill.account[0]}', small), (f'Account No: {bill.account[1]}', small)]
-    y = 80
-    for text, face in rows:
-        draw.text((80, y), text, fill='black', font=face)
-        y += 52
-    buffer = io.BytesIO()
-    image.save(buffer, 'JPEG', quality=85)
-    return buffer.getvalue()
+    return render(bill)
 
 
 def _store(tenant, owner, document_id, filename, data: bytes) -> str:
