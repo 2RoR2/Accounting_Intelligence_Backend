@@ -681,11 +681,15 @@ def get_record_amendments(record_id: str, request: Request):
 
 def support_view(record_id: str, data: CompanyReviewInput, request: Request):
     user = require_workspace_user(request, {"super_admin"})
+    if not getattr(request.state, "support_session_id", None):
+        raise HTTPException(403, {"code": "SUPPORT_SESSION_REQUIRED",
+                                  "message": "Open a tenant-bound support session before viewing financial records."})
     with connect() as db:
-        row = db.execute("SELECT * FROM standardised_records WHERE id=%s", (record_id,)).fetchone()
+        row = db.execute("""SELECT * FROM standardised_records
+            WHERE id=%s AND tenant_id=%s""", (record_id, user["tenant_id"])).fetchone()
         if not row:
             raise HTTPException(404, "Record not found.")
-        db.execute("INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details) VALUES (%s,%s,%s,%s,'SUPPORT_VIEW_ACCESSED',%s,%s)", (row["tenant_id"], user["id"], user["name"], user["role"], row["record_code"], data.reason))
+        db.execute("INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details) VALUES (%s,%s,%s,%s,'SUPPORT_VIEW_ACCESSED',%s,%s)", (row["tenant_id"], user["id"], user["name"], user["role"], row["record_code"], json.dumps({"supportSessionId": str(request.state.support_session_id)})))
     return {"id": str(row["id"]), "documentId": str(row["document_id"]), "tenantId": str(row["tenant_id"]), "snapshot": row["snapshot"], "status": "COMPLETED"}
 
 async def upload_document(request: Request, file: UploadFile = File(...), kind: str = "invoice", category: str = "accounts_payable"):

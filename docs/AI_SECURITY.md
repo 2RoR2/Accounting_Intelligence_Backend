@@ -26,6 +26,32 @@ authorised human must approve accounting records before posting.
 | 18 | Adversarial testing | Implemented | Six synthetic fixtures in `tests/security/test_adversarial_ai.py` |
 | 19 | Human approval gate | Implemented | Extraction remains review-required; AI cannot post journals or payments |
 | 20 | Security headers and deployment hardening | Implemented | Frame, MIME, referrer, permissions headers; CSP is report-only while frontend compatibility is verified |
+| 21 | RapidOCR independent accuracy measurement | Implemented | `scripts/rapidocr_benchmark.py` scores manually verified transcriptions with CER/WER and separates text-layer PDFs from RapidOCR |
+| 22 | Super Admin privileged financial reads | Implemented | Tenant-bound, expiring `READ_ONLY` support sessions gate protected financial APIs; each read is audited |
+
+## Super Admin support mode
+
+Super Admins can use `POST /api/support-sessions` with a selected active tenant,
+an explicit reason and a duration of 1–30 minutes. The returned ID is sent as
+`X-Support-Session` for protected financial reads. The session is bound to the
+issuing admin and tenant, expires automatically, can be revoked, and cannot be
+used for mutations. Every accepted protected request creates a
+`PRIVILEGED_FINANCIAL_READ` audit event without copying query strings or
+financial response data into the log.
+
+## OCR benchmark
+
+Create a JSON manifest containing manually verified `ground_truth_file` values
+and run:
+
+```powershell
+python scripts/rapidocr_benchmark.py --manifest ai/ocr-benchmark/manifest.json
+```
+
+Use `engine: "rapidocr"` for scans/photos and `engine: "text_layer"` for
+digital PDFs. The report includes CER, WER, substitutions, deletions,
+insertions, processing time, source hashes, package versions, and results by
+document category and engine. The LLM extraction benchmark remains separate.
 
 ## Operational settings
 

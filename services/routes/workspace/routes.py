@@ -98,6 +98,48 @@ def workspace_navigation(request: Request):
         "order": row["sort_order"],
     } for row in rows]
 
+
+def create_support_session(data: SupportSessionInput, request: Request):
+    """Grant a short-lived, tenant-bound, read-only financial support session."""
+    user = require_workspace_user(request, {"super_admin"})
+    tenant_id = _uuid_or_422(data.tenantId, "tenant id")
+    reason = data.reason.strip()
+    if not reason:
+        raise HTTPException(422, "A support reason is required.")
+    with connect() as db:
+        tenant = db.execute("SELECT id,tenant_code,name FROM tenants WHERE id=%s AND status='active'", (tenant_id,)).fetchone()
+        if not tenant:
+            raise HTTPException(404, "Active company not found.")
+        row = db.execute("""INSERT INTO support_sessions
+            (admin_id,tenant_id,reason,expires_at,permission)
+            VALUES (%s,%s,%s,now()+make_interval(mins => %s),'READ_ONLY')
+            RETURNING *""", (user["id"], tenant_id, reason, data.durationMinutes)).fetchone()
+        db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+            VALUES (%s,%s,%s,%s,'SUPPORT_SESSION_GRANTED',%s,%s)""",
+                   (tenant_id, user["id"], user["name"], user["role"], str(row["id"]),
+                    json.dumps({"reason": reason, "permission": row["permission"],
+                                "expiresAt": str(row["expires_at"])})))
+    return {"id": str(row["id"]), "tenantId": str(row["tenant_id"]),
+            "tenantCode": tenant["tenant_code"], "tenantName": tenant["name"],
+            "reason": row["reason"], "permission": row["permission"],
+            "grantedAt": str(row["granted_at"]), "expiresAt": str(row["expires_at"]),
+            "status": row["status"]}
+
+
+def revoke_support_session(session_id: str, request: Request):
+    user = require_workspace_user(request, {"super_admin"})
+    session_id = _uuid_or_422(session_id, "support session id")
+    with connect() as db:
+        row = db.execute("""UPDATE support_sessions SET status='revoked', revoked_at=now()
+            WHERE id=%s AND admin_id=%s AND status='active' RETURNING *""", (session_id, user["id"])).fetchone()
+        if not row:
+            raise HTTPException(404, "Active support session not found.")
+        db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+            VALUES (%s,%s,%s,%s,'SUPPORT_SESSION_REVOKED',%s,%s)""",
+                   (row["tenant_id"], user["id"], user["name"], user["role"], str(row["id"]),
+                    json.dumps({"permission": row["permission"]})))
+    return {"id": str(row["id"]), "status": "REVOKED"}
+
 def list_audit(request: Request):
     user = require_workspace_user(request)
     scope = tenant_scope(user)
@@ -362,6 +404,8 @@ def list_custom_fields(request: Request):
 
 def register(router, handlers):
     router.add_api_route('/api/workspace/navigation', workspace_navigation, methods=['GET'])
+    router.add_api_route('/api/support-sessions', create_support_session, methods=['POST'], status_code=201)
+    router.add_api_route('/api/support-sessions/{session_id}', revoke_support_session, methods=['DELETE'])
     router.add_api_route('/api/audit', list_audit, methods=['GET'])
     router.add_api_route('/api/ai-audit', list_ai_audit, methods=['GET'])
     router.add_api_route('/api/settings', get_workspace_settings, methods=['GET'])
