@@ -121,3 +121,65 @@ in both runs no type got worse; one document lost one field. Tuning (features co
 (before the fragment refinement, which was checked on OCR layout only). Not fixed: invoice
 totals hidden under a printed "PAID / DIBAYAR" stamp (OCR does not read the amount; it is not
 calculated), garbled note numbers ("N&602-3364").
+
+## Hold-out run 3 (1 Dec 2026, 22:02-22:23 MYT): hosted chain `custom,gemini`, larger retry budget
+
+Code: `features` at `05c86e8`, unchanged (no extraction change since run 2; nothing tuned on the
+hold-out). Run once. Publication rule fixed before the run: publish only if all 60 documents get
+a usable model answer (zero model failures); otherwise record it here as not published and keep
+run 1 as the published figure.
+
+Settings as run 1/2 except the retry budget and pace: `AI_EXTRACTION=text`,
+`AI_PROVIDERS=custom,gemini` (Groq `openai/gpt-oss-120b`, then Gemini; DashScope/Qwen keys blanked
+for the run, free tiers only), `AI_PREFILL=verified`, `DATE_ORDER=DMY`, `AI_MAX_RETRIES=4`,
+`AI_SERVER_RETRIES=4`, `LITE_OCR_DET_SIDE=736`, `LITE_OCR_MAX_SIDE=1280`, `OCR_THREADS=1`,
+`--pace 20`.
+
+```bash
+AI_PROVIDERS=custom,gemini AI_MAX_RETRIES=4 AI_SERVER_RETRIES=4 DASHSCOPE_API_KEY= QWEN_CLOUD_API_KEY= OPENROUTER_API_KEY= AI_PREFILL=verified LITE_OCR_DET_SIDE=736 LITE_OCR_MAX_SIDE=1280 OCR_THREADS=1 .venv/Scripts/python.exe scripts/lite_benchmark.py --ai text --date-order DMY --env-file .env --manifest ai/synthetic/output/holdout --pace 20 --output runs/holdout-run3.json
+```
+
+| Hold-out | Strict | Coverage | Invoice+notes | Bill | Receipt | False fills | Model failures |
+|---|---|---|---|---|---|---|---|
+| Run 1 (published) | 0.918 (732/797) | 0.949 | 0.852 | 0.953 | 1.000 | 0 | 2 (`AI_HTTP_ERROR`) |
+| Run 3 (this run) | 0.927 (739/797) | 0.956 | 0.910 (332/365) | 0.927 (217/234) | 0.960 (190/198) | 0 | 1 (`AI_SCHEMA_INVALID`) |
+| 57 documents answered in both runs | 0.956 -> 0.943 | | 0.931 -> 0.944 | 0.953 -> 0.927 | 1.000 -> 0.960 | | |
+
+Run 3: 739 correct, 23 incorrect, 35 missing; address-normalised 0.927. Groq answered all 59
+answered documents (Gemini was not needed). The one failure: Groq answered `HLD-DEBITNOTE-013`
+but its line items did not pass the response schema (`AI_RESPONSE_LINE_ITEM_SCHEMA_INVALID`), so
+the document went to review with no fields and counts as 0/15. Time per document (lite OCR read
+plus model, one at a time): mean 9.4 s, median 8.0 s, p90 13.3 s, max 47.4 s; 56 of 60 within
+20 s (the 4 slower ones each needed 2-3 model attempts). Read 3.3 s mean, model 6.1 s mean;
+2,679 tokens per document on average.
+
+**Not published.** The run had one model failure, so by the rule fixed before it ran, run 1
+(0.918, 732/797) stays the published hold-out figure and `evaluation/` is unchanged. Run 3 scored
+higher overall only because it answered the two documents run 1 lost; on the 57 documents both
+runs answered it was 1.3 points lower (bills and receipts down, invoices up), which is run-to-run
+model variation, not an improvement. Run file: `runs/holdout-run3.json` (git-ignored, as for
+run 2).
+
+### Data-entry reduction (SC2), measured on run 3
+
+`scripts/data_entry_reduction.py runs/holdout-run3.json --manifest ai/synthetic/output/holdout`.
+Over the same 797 labelled PRESENT fields strict accuracy uses: without AccordAI a person types
+every field; with AccordAI they type only the fields it left missing or got wrong (a failed
+document counts as fully typed). The character figure weights each field by the length of its
+labelled value as printed on the document.
+
+| | By hand | With AccordAI | Reduction |
+|---|---|---|---|
+| Fields | 797 | 58 | 92.7% |
+| Characters | 14,930 | 1,423 | 90.5% |
+| Invoices + notes (characters) | 7,826 | 1,025 | 86.9% |
+| Bills (characters) | 4,175 | 363 | 91.3% |
+| Receipts (characters) | 2,929 | 35 | 98.8% |
+
+On the published run 1 the same script gives 91.8% of fields (65 of 797 still typed) and 85.7%
+of characters (2,139 of 14,930). The field figure equals strict accuracy by construction.
+
+This measures fields and characters a person no longer has to type on 60 unseen synthetic
+documents. It is not a timed study: it does not count the time spent checking the filled values
+or correcting the wrong ones. A timed manual-versus-assisted session with SAIC's accountants is
+still the next step for SC2.
