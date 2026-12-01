@@ -1,0 +1,840 @@
+{
+ "version": "load-test/1",
+ "startedAt": "2026-12-01T14:34:19.830874+00:00",
+ "baseUrl": "http://127.0.0.1:8791",
+ "pack": "fnb",
+ "count": 50,
+ "documentKinds": {
+  "supplier_invoice": 28,
+  "receipt": 12,
+  "utility_bill": 9,
+  "debit_note": 1
+ },
+ "fileFormats": {
+  ".pdf": 26,
+  ".jpg": 24
+ },
+ "uploads": {
+  "observeMode": true
+ },
+ "drain": {
+  "allTerminal": true,
+  "secondsFromFirstUpload": null,
+  "serverSecondsFirstStoredToLastResult": 925.6,
+  "timeoutMinutes": 30.0,
+  "tracked": 50,
+  "storedWithoutClientResponse": 0,
+  "finalStatuses": {
+   "EXCEPTION": 24,
+   "EXTRACTED": 26
+  },
+  "notFound": [],
+  "stillWaiting": []
+ },
+ "processingSeconds": {
+  "n": 50,
+  "mean": 12.62,
+  "median": 9.73,
+  "p90": 17.65,
+  "p95": 42.81,
+  "max": 47.22,
+  "min": 5.6
+ },
+ "memory": {
+  "idleMb": 219.1,
+  "peakWorkingSetMb": 300.1,
+  "maxSampledMb": 219.1,
+  "samples": [
+   {
+    "t": 0.0,
+    "mb": 219.1
+   }
+  ]
+ },
+ "firstPass": {
+  "definition": "Status just before the first human touch: exception or extracted. Documents without one (still processing, failed) are excluded and counted.",
+  "checked": 50,
+  "exceptions": 24,
+  "rate": 48.0,
+  "excluded": 0,
+  "companyOverall": {
+   "checked": 50,
+   "exceptions": 24,
+   "rate": 48.0,
+   "excluded": 0
+  }
+ },
+ "exceptionCodes": {
+  "VALIDATION:EX-008": 16,
+  "VALIDATION:EX-009": 6,
+  "VALIDATION:EX-001": 4,
+  "VALIDATION:EX-003": 1,
+  "VALIDATION:EX-002": 1,
+  "VALIDATION:DEBIT_NOTE-REQUIRED": 1,
+  "VALIDATION:NOTE-LINK": 1
+ },
+ "exceptionRouting": {
+  "exceptionDocuments": 24,
+  "withOpenExceptionRow": 24,
+  "withReason": 24,
+  "inExceptionStatusNow": 24
+ },
+ "documents": [
+  {
+   "pack": "FNB-2608-DN01",
+   "kind": "debit_note",
+   "file": "documents/2026-08/FNB-2608-DN01.jpg",
+   "id": "651fbd0a-9aeb-48a6-b694-71f7ef69b04c",
+   "status": "EXCEPTION",
+   "detectedKind": "DEBIT_NOTE",
+   "seconds": 12.41,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:NOTE-LINK",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "invoice: Credit/debit note must link to an original invoice."
+    },
+    {
+     "type": "VALIDATION:DEBIT_NOTE-REQUIRED",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "reference: An evidenced debit note number or related invoice reference is required. (also required by PROFILE-REQUIRED)"
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2610-PI05",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI05.pdf",
+   "id": "bfa5f8db-778d-4410-bf3b-2571505c0862",
+   "status": "EXCEPTION",
+   "detectedKind": "AUTO",
+   "seconds": 13.12,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-002",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "document_type: Source document kind is unknown, ambiguous or disagrees with intake; review the source."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2610-RC01",
+   "kind": "receipt",
+   "file": "documents/2026-10/FNB-2610-RC01.jpg",
+   "id": "c8fe4530-2796-4dc3-9411-ef112451d7ee",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 10.56,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2610-PI01",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI01.pdf",
+   "id": "6cef7521-b0cc-4ab5-98c1-25b5c26e7a36",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 9.57,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-PI08",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI08.pdf",
+   "id": "253917a6-6e7a-4dff-8cf6-a8d736bb1fb4",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 6.3,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-RC03",
+   "kind": "receipt",
+   "file": "documents/2026-10/FNB-2610-RC03.jpg",
+   "id": "76d685e3-af30-4429-9838-d59d47912c25",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 8.86,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2610-PI04",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI04.pdf",
+   "id": "664a3983-d3b5-43d4-abf9-2049ba6de562",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 7.36,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-PI07",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI07.pdf",
+   "id": "5b988409-db2b-4410-af99-0e7bad56abd2",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 8.91,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-PI10",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI10.pdf",
+   "id": "97611a20-ad08-4d87-bb08-186f0b18a89b",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 6.27,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-PI02",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI02.pdf",
+   "id": "49b79c5c-02df-4ab0-9a57-21e758c81443",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 42.81,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-UB03",
+   "kind": "utility_bill",
+   "file": "documents/2026-10/FNB-2610-UB03.pdf",
+   "id": "5074894d-470b-4f26-802c-d8351525e041",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 10.1,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-UB01",
+   "kind": "utility_bill",
+   "file": "documents/2026-10/FNB-2610-UB01.pdf",
+   "id": "51bf5b7d-c365-4bdc-9014-97ef8e06dfb9",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 7.53,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-UB02",
+   "kind": "utility_bill",
+   "file": "documents/2026-10/FNB-2610-UB02.pdf",
+   "id": "b9cc85b0-3ce3-48e6-8c3e-e1491f5c0e46",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 5.95,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-PI06",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI06.jpg",
+   "id": "78c5d306-f892-4c09-93c5-f69dd707778b",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 9.51,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-RC02",
+   "kind": "receipt",
+   "file": "documents/2026-10/FNB-2610-RC02.jpg",
+   "id": "7ca57d6b-bbef-468c-a0b4-ad2367c11bf1",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 8.93,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2610-RC04",
+   "kind": "receipt",
+   "file": "documents/2026-10/FNB-2610-RC04.pdf",
+   "id": "f6e9c3d3-4387-4070-86f7-a932e9dd8705",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 5.6,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2610-PI09",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI09.jpg",
+   "id": "7380fcc6-1f79-43cb-bb64-b1e98edeaa66",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 9.89,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2610-PI03",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-10/FNB-2610-PI03.pdf",
+   "id": "df6c6383-37fe-4cd0-92a6-363f91ad9cc0",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 6.72,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2609-PI02",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI02.jpg",
+   "id": "243c09bb-ea7a-4075-a64b-fa417b5f8211",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 15.48,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "vendor_name: Supplier matching requires review: REVIEW_REQUIRED"
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-RC01",
+   "kind": "receipt",
+   "file": "documents/2026-09/FNB-2609-RC01.jpg",
+   "id": "570284aa-bb9f-4bf8-be54-65b188f9e1f1",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 47.22,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-PI07",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI07.pdf",
+   "id": "bafe888a-57ba-432b-af65-94b50877f402",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 6.99,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-009",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "purchase_order_number: The referenced purchase order was not found as an active order for this tenant."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-RC03",
+   "kind": "receipt",
+   "file": "documents/2026-09/FNB-2609-RC03.pdf",
+   "id": "4c2aad3a-3757-497f-ba30-bf25a3b01ab5",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 17.6,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-PI04",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI04.pdf",
+   "id": "4b8276b1-f9e9-4164-a110-d633a3eabc02",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 15.52,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2609-PI05",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI05.pdf",
+   "id": "7b74563c-a378-45e4-bde6-866da8a5f8da",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 9.37,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2609-PI03",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI03.jpg",
+   "id": "2d375377-32b7-417c-a194-315d930388c7",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 12.31,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-003",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "line_items.1: Value error, Line item amount (12.53) does not match quantity * unit_price (62.65)"
+    },
+    {
+     "type": "VALIDATION:EX-001",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "line_items.2.quantity: Value error, Missing numeric value."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-RC04",
+   "kind": "receipt",
+   "file": "documents/2026-09/FNB-2609-RC04.pdf",
+   "id": "f11e4ca6-f2f8-429f-8c88-0bf9d043bb79",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 6.62,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-PI01",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI01.jpg",
+   "id": "7fa8f078-7bd2-4b74-846b-d241947478bc",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 15.56,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "vendor_name: Supplier matching requires review: NO_MATCH"
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-PI06",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI06.pdf",
+   "id": "608f2709-05cb-4755-9dc9-7cb255417489",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 7.16,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-009",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "purchase_order_number: The referenced purchase order was not found as an active order for this tenant."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-PI08",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI08.jpg",
+   "id": "dbd2061b-a950-4e1f-82c1-fbf8e01c2486",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 8.87,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-009",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "purchase_order_number: The referenced purchase order was not found as an active order for this tenant."
+    },
+    {
+     "type": "VALIDATION:EX-001",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "line_items.0.quantity: Value error, Missing numeric value."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-UB01",
+   "kind": "utility_bill",
+   "file": "documents/2026-09/FNB-2609-UB01.pdf",
+   "id": "e344d14c-c19b-4d1d-96f1-cf2cc6085e2f",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 16.82,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2609-UB03",
+   "kind": "utility_bill",
+   "file": "documents/2026-09/FNB-2609-UB03.pdf",
+   "id": "df9ea213-22dc-44a4-89f1-a493720b20c5",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 6.57,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2609-UB02",
+   "kind": "utility_bill",
+   "file": "documents/2026-09/FNB-2609-UB02.jpg",
+   "id": "0240408a-b336-4651-838a-865bd359f574",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 8.18,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2609-RC02",
+   "kind": "receipt",
+   "file": "documents/2026-09/FNB-2609-RC02.pdf",
+   "id": "7a69fd45-6111-43c5-b0e1-43bc9218f1b8",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 5.77,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2609-PI09",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-09/FNB-2609-PI09.jpg",
+   "id": "656c1d1c-d278-4ea9-b77c-9ceecaa7c22a",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 12.37,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-RC02",
+   "kind": "receipt",
+   "file": "documents/2026-08/FNB-2608-RC02.jpg",
+   "id": "5ebcb76c-7ece-404f-a33c-dc4987e0badf",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 11.69,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-RC01",
+   "kind": "receipt",
+   "file": "documents/2026-08/FNB-2608-RC01.jpg",
+   "id": "55932b27-c428-40c6-b930-a8e31713f565",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 20.44,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-PI06",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI06.jpg",
+   "id": "c6e9d03e-55b6-4409-953f-ca42654f7a6a",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 15.1,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-009",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "purchase_order_number: The referenced purchase order was not found as an active order for this tenant."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-PI08",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI08.jpg",
+   "id": "7142e5b1-2088-460c-b8d4-7d66fbb5f411",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 17.65,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-001",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "line_items.1.quantity: Value error, Missing numeric value."
+    },
+    {
+     "type": "VALIDATION:EX-009",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "purchase_order_number: The referenced purchase order was not found as an active order for this tenant."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-PI05",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI05.jpg",
+   "id": "b470f1fd-984b-406d-a843-448669ee2678",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 43.84,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-PI07",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI07.pdf",
+   "id": "4e41c098-42b3-4bd5-a485-4d3423066279",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 6.88,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-RC03",
+   "kind": "receipt",
+   "file": "documents/2026-08/FNB-2608-RC03.jpg",
+   "id": "7d334846-8925-4c2a-a47b-ddb7d1c43f62",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 10.94,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-PI03",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI03.pdf",
+   "id": "064a35f8-485c-4364-addd-80730cd148d0",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 7.87,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-PI02",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI02.jpg",
+   "id": "932ec685-be1d-4672-9c11-7063efc9f923",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 13.59,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "vendor_name: Supplier matching requires review: NO_MATCH"
+    },
+    {
+     "type": "VALIDATION:EX-009",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "purchase_order_number: The referenced purchase order was not found as an active order for this tenant."
+    },
+    {
+     "type": "VALIDATION:EX-001",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "line_items.0.quantity: Value error, Missing numeric value."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-PI01",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI01.jpg",
+   "id": "d5eaa3a9-a1a6-47b5-85bd-6f4d2e47bb28",
+   "status": "EXCEPTION",
+   "detectedKind": "INVOICE",
+   "seconds": 13.74,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "MEDIUM",
+     "status": "OPEN",
+     "message": "vendor_name: Supplier matching requires review: NO_MATCH"
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-UB03",
+   "kind": "utility_bill",
+   "file": "documents/2026-08/FNB-2608-UB03.pdf",
+   "id": "96ac557c-7e09-423f-9a68-22a03d05f336",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 6.22,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-UB01",
+   "kind": "utility_bill",
+   "file": "documents/2026-08/FNB-2608-UB01.jpg",
+   "id": "d7bd365e-b457-4c71-bda5-1f281988bfdd",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 11.75,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-UB02",
+   "kind": "utility_bill",
+   "file": "documents/2026-08/FNB-2608-UB02.pdf",
+   "id": "0279c14b-915f-48ec-a6e3-70b08ce15b52",
+   "status": "EXTRACTED",
+   "detectedKind": "BILL",
+   "seconds": 8.55,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-RC04",
+   "kind": "receipt",
+   "file": "documents/2026-08/FNB-2608-RC04.jpg",
+   "id": "44c1ba95-6bdf-4ccf-872b-3cdd15256707",
+   "status": "EXCEPTION",
+   "detectedKind": "RECEIPT",
+   "seconds": 11.86,
+   "firstPass": "exception",
+   "exceptions": [
+    {
+     "type": "VALIDATION:EX-008",
+     "severity": "HIGH",
+     "status": "OPEN",
+     "message": "supplier: Supplier matching requires review."
+    }
+   ]
+  },
+  {
+   "pack": "FNB-2608-PI04",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI04.jpg",
+   "id": "f5b83bf2-d352-406f-bf6f-0468a96542ce",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 20.59,
+   "firstPass": "extracted",
+   "exceptions": []
+  },
+  {
+   "pack": "FNB-2608-PI09",
+   "kind": "supplier_invoice",
+   "file": "documents/2026-08/FNB-2608-PI09.pdf",
+   "id": "c1b5d252-c523-4826-a912-903d46f6b9ef",
+   "status": "EXTRACTED",
+   "detectedKind": "INVOICE",
+   "seconds": 7.64,
+   "firstPass": "extracted",
+   "exceptions": []
+  }
+ ],
+ "finishedAt": "2026-12-01T14:38:30.765405+00:00",
+ "processingSecondsNote": "Summary recomputed after the run with the corrected nearest-rank percentile (PostgreSQL percentile_disc); per-document values unchanged."
+}
