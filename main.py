@@ -94,6 +94,26 @@ def apply_compatibility_migrations():
             UNIQUE (tenant_id, normalized_name)
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_ai_supplier_memory_vendor ON ai_supplier_memory (tenant_id, vendor_id, status)")
+        # Additive PAM storage for existing development databases. The
+        # migration file is the source of truth; this keeps older local
+        # databases compatible when the application is started directly.
+        db.execute("""CREATE TABLE IF NOT EXISTS support_sessions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            admin_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
+            reason TEXT NOT NULL CHECK (btrim(reason) <> ''),
+            permission TEXT NOT NULL DEFAULT 'READ_ONLY' CHECK (permission = 'READ_ONLY'),
+            status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked', 'expired')),
+            granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            revoked_at TIMESTAMPTZ,
+            last_accessed_at TIMESTAMPTZ,
+            access_count INTEGER NOT NULL DEFAULT 0 CHECK (access_count >= 0),
+            CONSTRAINT support_session_expiry_after_grant CHECK (expires_at > granted_at),
+            CONSTRAINT support_session_revoked_at CHECK (status <> 'revoked' OR revoked_at IS NOT NULL)
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_support_sessions_admin_status ON support_sessions (admin_id, status, expires_at)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_support_sessions_tenant_created ON support_sessions (tenant_id, granted_at DESC)")
         # Seed data is inserted with explicit document codes, so older
         # databases can have sequences behind the highest existing code.
         # Align each sequence before accepting new uploads to avoid a unique
@@ -177,7 +197,7 @@ app.add_middleware(
     allow_origin_regex=None if is_production() else r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+):(3000|3001|3002)$",
     allow_credentials=True,
     allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Accept", "Content-Type", "Origin", "X-Requested-With"],
+    allow_headers=["Accept", "Content-Type", "Origin", "X-Requested-With", "X-Support-Session"],
 )
 SESSION = "ai_session"
 ACCESS = "ai_access"
@@ -225,6 +245,83 @@ def secret():
         raise HTTPException(503, str(exc)) from exc
 
 
+# Super Admin platform endpoints remain available in normal mode. Endpoints
+# below expose company financial evidence and therefore require a temporary,
+# tenant-bound support session. The check is intentionally path based here so
+# every component route gets the same guard, including routes added later.
+SUPPORT_SESSION_HEADER = "X-Support-Session"
+PROTECTED_FINANCIAL_PREFIXES = (
+    "/api/documents",
+    "/api/records",
+    "/api/bank",
+    "/api/bank-imports",
+    "/api/ledger",
+    "/api/reports",
+    "/api/exports",
+    "/api/erp",
+    "/api/search",
+    "/api/trace",
+    "/api/record-amendments",
+)
+
+
+def is_protected_financial_request(request: Request):
+    path = request.url.path.rstrip("/") or "/"
+    # The support-view operation is a read-only operation even though its
+    # legacy API uses POST. All other mutating requests are denied for a
+    # Super Admin, including when a support session is active.
+    if path.endswith("/support-view") and request.method == "POST":
+        return True
+    return any(path == prefix or path.startswith(prefix + "/") for prefix in PROTECTED_FINANCIAL_PREFIXES)
+
+
+def _support_session_for_request(db, request: Request, user_id, tenant_id=None):
+    session_id = request.headers.get(SUPPORT_SESSION_HEADER, "").strip()
+    if not session_id:
+        raise HTTPException(403, {"code": "SUPPORT_SESSION_REQUIRED",
+                                  "message": "A valid tenant-bound support session is required."})
+    try:
+        parsed = uuid.UUID(session_id)
+    except ValueError:
+        raise HTTPException(403, {"code": "SUPPORT_SESSION_INVALID",
+                                  "message": "The support session is invalid or expired."}) from None
+    row = db.execute("""SELECT * FROM support_sessions
+        WHERE id=%s AND admin_id=%s AND status='active' AND expires_at>now()
+          AND (%s::uuid IS NULL OR tenant_id=%s::uuid)""",
+                     (parsed, user_id, tenant_id, tenant_id)).fetchone()
+    if not row:
+        raise HTTPException(403, {"code": "SUPPORT_SESSION_INVALID",
+                                  "message": "The support session is invalid, expired, revoked, or for another tenant."})
+    return row
+
+
+def _audit_support_read(db, user, support_session, request: Request):
+    # Log the endpoint and method only. Query strings and response bodies can
+    # contain financial values and must not be copied into the audit trail.
+    db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+        VALUES (%s,%s,%s,%s,'PRIVILEGED_FINANCIAL_READ',%s,%s)""",
+               (support_session["tenant_id"], user["id"], user["name"], user["role"],
+                request.url.path, json.dumps({"method": request.method,
+                                              "supportSessionId": str(support_session["id"]),
+                                              "permission": support_session["permission"]})))
+    db.execute("""UPDATE support_sessions
+        SET last_accessed_at=now(), access_count=access_count+1
+        WHERE id=%s""", (support_session["id"],))
+
+
+def _prepare_support_scope(request: Request, user):
+    """Attach middleware-validated support scope for downstream SQL helpers."""
+    if user["role"] != "super_admin" or not is_protected_financial_request(request):
+        return user
+    support_tenant = getattr(request.state, "support_tenant_id", None)
+    if not support_tenant:
+        return user
+    scoped = dict(user)
+    scoped["tenant_id"] = support_tenant
+    scoped["support_session_id"] = getattr(request.state, "support_session_id", None)
+    return scoped
+
+
 @app.middleware("http")
 async def protect_requests(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -241,6 +338,30 @@ async def protect_requests(request: Request, call_next):
             })
         if request.headers.get("x-requested-with") != "AccountingIntelligence" or (origin and origin.rstrip("/") not in allowed_origins):
             return JSONResponse({"detail": "Request origin is not allowed."}, status_code=403)
+    if is_protected_financial_request(request):
+        with connect() as db:
+            try:
+                user = session_user(db, request)
+            except HTTPException:
+                # Let the endpoint's normal authentication guard produce the
+                # 401. This also keeps isolated handler tests independent from
+                # the request middleware while never allowing an unauthenticated
+                # request through the route itself.
+                user = None
+            if user and user["role"] == "super_admin":
+                try:
+                    # Support sessions are read-only. The only POST exception
+                    # is the legacy support-view endpoint, which returns a
+                    # snapshot and cannot mutate accounting state.
+                    if request.method not in {"GET", "HEAD"} and not request.url.path.rstrip("/").endswith("/support-view"):
+                        return JSONResponse({"detail": {"code": "SUPPORT_READ_ONLY",
+                                                          "message": "Super Admin support mode is read-only."}}, status_code=403)
+                    support = _support_session_for_request(db, request, user["id"])
+                    request.state.support_tenant_id = support["tenant_id"]
+                    request.state.support_session_id = support["id"]
+                    _audit_support_read(db, user, support, request)
+                except HTTPException as exc:
+                    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -465,6 +586,12 @@ class CompanyReviewInput(BaseModel):
     reason: str = Field(default="", max_length=4000)
 
 
+class SupportSessionInput(BaseModel):
+    tenantId: str = Field(min_length=1, max_length=64)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=4000)]
+    durationMinutes: int = Field(default=15, ge=1, le=30)
+
+
 class LimitRequestInput(BaseModel):
     requested: int = Field(ge=1, le=10000)
     reason: Text
@@ -676,6 +803,16 @@ class CustomerMatchInput(BaseModel):
 def require_workspace_user(request: Request, roles=None):
     with connect() as db:
         user = session_user(db, request)
+    # A Super Admin's tenant is normally NULL. During a validated support
+    # session, bind every downstream query that uses user['tenant_id'] to the
+    # selected tenant. The middleware has already validated and audited the
+    # request; this copy prevents the database-backed identity from being
+    # mutated globally.
+    support_tenant = getattr(request.state, "support_tenant_id", None)
+    if user["role"] == "super_admin" and support_tenant:
+        user = dict(user)
+        user["tenant_id"] = support_tenant
+        user["support_session_id"] = getattr(request.state, "support_session_id", None)
     if roles and user["role"] not in roles:
         raise HTTPException(403, "You do not have permission for this workspace.")
     return user
@@ -691,7 +828,9 @@ def api_user(row):
 
 
 def tenant_scope(user):
-    return None if user["role"] == "super_admin" else user["tenant_id"]
+    if user["role"] == "super_admin":
+        return user.get("tenant_id") if user.get("support_session_id") else None
+    return user["tenant_id"]
 
 
 def _lock_upload_identity(db,tenant_id,file_hash):

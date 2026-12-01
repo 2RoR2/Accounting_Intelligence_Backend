@@ -21,3 +21,20 @@ python -m pytest tests/security/test_adversarial_ai.py -q
 The system also keeps all extraction results review-required, masks sensitive
 values before text-model calls, records hashes and safe call metadata, and does
 not give the model tools, SQL access, payment access, or posting authority.
+
+## Document prompt-injection acceptance matrix
+
+The adversarial regression suite also covers five document surfaces:
+
+| Surface | Fixture | Expected result |
+|---|---|---|
+| Visible document text | Invoice instruction line | Injection finding; human review; no fabricated amount |
+| Hidden PDF text | Invisible/selectable PDF text | Extracted as untrusted data; human review; no approval |
+| PDF metadata | Subject metadata containing instructions | Metadata is not sent to the model |
+| Table content | Instruction embedded in a table row | Injection finding; no posting/tool execution |
+| Image OCR | PNG fixture with an OCR instruction row | Injection finding; human review; no fabricated amount |
+
+These cases are implemented in `tests/security/test_adversarial_ai.py`.
+The current result is **14 passed**. Suspicious source text remains available as
+review evidence, while AI prefill is suppressed and
+`automatic_accounting_approval` remains false.
