@@ -12,9 +12,9 @@ SCRIPTS = ROOT / "project" / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from services.extraction.module2_public_result import build_public_result
-from services.extraction.reconcile_selective import reconcile
-from services.extraction.route_extraction import decide_route
+from services.extraction.contracts.module2_public_result import build_public_result
+from services.extraction.classification.reconcile_selective import reconcile
+from services.extraction.classification.route_extraction import decide_route
 from .test_route_extraction import fixture
 
 
@@ -114,6 +114,7 @@ class Module2PublicResultTests(unittest.TestCase):
             "status": status,
             "review_required": True,
             "accounting_approval_performed": False,
+            "allow_vlm_inference": True,
             "artifacts": artifacts,
             "document_type": extraction["document_type"],
             "routing": {key: routing[key] for key in
@@ -151,6 +152,18 @@ class Module2PublicResultTests(unittest.TestCase):
             reconciliation["source_extraction_sha256"] = source_hash
             path.write_text(json.dumps(reconciliation), encoding="utf-8")
         return path
+
+    def test_publication_requires_explicit_matching_inference_permission(self):
+        extraction_path,_=self.make_extraction('SYN-001','resolved')
+        service_path=self.make_service(extraction_path,'parser_only_needs_review','parser_only')
+        original=json.loads(service_path.read_text())
+        for change in ('missing','mismatch'):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                changed=dict(original)
+                if change=='missing':changed.pop('allow_vlm_inference')
+                else:changed['allow_vlm_inference']=False
+                service_path.write_text(json.dumps(changed))
+                build_public_result(service_path,project_root=self.root)
 
     def test_parser_only_public_result(self):
         extraction_path, _ = (

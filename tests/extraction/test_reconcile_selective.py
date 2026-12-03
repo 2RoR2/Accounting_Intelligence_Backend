@@ -8,7 +8,7 @@ from pathlib import Path
 from .test_route_extraction import fixture
 
 
-from services.extraction.reconcile_selective import reconcile
+from services.extraction.classification.reconcile_selective import reconcile
 
 
 def sha256(path: Path):
@@ -237,6 +237,30 @@ class ReconcileSelectiveTests(unittest.TestCase):
 
         finally:
             tmp.cleanup()
+
+    def test_conflicting_parser_candidates_are_preserved_beside_unverified_ai(self):
+        tmp,extraction,selective,output=self.prepare_case(parser_state='ambiguous',vlm_value='AI-THIRD')
+        try:
+            original=json.loads(extraction.read_text())
+            candidates=[{'raw_text':v,'value':v,'evidence':[]} for v in ('PARSER-A','PARSER-B')]
+            original['fields']['invoice_number']['candidates']=candidates
+            extraction.write_text(json.dumps(original))
+            run=json.loads((selective/'run.json').read_text());run['source_result_sha256']=sha256(extraction)
+            (selective/'run.json').write_text(json.dumps(run))
+            _,result=reconcile(extraction,selective,output)
+            field=result['fields']['invoice_number']
+            self.assertEqual(field['parser']['candidates'],candidates)
+            self.assertEqual(field['vlm']['candidate'],'AI-THIRD')
+            self.assertIsNone(field['final_value']);self.assertTrue(field['review_required'])
+            self.assertEqual(json.loads(extraction.read_text()),original)
+        finally:tmp.cleanup()
+
+    def test_duplicate_stored_predictions_are_rejected(self):
+        tmp,extraction,selective,output=self.prepare_case(vlm_value='A')
+        try:
+            (selective/'prediction.json').write_text('{"invoice_number":"A","invoice_number":"B"}')
+            with self.assertRaisesRegex(ValueError,'Duplicate JSON field'):reconcile(extraction,selective,output)
+        finally:tmp.cleanup()
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from services.extraction.extraction_v1 import HEADERS, ROW_FIELDS, FieldResult, adapt_result
+from services.extraction.parsing.extraction_v1 import HEADERS, ROW_FIELDS, FieldResult, adapt_result
 
 def field(value='sample'):
     return {'raw_text': value, 'value': value, 'evidence': [{'page': 1, 'bbox': None}],

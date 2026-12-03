@@ -7,9 +7,10 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from services.extraction.extraction_v1 import HEADERS, ROW_FIELDS, adapt_result
-from services.extraction.classify_document import classify_document
-from services.extraction.combine_extraction import combine_files
+from services.extraction.parsing.extraction_v1 import ROW_FIELDS, adapt_result
+from services.extraction.classification.classify_document import classify_document
+from services.extraction.parsing.combine_extraction import combine_files
+from services.extraction.parsing.map_invoice import PROFILE_FIELDS
 
 class CombineTests(unittest.TestCase):
     def setUp(self):
@@ -24,7 +25,7 @@ class CombineTests(unittest.TestCase):
     def write(self, path, data):
         path.write_text(json.dumps(data), encoding='utf-8')
 
-    def prepare(self, title):
+    def prepare(self, title, profile='invoice'):
         doc = {'schema_name': 'DoclingDocument', 'texts': [{'text': title,
                'label': 'title', 'self_ref': '#/texts/0', 'prov': [{'page_no': 1}]}]}
         self.write(self.source, doc)
@@ -34,10 +35,11 @@ class CombineTests(unittest.TestCase):
                     'candidates': [], 'mapping_status': 'mapped', 'review_required': True}
         legacy = {'schema_version': 'draft-0.2', 'mode': 'real_parser_mapping',
                   'document_id': 'synthetic.pdf', 'run_id': 'mapped-test',
-                  'status': 'needs_review', 'fields': {k: field() for k in HEADERS},
+                  'status': 'needs_review', 'fields': {k: field() for k in PROFILE_FIELDS[profile]},
                   'line_items': [{k: field() for k in ROW_FIELDS}],
                   'issues': [{'code': 'HUMAN_REVIEW_REQUIRED', 'detail': 'test'}],
-                  'provenance': {'source_document_json': str(self.source),
+                  'provenance': {'document_profile': profile,
+                                 'source_document_json': str(self.source),
                                  'source_json_sha256': digest}}
         result = adapt_result(legacy, 'DOC-SYN-001', 'mapped.json', 'a' * 64)
         self.write(self.extraction, result.model_dump())
@@ -84,11 +86,23 @@ class CombineTests(unittest.TestCase):
         self.write(self.classification, data)
         with self.assertRaisesRegex(ValueError, 'does not match'): self.combine()
 
-    def test_bill_and_receipt_not_assigned_invoice_schema(self):
+    def test_bill_and_receipt_reject_invoice_field_schema(self):
         for title in ('BILL', 'RECEIPT'):
             with self.subTest(title=title):
                 self.prepare(title)
-                with self.assertRaisesRegex(ValueError, 'not implemented'): self.combine()
+                with self.assertRaisesRegex(ValueError, 'classified document profile'): self.combine()
+
+    def test_bill_and_receipt_accept_their_own_profiles(self):
+        for kind in ('bill', 'receipt'):
+            with self.subTest(kind=kind):
+                self.prepare(kind.upper(), profile=kind)
+                before = {p: p.read_bytes() for p in (self.source, self.extraction, self.classification)}
+                result = self.combine()
+                self.assertEqual(result.document_type.value, kind)
+                self.assertEqual(result.field_schema, kind + '_headers_and_simple_rows_v1')
+                self.assertEqual(set(result.fields), PROFILE_FIELDS[kind])
+                self.assertTrue(result.review_required)
+                self.assertTrue(all(p.read_bytes() == raw for p, raw in before.items()))
 
     def test_unknown_remains_reviewable_unknown(self):
         self.prepare('Unrecognised heading')
