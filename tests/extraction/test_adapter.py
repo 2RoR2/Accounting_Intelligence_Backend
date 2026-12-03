@@ -4,7 +4,7 @@ import unittest
 from decimal import Decimal
 from typing import Any, Dict
 
-from services.extraction.adapter import adapt_m2_to_m3, integrate_m2_with_m3
+from services.extraction.contracts.adapter import adapt_m2_to_m3, integrate_m2_with_m3
 
 
 def create_mock_m2_result(overrides: Dict[str, Any] = None) -> Dict[str, Any]:
@@ -134,6 +134,23 @@ class TestM2ToM3Adapter(unittest.TestCase):
         self.assertEqual(res["workflow_status"], "M3_VALIDATION_COMPLETE")
         m3_res = res["m3_validation_result"]
         self.assertEqual(m3_res["status"], "VALID")
+
+    def test_integration_passes_explicit_transaction_history_to_exception_validation(self):
+        m2_res = create_mock_m2_result()
+        history = [
+            {"transaction_id": f"H{i}", "amount": str(amount), "currency": "USD"}
+            for i, amount in enumerate((95, 98, 100, 102, 105), start=1)
+        ]
+        res = integrate_m2_with_m3(
+            m2_res,
+            known_vendors=[{"vendor_name": "Acme Corp", "id": "V-100"}],
+            existing_invoices=[],
+            reference_transactions=history,
+        )
+        validation = res["m3_validation_result"]
+        self.assertEqual(res["workflow_status"], "M3_VALIDATION_COMPLETE")
+        self.assertEqual(validation["transaction_anomaly"]["status"], "anomaly")
+        self.assertTrue(any(error["code"] == "EX-010" for error in validation["errors"]))
 
     def test_integration_m3_math_failure(self):
         m2_res = create_mock_m2_result({
@@ -295,26 +312,27 @@ class TestM2ToM3Adapter(unittest.TestCase):
         # No vendor context passed
         res = integrate_m2_with_m3(m2_res)
         self.assertEqual(res["workflow_status"], "M3_VALIDATION_COMPLETE")
-        self.assertEqual(res["m3_validation_result"]["status"], "REVIEW_REQUIRED")
-        self.assertEqual(res["m3_validation_result"]["errors"][0]["code"], "EX-008")
+        self.assertEqual(res["m3_validation_result"]["status"], "VALID")
+        self.assertEqual(res["m3_validation_result"]["errors"], [])
+        self.assertEqual(res["m3_validation_result"]["vendor_match"]["status"], "NOT_CHECKED")
 
     def test_unexpected_downstream_validation_errors(self):
         # Mock M3 engine to throw a wild exception
         m2_res = create_mock_m2_result()
-        import validation.engine
-        original_val = validation.engine.validate_invoice_document
+        import validation.documents.engine
+        original_val = validation.documents.engine.validate_invoice_document
         
         def broken_val(*args, **kwargs):
             raise RuntimeError("Database exploded")
             
-        validation.engine.validate_invoice_document = broken_val
+        validation.documents.engine.validate_invoice_document = broken_val
         try:
             res = integrate_m2_with_m3(m2_res)
             self.assertEqual(res["workflow_status"], "M3_EXECUTION_FAILED")
             self.assertIsNone(res["m3_validation_result"])
             self.assertEqual(res["m3_execution_error"], "An unexpected system error occurred during accounting validation.")
         finally:
-            validation.engine.validate_invoice_document = original_val
+            validation.documents.engine.validate_invoice_document = original_val
 
 
 
