@@ -105,7 +105,7 @@ The first design and prototype work is kept in [`docs/archive/sprint1-2/`](docs/
 
 | Member | Areas of work |
 |---|---|
-| Jonathan | Team lead; backend, AI features, integration and project management (Jira, Confluence, report templates) |
+| Jonathan | Team lead; system architecture, backend and AI features; integration and hosting; evaluation and UAT (accuracy, load test, audit); demos and project management (Jira, Confluence, report templates) |
 | Rachel | Cybersecurity; integration, repository and hosting (Render, Vercel); bug fixes and interface improvements |
 | Angeline | UX and interface design |
 | Aina | Scrum Master; validation and anomaly review |
