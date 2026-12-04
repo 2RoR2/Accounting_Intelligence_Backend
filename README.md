@@ -105,10 +105,12 @@ The first design and prototype work is kept in [`docs/archive/sprint1-2/`](docs/
 
 | Member | Areas of work |
 |---|---|
-| Jonathan | Team lead; backend, AI features, integration and project management |
-| Rachel | Cybersecurity; integration, repository and hosting (Render, Vercel) |
+| Jonathan | Team lead; backend, AI features, integration and project management (Jira, Confluence, report templates) |
+| Rachel | Cybersecurity; integration, repository and hosting (Render, Vercel); bug fixes and interface improvements |
 | Angeline | UX and interface design |
 | Aina | Scrum Master; validation and anomaly review |
-| Aleeya | Ledger and data; database (Neon) |
+| Aleeya | Ledger and data; Neon database |
+
+Integration and hosting were shared by Jonathan and Rachel.
 
 Built with the accountants at SAIC. Not tax advice; AccordAI does not calculate tax or submit to MyInvois.
