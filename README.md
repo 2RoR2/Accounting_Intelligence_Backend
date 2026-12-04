@@ -34,7 +34,9 @@ Led by the team's cybersecurity member. The AI boundary is defensive by default:
 - **Safe learning.** Supplier memory is scoped to one company and learns only from values a person has corrected; raw AI predictions never train it.
 - **Traceability.** Each AI call records provider, model, prompt and response hashes, schema status, masking counts and security findings, without storing the raw prompt.
 - **Uploads.** Bounded reads, file-signature checks, image limits, archive-expansion checks and an optional fail-closed malware scan (ClamAV).
+- **Roles.** Three roles with separate duties: the accountant prepares and submits, the company administrator approves and posts, and the platform administrator manages companies and users. Every API enforces sign-in, role and company scope.
 - **Accounts and web.** Argon2 password hashing, TOTP multi-factor sign-in for administrators, company-level data isolation, an append-only audit trail, explicit CORS, and clickjacking, MIME-sniffing, referrer and permissions headers.
+- **On-premises option.** With `AI_PROVIDERS=ollama`, the masked text goes to a model on the organisation's own network instead of a hosted provider, so nothing leaves the organisation.
 
 Controls are reviewed against the OWASP Top 10 for LLM Applications and the NIST AI Risk Management Framework. Control-by-control status and test evidence: [`docs/AI_SECURITY.md`](docs/AI_SECURITY.md) and [`docs/SECURITY_TEST_RESULTS.md`](docs/SECURITY_TEST_RESULTS.md).
 
@@ -90,6 +92,10 @@ AccordAI is a proof of concept built for user acceptance testing, not a producti
 | User acceptance testing | [`docs/UAT_PLAN.md`](docs/UAT_PLAN.md) |
 | Plan and audits | [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md), [`docs/AUDIT_2026-11-29.md`](docs/AUDIT_2026-11-29.md) |
 
+## Earlier work (Sprints 1–2)
+
+The first design and prototype work is kept in [`docs/archive/sprint1-2/`](docs/archive/sprint1-2/): the team notebook, the validation architecture and workflow, the exception taxonomy, the canonical accounting record schema and the first extraction baseline. The full October 2026 codebase is preserved at tag [`archive/sprint1-2`](https://github.com/2RoR2/Accounting_Intelligence_Backend/tree/archive/sprint1-2).
+
 ## Branches
 
 - `main`: released code. `v1.0-final-demo` is the build shown on 2 Dec 2026.
@@ -97,12 +103,12 @@ AccordAI is a proof of concept built for user acceptance testing, not a producti
 
 ## Team
 
-| Member | Role |
+| Member | Areas of work |
 |---|---|
-| Jonathan | Team lead; backend, AI features and integration |
-| Rachel | Cybersecurity |
+| Jonathan | Team lead; backend, AI features, integration and project management |
+| Rachel | Cybersecurity; integration, repository and hosting (Render, Vercel) |
 | Angeline | UX and interface design |
-| Aina | Scrum Master; validation and OCR |
-| Aleeya | Ledger and data |
+| Aina | Scrum Master; validation and anomaly review |
+| Aleeya | Ledger and data; database (Neon) |
 
 Built with the accountants at SAIC. Not tax advice; AccordAI does not calculate tax or submit to MyInvois.
