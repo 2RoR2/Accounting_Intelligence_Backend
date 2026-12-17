@@ -887,6 +887,10 @@ CREATE UNIQUE INDEX uq_workspace_settings_scope
 -- = the reason given). resource holds the readable code of what was acted on (document code,
 -- record code, or company name). user_name is kept as a snapshot. user_id NULL = system.
 -- The API should hide extracted financial values from SAIC in audit details.
+-- Append-only (AG-01, migration 20261217_audit_logs_append_only.sql): UPDATE, DELETE and TRUNCATE are
+-- refused with AUDIT_LOG_APPEND_ONLY. The one exception is the ON DELETE SET NULL cascade below: deleting a
+-- user or company may set user_id / tenant_id to NULL, and nothing else on the row may change.
+-- role 'agent' is for the agent accounts of the agentic plan.
 -- ---------------------------------------------------------------------------
 CREATE TABLE audit_logs (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -894,12 +898,40 @@ CREATE TABLE audit_logs (
     user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
     user_name   TEXT NOT NULL,
     role        TEXT NOT NULL
-        CHECK (role IN ('super_admin', 'local_admin', 'accountant', 'system')),
+        CONSTRAINT audit_logs_role_check
+        CHECK (role IN ('super_admin', 'local_admin', 'accountant', 'system', 'agent')),
     action      TEXT NOT NULL,
     resource    TEXT NOT NULL,
     details     TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- A direct UPDATE runs at trigger depth 1 and is refused. The foreign-key cascade reaches this table from
+-- inside the referential trigger (depth 2 or more), and only tenant_id and user_id may change, only to NULL.
+-- Every other column, including any added later, is compared as jsonb and must be unchanged.
+CREATE OR REPLACE FUNCTION audit_logs_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND pg_trigger_depth() > 1
+       AND (NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id OR NEW.tenant_id IS NULL)
+       AND (NEW.user_id IS NOT DISTINCT FROM OLD.user_id OR NEW.user_id IS NULL)
+       AND (to_jsonb(NEW) - 'tenant_id' - 'user_id') = (to_jsonb(OLD) - 'tenant_id' - 'user_id') THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'AUDIT_LOG_APPEND_ONLY: audit_logs rows cannot be changed or removed (%)', TG_OP
+        USING ERRCODE = 'insufficient_privilege',
+              HINT = 'Write a new audit_logs row instead. Only the foreign-key cascade may set tenant_id or user_id to NULL.';
+END;
+$$;
+
+CREATE TRIGGER audit_logs_append_only_row
+    BEFORE UPDATE OR DELETE ON audit_logs
+    FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only();
+
+CREATE TRIGGER audit_logs_append_only_truncate
+    BEFORE TRUNCATE ON audit_logs
+    FOR EACH STATEMENT EXECUTE FUNCTION audit_logs_append_only();
 
 -- ---------------------------------------------------------------------------
 -- Indexes for the lookups the app does most often
