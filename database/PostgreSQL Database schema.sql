@@ -76,6 +76,7 @@ DROP FUNCTION IF EXISTS bank_transactions_normalise_amounts() CASCADE;
 DROP FUNCTION IF EXISTS bank_coding_suggestion_guard() CASCADE;
 DROP FUNCTION IF EXISTS bank_coding_decision_guard() CASCADE;
 DROP FUNCTION IF EXISTS bank_coding_decision_apply() CASCADE;
+DROP FUNCTION IF EXISTS audit_logs_append_only() CASCADE;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;  -- needed for gen_random_uuid()
 CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- indexed partial-match search
@@ -889,7 +890,8 @@ CREATE UNIQUE INDEX uq_workspace_settings_scope
 -- The API should hide extracted financial values from SAIC in audit details.
 -- Append-only (AG-01, migration 20261217_audit_logs_append_only.sql): UPDATE, DELETE and TRUNCATE are
 -- refused with AUDIT_LOG_APPEND_ONLY. The one exception is the ON DELETE SET NULL cascade below: deleting a
--- user or company may set user_id / tenant_id to NULL, and nothing else on the row may change.
+-- user or company may set user_id / tenant_id to NULL once that user or company row is gone, and nothing
+-- else on the row may change.
 -- role 'agent' is for the agent accounts of the agentic plan.
 -- ---------------------------------------------------------------------------
 CREATE TABLE audit_logs (
@@ -907,15 +909,18 @@ CREATE TABLE audit_logs (
 );
 
 -- A direct UPDATE runs at trigger depth 1 and is refused. The foreign-key cascade reaches this table from
--- inside the referential trigger (depth 2 or more), and only tenant_id and user_id may change, only to NULL.
+-- inside the referential trigger (depth 2 or more). tenant_id and user_id may change only to NULL, and only
+-- when the parent row no longer exists, so another trigger cannot blank the links of a live company or user.
 -- Every other column, including any added later, is compared as jsonb and must be unchanged.
 CREATE OR REPLACE FUNCTION audit_logs_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'UPDATE'
        AND pg_trigger_depth() > 1
-       AND (NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id OR NEW.tenant_id IS NULL)
-       AND (NEW.user_id IS NOT DISTINCT FROM OLD.user_id OR NEW.user_id IS NULL)
+       AND (NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id
+            OR (NEW.tenant_id IS NULL AND NOT EXISTS (SELECT 1 FROM tenants WHERE id = OLD.tenant_id)))
+       AND (NEW.user_id IS NOT DISTINCT FROM OLD.user_id
+            OR (NEW.user_id IS NULL AND NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id)))
        AND (to_jsonb(NEW) - 'tenant_id' - 'user_id') = (to_jsonb(OLD) - 'tenant_id' - 'user_id') THEN
         RETURN NEW;
     END IF;

@@ -2,9 +2,10 @@
 
 A disposable database next to TEST_DATABASE_URL (loopback only) gets the consolidated schema and every migration.
 Checks: a direct UPDATE, DELETE or TRUNCATE is refused with AUDIT_LOG_APPEND_ONLY, including an UPDATE that only
-sets user_id to NULL; 'agent' is an allowed role; deleting a user or a whole company still works and only nulls the
-link on the audit rows; the migration runs again without error and also upgrades a database built with the old role
-check. Synthetic data only. Skipped without TEST_DATABASE_URL.
+sets user_id to NULL, and one made by another trigger while the company and user still exist; 'agent' is an allowed
+role; deleting a user, a whole company, or a user and then its company still works and only nulls the links on the
+audit rows; the migration runs again without error, leaves other checks alone, and upgrades a database built with
+the old role check. Synthetic data only. Skipped without TEST_DATABASE_URL.
 """
 import os
 from contextlib import contextmanager
@@ -100,6 +101,22 @@ def test_a_direct_update_that_only_unlinks_the_user_is_refused(db):
     assert db.execute('SELECT user_id FROM audit_logs WHERE id=%s', (row['id'],)).fetchone()['user_id'] == row['user_id']
 
 
+def test_another_trigger_cannot_unlink_rows_whose_company_and_user_still_exist(db):
+    """pg_trigger_depth() > 1 alone would let any trigger blank the links; the parent rows must really be gone."""
+    _, _, row = company(db)
+    name = 'audit_unlink_probe_' + uuid4().hex[:8]
+    db.execute(f'CREATE TABLE {name} (audit_id UUID)')
+    db.execute(f"""CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN UPDATE audit_logs SET tenant_id = NULL, user_id = NULL WHERE id = NEW.audit_id; RETURN NEW; END $$""")
+    db.execute(f'CREATE TRIGGER {name} AFTER INSERT ON {name} FOR EACH ROW EXECUTE FUNCTION {name}()')
+    try:
+        refused(db, f'INSERT INTO {name}(audit_id) VALUES (%s)', (row['id'],))
+    finally:
+        db.execute(f'DROP TABLE {name}')
+        db.execute(f'DROP FUNCTION {name}()')
+    assert db.execute('SELECT * FROM audit_logs WHERE id=%s', (row['id'],)).fetchone() == row
+
+
 def test_delete_and_truncate_are_refused(db):
     _, _, row = company(db)
     refused(db, 'DELETE FROM audit_logs WHERE id=%s', (row['id'],))
@@ -131,8 +148,24 @@ def test_deleting_a_company_still_works_and_keeps_its_audit_rows(db):
     assert after == {**row, 'tenant_id': None, 'user_id': None}
 
 
+def test_deleting_a_user_and_then_its_company_still_works(db):
+    tenant, user, row = company(db)
+    db.execute('DELETE FROM users WHERE id=%s', (user,))
+    db.execute('DELETE FROM tenants WHERE id=%s', (tenant,))
+    after = db.execute('SELECT * FROM audit_logs WHERE id=%s', (row['id'],)).fetchone()
+    assert after == {**row, 'tenant_id': None, 'user_id': None}
+
+
 def test_the_migration_can_run_again(db):
-    db.execute(MIGRATION.read_text(encoding='utf-8-sig'))
+    """A re-run replaces only audit_logs_role_check, never another check that mentions a role."""
+    db.execute("ALTER TABLE audit_logs ADD CONSTRAINT audit_logs_agent_role_probe CHECK (role <> 'agent_role')")
+    try:
+        db.execute(MIGRATION.read_text(encoding='utf-8-sig'))
+        names = {r['conname'] for r in db.execute(
+            "SELECT conname FROM pg_constraint WHERE conrelid='audit_logs'::regclass AND contype='c'").fetchall()}
+        assert {'audit_logs_role_check', 'audit_logs_agent_role_probe'} <= names
+    finally:
+        db.execute('ALTER TABLE audit_logs DROP CONSTRAINT audit_logs_agent_role_probe')
     triggers = {r['tgname'] for r in db.execute(
         "SELECT tgname FROM pg_trigger WHERE tgrelid='audit_logs'::regclass AND NOT tgisinternal").fetchall()}
     assert triggers == {'audit_logs_append_only_row', 'audit_logs_append_only_truncate'}
@@ -148,6 +181,8 @@ def test_the_migration_upgrades_a_database_with_the_old_role_check(fresh_db):
     db.execute('DROP TRIGGER audit_logs_append_only_truncate ON audit_logs')
     db.execute('ALTER TABLE audit_logs DROP CONSTRAINT audit_logs_role_check')
     db.execute("ALTER TABLE audit_logs ADD CHECK (role IN ('super_admin', 'local_admin', 'accountant', 'system'))")
+    # Postgres generates the same name for this check as for the inline one on features; the migration drops it by name.
+    assert db.execute("SELECT count(*) AS n FROM pg_constraint WHERE conname='audit_logs_role_check'").fetchone()['n'] == 1
     _, _, row = company(db)
     db.execute(MIGRATION.read_text(encoding='utf-8-sig'))
     refused(db, "UPDATE audit_logs SET action='X' WHERE id=%s", (row['id'],))
