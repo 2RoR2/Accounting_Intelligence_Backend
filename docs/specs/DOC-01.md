@@ -61,8 +61,14 @@
 7. **`.gitignore` is outside Touches.** The A4 decision asks that `.claude/settings.local.json` stay ignored.
    Claude Code ignores that file on its own only when it created it, so the rule is written down. The same lines
    ignore `.claude/worktrees/`, which only a local exclude ignored before.
-8. **Known failures.** The plan counts 101; a Windows run of the suite on 17 December counted 121 on
-   `features`. `AGENTS.md` says "over 100" and defines passing as no new failing test name.
+8. **Known failures.** The plan counts 101; a Windows run of the suite on 17 December counted 121 failures
+   (92 distinct test names) on `features`. `AGENTS.md` says "over 100" and defines passing as no new failing
+   test name.
+9. **A `.env` changes the suite.** With the `.env` from the set-up step in the checkout, 10 more tests fail
+   (in `tests/extraction/test_execution.py`, `tests/extraction/test_real_document_recovery.py` and
+   `tests/integration/test_processing_attempts.py`): `database/connection.py` loads `DATABASE_URL` from it,
+   and these tests then reach for a database instead of failing early. `AGENTS.md` says to run both sides of
+   a comparison the same way. Making those tests independent of `.env` is a follow-up, outside Touches.
 
 ## The deny rules in `.claude/settings.json`
 
@@ -99,7 +105,7 @@ seed prints new demo passwords once; they are redacted in the pull request.
 | `pytest tests/unit/docs/test_doc_paths.py` | 8 passed |
 | `pytest tests/unit/docs/test_doc_paths.py::test_a_missing_path_is_reported` | 1 passed |
 | `pytest tests/integration/test_idempotency_postgres.py` with `TEST_DATABASE_URL` set | 8 passed |
-| the full no-database suite | see the pull request |
+| the full no-database suite | 131 failed, 2710 passed, 437 skipped with a `.env` present; 102 distinct failing names against 92 on `features` run without one. The 10 extra are the `.env` effect (decision 9): with the `.env` removed, those three files fail exactly the 5 tests they fail on `features`. No new failing name otherwise |
 | the CI two-file pytest command | 35 passed |
 | `ruff check` on the CI files | All checks passed! |
 | `mypy` on the CI file | Success: no issues found in 1 source file |

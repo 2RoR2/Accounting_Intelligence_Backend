@@ -101,6 +101,7 @@ How the code works where it is easy to get wrong:
   `@pytest.mark.runtime_defaults` to test the shipped defaults (inline queue, lite reader).
 - Over 100 tests already fail on `features` (101 in `docs/CI_CD.md`; the count moves with the machine). "The
   tests pass" means no new failing test name compared with `origin/features`, until the whole suite is the gate.
+  Run both sides the same way: a `.env` in the checkout changes about ten results.
 - Every security refusal returns a reason code and a request ID that matches the server log.
 - Guard rails that never move: record the tax printed on a document, never compute or file tax; never start
   a payment; nothing is approved or posted automatically outside a lane switched on by a person
