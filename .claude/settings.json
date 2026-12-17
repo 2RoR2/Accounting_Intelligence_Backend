@@ -4,7 +4,6 @@
     "deny": [
       "Read(**/.env)",
       "Read(**/.env.*)",
-      "Read(!**/.env.example)",
       "Bash(git push * features)",
       "Bash(git push * features *)",
       "Bash(git push *:features)",

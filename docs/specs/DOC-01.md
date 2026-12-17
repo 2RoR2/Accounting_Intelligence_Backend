@@ -76,14 +76,15 @@ Deny rules are checked before allow rules, and a teammate's own allow rule canno
 
 | Rule | Why |
 |---|---|
-| `Read(**/.env)`, `Read(**/.env.*)` | `.env` holds the database URL, `AUTH_SECRET` and API keys. An agent has no need to read it. |
-| `Read(!**/.env.example)` | Carves out the example file, which holds no secrets and documents the variables. |
+| `Read(**/.env)`, `Read(**/.env.*)` | `.env` holds the database URL, `AUTH_SECRET` and API keys. An agent has no need to read it. `.env.*` also matches `.env.example`; permission rules have no `!` exception, so agents see the variable names with `git show HEAD:.env.example`. |
 | `Bash(git push * features)`, `Bash(git push * features *)`, `Bash(git push *:features)`, `Bash(git push *:features *)`, `Bash(git push *refs/heads/features*)` | `features` is the shared integration branch; changes reach it only through a reviewed pull request. |
 | The same five for `main` | `main` is the release branch. |
 | `Bash(git push --force*)`, `Bash(git push * --force*)`, `Bash(git push -f *)`, `Bash(git push * -f)`, `Bash(git push * -f *)`, `Bash(git push * +*)` | No force push or `+refspec` push to any branch: it rewrites history others may have pulled. |
 | A `PowerShell(...)` copy of each `Bash(...)` rule | Bash rules do not cover the PowerShell tool, which the team uses on Windows. |
 
-Limits: these are pattern matches on the command text, not a security boundary. A bare `git push` while on
+Limits: the rules are a safety net, not a guarantee. They stop the Read tool and the listed push forms, not
+every shell command (`Get-Content .env` still works); the real protection is that secrets live only in
+git-ignored `.env` files. The push rules are pattern matches on the command text. A bare `git push` while on
 `features`, `git -C . push`, `-c` options, `--all`, `--mirror` and combined flags such as `-uf` are not matched.
 Branch protection on GitHub remains the real guard. The rules apply to Claude Code only; Codex has its own
 settings.

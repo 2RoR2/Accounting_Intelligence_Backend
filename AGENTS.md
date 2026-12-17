@@ -82,8 +82,10 @@ Data and secrets:
   Never connect to the shared Neon database; never deploy; never change Render, Neon or Vercel settings.
 - Synthetic data only: the company packs, the documents in `ai/`, generated documents. No real client
   document (`docs/adr/0005-synthetic-data-only.md`).
-- Never read, print or commit `.env` or any secret. `.claude/settings.json` denies AI sessions reading
-  `.env` files; `.env.example` holds the variable names.
+- Never read, print or commit `.env` or any secret. `.claude/settings.json` denies AI sessions the Read tool
+  on `.env` and every `.env.*` file, `.env.example` included; see the variable names with
+  `git show HEAD:.env.example`. The deny rules are a safety net, not a guarantee: a shell command can still
+  read a file. The real protection is that secrets live only in git-ignored `.env` files.
 
 How the code works where it is easy to get wrong:
 - Every query filters by company (`tenant_id`). The database has no row-level security, so a query that
