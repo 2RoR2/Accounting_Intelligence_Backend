@@ -2,13 +2,16 @@
 
 The first class needs no database. The second runs with TEST_DATABASE_URL pointing at a disposable local
 PostgreSQL (tests/conftest.py refuses anything else); it creates one unique schema and drops it afterwards.
-All accounts, passwords and seeds here are synthetic.
+All accounts, passwords, seeds and secrets here are synthetic.
 """
+import hashlib
 import logging
 import os
+import threading
 import time
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -35,7 +38,10 @@ PASSWORD = "StrongPass123!"
 SEED = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 AUTH_SECRET = "sec01-unit-test-auth-secret-" * 2
 NEW_KEY = "sec01-unit-test-seed-key-0123456789abcdef"
+NEWER_KEY = "sec01-unit-test-seed-key-rotated-fedcba9876"
+CLIENT_IP_SECRET = "sec01-unit-test-client-ip-secret-0123456789"
 HEADERS = {"X-Requested-With": "AccountingIntelligence", "Origin": "http://localhost:3000"}
+ENV_NAMES = ("TOTP_ENCRYPTION_KEY", "TOTP_ENCRYPTION_KEY_PREVIOUS", "CLIENT_ADDRESS_PROXY_HOPS", "CLIENT_IP_HEADER_SECRET")
 
 
 def _request(headers=None, host="10.0.0.9", state=None):
@@ -44,14 +50,18 @@ def _request(headers=None, host="10.0.0.9", state=None):
                            method="POST", url=SimpleNamespace(path="/api/auth/login"))
 
 
+def _clean_env(test):
+    auth._seed_key_warned.clear()
+    env = patch.dict(os.environ, {"AUTH_SECRET": AUTH_SECRET, "COOKIE_SECURE": "false"})
+    env.start()
+    test.addCleanup(env.stop)
+    for name in ENV_NAMES:
+        os.environ.pop(name, None)
+
+
 class RefusalAndAddressTests(unittest.TestCase):
     def setUp(self):
-        auth._seed_key_warned.clear()
-        self.env = patch.dict(os.environ, {"AUTH_SECRET": AUTH_SECRET})
-        self.env.start()
-        self.addCleanup(self.env.stop)
-        os.environ.pop("TOTP_ENCRYPTION_KEY", None)
-        os.environ.pop("CLIENT_ADDRESS_PROXY_HOPS", None)
+        _clean_env(self)
 
     def test_refusal_carries_code_and_the_logged_request_id(self):
         request = _request()
@@ -70,13 +80,40 @@ class RefusalAndAddressTests(unittest.TestCase):
 
     def test_client_address_reads_the_entry_the_proxy_appended(self):
         spoofed = {"X-Forwarded-For": "1.2.3.4, 203.0.113.7"}
-        self.assertEqual(events.client_address(_request(spoofed)), "203.0.113.7")
+        self.assertEqual(events.client_address_info(_request(spoofed)), ("203.0.113.7", False))
         self.assertEqual(events.client_address(_request()), "10.0.0.9")
         self.assertEqual(events.client_address(_request({"X-Forwarded-For": "not-an-ip"})), "10.0.0.9")
         with patch.dict(os.environ, {"CLIENT_ADDRESS_PROXY_HOPS": "2"}):
             self.assertEqual(events.client_address(_request(spoofed)), "1.2.3.4")
         with patch.dict(os.environ, {"CLIENT_ADDRESS_PROXY_HOPS": "0"}):
             self.assertEqual(events.client_address(_request(spoofed)), "10.0.0.9")
+
+    def test_client_ip_header_is_trusted_only_with_the_shared_secret(self):
+        named = {"X-Forwarded-For": "203.0.113.7", "X-Client-IP": "198.51.100.44"}
+        # Without the variable the header is ignored, whatever secret is sent.
+        self.assertEqual(events.client_address_info(_request({**named, "X-Client-IP-Secret": CLIENT_IP_SECRET})),
+                         ("203.0.113.7", False))
+        with patch.dict(os.environ, {"CLIENT_IP_HEADER_SECRET": CLIENT_IP_SECRET}):
+            self.assertEqual(events.client_address_info(_request({**named, "X-Client-IP-Secret": CLIENT_IP_SECRET})),
+                             ("198.51.100.44", True))
+            for forged in ("", "wrong", CLIENT_IP_SECRET[:-1], CLIENT_IP_SECRET + "x"):
+                self.assertEqual(events.client_address_info(_request({**named, "X-Client-IP-Secret": forged})),
+                                 ("203.0.113.7", False), forged)
+            bad_ip = {**named, "X-Client-IP": "not-an-ip", "X-Client-IP-Secret": CLIENT_IP_SECRET}
+            self.assertEqual(events.client_address_info(_request(bad_ip)), ("203.0.113.7", False))
+
+    def test_unusable_client_ip_secret_stops_startup(self):
+        events.check_config()  # unset is fine
+        for value in ("short", "replace-with-a-random-value-of-32-characters"):
+            with patch.dict(os.environ, {"CLIENT_IP_HEADER_SECRET": value}), self.assertRaises(RuntimeError):
+                events.check_config()
+
+    def test_email_hint_is_keyed(self):
+        hint = events.email_hint("Nobody@Example.test")
+        self.assertEqual(hint, events.email_hint(" nobody@example.test "))
+        self.assertNotEqual(hint, hashlib.sha256(b"nobody@example.test").hexdigest()[:12])
+        with patch.dict(os.environ, {"AUTH_SECRET": AUTH_SECRET + "-other"}):
+            self.assertNotEqual(events.email_hint("nobody@example.test"), hint)
 
     def test_seed_key_missing_falls_back_to_the_old_key_with_a_warning(self):
         with self.assertLogs("security.authentication", level="WARNING") as logs:
@@ -95,11 +132,27 @@ class RefusalAndAddressTests(unittest.TestCase):
         with self.assertRaises(InvalidToken):
             auth._legacy_fernet().decrypt(fresh.encode())
 
-    def test_short_seed_key_is_ignored(self):
-        with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY": "too-short"}),                 self.assertLogs("security.authentication", level="WARNING") as logs:
-            stored = auth.encrypt_totp_secret(SEED)
-        self.assertIn("shorter than 32", logs.output[0])
-        self.assertEqual(auth._legacy_fernet().decrypt(stored.encode()).decode(), SEED)
+    def test_rotation_reads_the_previous_key_and_asks_for_rekey(self):
+        with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY": NEW_KEY}):
+            under_old = auth.encrypt_totp_secret(SEED)
+        with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY": NEWER_KEY, "TOTP_ENCRYPTION_KEY_PREVIOUS": NEW_KEY}):
+            auth.check_seed_key_config()
+            self.assertEqual(auth.decrypt_totp_secret_for_use(under_old), (SEED, True))
+            under_new = auth.encrypt_totp_secret(SEED)
+            self.assertEqual(auth.decrypt_totp_secret_for_use(under_new), (SEED, False))
+        # Once the previous key is dropped, a seed nobody re-encrypted cannot be read: a coded error, not a crash.
+        with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY": NEWER_KEY}), self.assertRaises(auth.SeedKeyError):
+            auth.decrypt_totp_secret_for_use(under_old)
+
+    def test_unusable_seed_key_stops_startup(self):
+        auth.check_seed_key_config()  # unset is fine
+        for value in ("too-short", "replace-with-a-random-value-of-32-characters"):
+            with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY": value}), self.assertRaises(RuntimeError):
+                auth.check_seed_key_config()
+        with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY_PREVIOUS": NEW_KEY}), self.assertRaises(RuntimeError):
+            auth.check_seed_key_config()  # a previous key without a current one is a half-done rotation
+        with patch.dict(os.environ, {"TOTP_ENCRYPTION_KEY": "too-short"}), self.assertRaises(RuntimeError):
+            auth.encrypt_totp_secret(SEED)  # never silently falls back to a different key
 
     def test_totp_step_names_the_matching_counter(self):
         now = 1_800_000_000
@@ -142,12 +195,8 @@ class SigninHardeningTests(unittest.TestCase):
             db.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(cls.schema)))
 
     def setUp(self):
-        auth._seed_key_warned.clear()
-        self.env = patch.dict(os.environ, {"AUTH_SECRET": AUTH_SECRET, "COOKIE_SECURE": "false"})
-        self.env.start()
-        self.addCleanup(self.env.stop)
-        os.environ.pop("TOTP_ENCRYPTION_KEY", None)
-        os.environ.pop("CLIENT_ADDRESS_PROXY_HOPS", None)
+        _clean_env(self)
+        os.environ["CLIENT_IP_HEADER_SECRET"] = CLIENT_IP_SECRET
         with self.connect() as db:
             db.execute("""TRUNCATE users,tenants,auth_rate_limits,auth_challenges,audit_logs,mfa_backup_codes,
                 mfa_recovery_requests,password_challenges,web_sessions CASCADE""")
@@ -162,8 +211,12 @@ class SigninHardeningTests(unittest.TestCase):
         self.addCleanup(reset_mail.stop)
         self.client = self.new_client()
 
-    def new_client(self, address="198.51.100.10"):
-        client = TestClient(api.app, headers={**HEADERS, "X-Forwarded-For": address})
+    def new_client(self, address="198.51.100.10", *, trusted=True):
+        """A browser. trusted: the frontend's server names its address with the shared secret."""
+        headers = {**HEADERS, "X-Forwarded-For": address}
+        if trusted:
+            headers.update({"X-Client-IP": address, "X-Client-IP-Secret": CLIENT_IP_SECRET})
+        client = TestClient(api.app, headers=headers)
         self.addCleanup(client.close)
         return client
 
@@ -185,6 +238,12 @@ class SigninHardeningTests(unittest.TestCase):
     def login(self, email="admin@sec01.test", password=PASSWORD, client=None):
         return self.post("auth/login", {"email": email, "password": password}, client)
 
+    def sign_in(self, client=None, offset=0):
+        """Password and current authenticator code: a signed-in session for the admin."""
+        self.assertEqual(self.login(client=client).status_code, 200)
+        response = self.post("auth/verify-mfa", {"code": self.code(offset=offset)}, client)
+        self.assertEqual(response.status_code, 200, response.text)
+
     def code(self, seed=SEED, offset=0):
         return totp_code(seed, time.time() + offset)
 
@@ -195,6 +254,10 @@ class SigninHardeningTests(unittest.TestCase):
     def user(self, user_id):
         with self.connect() as db:
             return db.execute("SELECT * FROM users WHERE id=%s", (user_id,)).fetchone()
+
+    def count(self, query, *args):
+        with self.connect() as db:
+            return db.execute(query, args).fetchone()["n"]
 
     def assertRefused(self, response, status, code):
         self.assertEqual(response.status_code, status, response.text)
@@ -238,6 +301,33 @@ class SigninHardeningTests(unittest.TestCase):
         self.assertRefused(response, 400, "RECOVERY_FACTOR_INVALID")
         self.assertNotIn("totpSecret", response.text)
 
+    def test_code_used_at_sign_in_cannot_start_recovery(self):
+        code = self.code()
+        self.login()
+        self.assertEqual(self.post("auth/verify-mfa", {"code": code}).status_code, 200)
+        response = self.post("auth/recover-authenticator", {"email": "admin@sec01.test", "password": PASSWORD, "code": code})
+        self.assertRefused(response, 400, "RECOVERY_FACTOR_INVALID")
+
+    def test_parallel_recoveries_with_one_backup_code_succeed_once(self):
+        self.add_backup_codes(self.admin_id, "FEEDFACE-0BADF00D")
+        body = {"email": "admin@sec01.test", "password": PASSWORD, "backupCode": "FEEDFACE-0BADF00D"}
+        self.assertEqual(sorted(self._race(body)), [200, 400])
+
+    def test_parallel_recoveries_with_one_authenticator_code_succeed_once(self):
+        body = {"email": "admin@sec01.test", "password": PASSWORD, "code": self.code()}
+        self.assertEqual(sorted(self._race(body)), [200, 400])
+
+    def _race(self, body):
+        clients = [self.new_client(f"192.0.2.{70 + index}") for index in range(2)]
+        barrier = threading.Barrier(2)
+
+        def attempt(client):
+            barrier.wait()
+            return self.post("auth/recover-authenticator", body, client).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            return list(pool.map(attempt, clients))
+
     def test_recovery_hides_which_accounts_exist(self):
         unknown = self.post("auth/recover-authenticator", {"email": "nobody@sec01.test", "password": PASSWORD, "code": "123456"})
         wrong = self.post("auth/recover-authenticator", {"email": "admin@sec01.test", "password": "WrongPass123!", "code": "123456"})
@@ -247,8 +337,11 @@ class SigninHardeningTests(unittest.TestCase):
         for response in (wrong, accountant):
             self.assertEqual(self.assertRefused(response, 401, "AUTH_INVALID_CREDENTIALS")["message"], first["message"])
 
-    def test_super_admin_approval_allows_re_enrolment(self):
+    def test_super_admin_approval_allows_re_enrolment_and_clears_the_old_factor(self):
         self.add_user("root@sec01.test", "super_admin", seed=SEED, tenant=False)
+        self.add_backup_codes(self.admin_id, "AAAAAAAA-BBBBBBBB")
+        laptop = self.new_client("198.51.100.30")
+        self.sign_in(laptop)  # a session still open somewhere else
         # The admin has lost the authenticator: sign in with the password, then ask for recovery.
         self.assertTrue(self.login().json()["mfaRequired"])
         requested = self.post("auth/mfa-recovery-requests/lost-authenticator", {"reason": "Phone lost"})
@@ -256,14 +349,37 @@ class SigninHardeningTests(unittest.TestCase):
         # A Super Admin approves it.
         admin_client = self.new_client("198.51.100.20")
         self.assertEqual(self.login("root@sec01.test", client=admin_client).status_code, 200)
-        self.assertEqual(self.post("auth/verify-mfa", {"code": self.code()}, admin_client).status_code, 200)
+        self.assertEqual(self.post("auth/verify-mfa", {"code": self.code(offset=30)}, admin_client).status_code, 200)
         approved = self.post(f"admin/mfa-recovery-requests/{requested.json()['id']}/approve", client=admin_client)
         self.assertEqual(approved.status_code, 200, approved.text)
+        # Approval removes the old backup codes and signs the account out everywhere.
+        self.assertEqual(self.count("SELECT count(*) AS n FROM mfa_backup_codes WHERE user_id=%s", self.admin_id), 0)
+        self.assertEqual(self.count("SELECT count(*) AS n FROM web_sessions WHERE user_id=%s", self.admin_id), 0)
+        self.assertEqual(laptop.post("/api/auth/refresh").status_code, 401)
         # Now the password leads to enrolment, as it does for any account without an authenticator.
         response = self.post("auth/recover-authenticator", {"email": "admin@sec01.test", "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertTrue(response.json()["enrollmentRequired"])
         self.assertTrue({"RECOVERY_REQUESTED", "RECOVERY_APPROVED", "RECOVERY_STARTED"} <= set(self.actions()))
+
+    def test_replacing_the_authenticator_clears_backup_codes_and_other_sessions(self):
+        self.add_backup_codes(self.admin_id, "CCCCCCCC-DDDDDDDD", "EEEEEEEE-FFFFFFFF")
+        laptop = self.new_client("198.51.100.31")
+        self.sign_in(laptop)
+        self.assertEqual(laptop.get("/api/auth/me").status_code, 200)
+        started = self.post("auth/recover-authenticator",
+                            {"email": "admin@sec01.test", "password": PASSWORD, "backupCode": "CCCCCCCC-DDDDDDDD"})
+        self.assertEqual(started.status_code, 200, started.text)
+        verified = self.post("auth/verify-mfa", {"code": totp_code(started.json()["totpSecret"])})
+        self.assertEqual(verified.status_code, 200, verified.text)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)  # the new session works
+        self.assertEqual(laptop.get("/api/auth/me").status_code, 401)  # the old one does not
+        self.assertEqual(self.count("""SELECT count(*) AS n FROM mfa_backup_codes
+            WHERE user_id=%s AND used_at IS NULL""", self.admin_id), 0)
+        with self.connect() as db:
+            details = db.execute("SELECT details FROM audit_logs WHERE action='AUTHENTICATOR_ENROLLED'").fetchone()["details"]
+        self.assertIn("backup_codes_removed=1", details)
+        self.assertIn("sessions_revoked=1", details)
 
     # --- Second factor at sign-in -----------------------------------------------------------------------
 
@@ -277,6 +393,10 @@ class SigninHardeningTests(unittest.TestCase):
         self.assertEqual(self.actions().count("SIGNIN_SUCCEEDED"), 1)
         self.assertIn("SIGNIN_PASSWORD_ACCEPTED", self.actions())
 
+    def test_untrusted_address_still_signs_in(self):
+        """Today's deployment: no trusted header yet. Sign-in works exactly as before."""
+        self.sign_in(self.new_client("203.0.113.5", trusted=False))
+
     def test_account_enrolled_under_old_key_signs_in_and_is_rekeyed(self):
         legacy = self.user(self.admin_id)["totp_secret_enc"]  # stored with no TOTP_ENCRYPTION_KEY
         os.environ["TOTP_ENCRYPTION_KEY"] = NEW_KEY
@@ -286,6 +406,22 @@ class SigninHardeningTests(unittest.TestCase):
         self.assertNotEqual(stored, legacy)
         self.assertEqual(auth.decrypt_totp_secret_for_use(stored), (SEED, False))
         self.assertIn("TOTP_SEED_REKEYED", self.actions())
+
+    def test_removing_the_seed_key_after_rekey_is_a_coded_refusal_and_rotation_recovers(self):
+        os.environ["TOTP_ENCRYPTION_KEY"] = NEW_KEY
+        self.sign_in()  # re-encrypts the seed under NEW_KEY
+        self.post("auth/logout")
+        del os.environ["TOTP_ENCRYPTION_KEY"]  # the mistake: the key is removed
+        self.assertEqual(self.login().status_code, 200)
+        with self.assertLogs("security.signin", level="ERROR"):
+            response = self.post("auth/verify-mfa", {"code": self.code(offset=30)})
+        self.assertRefused(response, 503, "AUTH_SEED_KEY_UNAVAILABLE")
+        # The fix: put the key back, here as the previous key of a rotation to a new one.
+        os.environ.update({"TOTP_ENCRYPTION_KEY": NEWER_KEY, "TOTP_ENCRYPTION_KEY_PREVIOUS": NEW_KEY})
+        self.assertEqual(self.login().status_code, 200)
+        self.assertEqual(self.post("auth/verify-mfa", {"code": self.code(offset=30)}).status_code, 200)
+        del os.environ["TOTP_ENCRYPTION_KEY_PREVIOUS"]
+        self.assertEqual(auth.decrypt_totp_secret_for_use(self.user(self.admin_id)["totp_secret_enc"]), (SEED, False))
 
     def test_used_code_is_refused_inside_its_window(self):
         code = self.code()
@@ -307,9 +443,7 @@ class SigninHardeningTests(unittest.TestCase):
         self.post("auth/logout")
         self.login()
         self.assertRefused(self.post("auth/verify-mfa", {"code": "0a1b2c3d4e5f6a7b"}), 400, "MFA_CODE_INVALID")
-        with self.connect() as db:
-            used = db.execute("SELECT count(*) AS n FROM mfa_backup_codes WHERE used_at IS NOT NULL").fetchone()["n"]
-        self.assertEqual(used, 1)
+        self.assertEqual(self.count("SELECT count(*) AS n FROM mfa_backup_codes WHERE used_at IS NOT NULL"), 1)
         self.assertIn("BACKUP_CODE_USED", self.actions())
 
     def test_backup_code_cannot_finish_enrolment(self):
@@ -318,6 +452,32 @@ class SigninHardeningTests(unittest.TestCase):
         self.assertTrue(self.login("new@sec01.test").json()["enrollmentRequired"])
         self.assertRefused(self.post("auth/verify-mfa", {"code": "ABCDABCD-12341234"}), 400, "MFA_CODE_INVALID")
         self.assertFalse(self.user(new_id)["totp_enabled"])
+
+    # --- Refusals carry a code and the request ID ---------------------------------------------------------
+
+    def test_malformed_input_is_a_coded_refusal(self):
+        self.login()
+        detail = self.assertRefused(self.post("auth/verify-mfa", {"code": "12-34"}), 422, "AUTH_INPUT_INVALID")
+        self.assertIn("code", detail["message"])
+        self.assertRefused(self.post("auth/login", {"email": "not-an-email", "password": "x"}), 422, "AUTH_INPUT_INVALID")
+        self.assertRefused(self.post("auth/recover-authenticator", {"email": "admin@sec01.test"}), 400,
+                           "RECOVERY_INPUT_REQUIRED")
+        # A route outside SEC-01 keeps FastAPI's own validation answer.
+        self.assertIsInstance(self.post("auth/forgot-password", {"email": "x"}).json()["detail"], list)
+
+    def test_code_delivery_failure_is_a_coded_refusal(self):
+        self.add_user("clerk@sec01.test", "accountant")
+        self.login_mail.side_effect = OSError("smtp down")
+        self.assertRefused(self.login("clerk@sec01.test"), 503, "AUTH_CODE_DELIVERY_FAILED")
+
+    def test_signed_in_user_cannot_probe_for_privileged_emails(self):
+        self.add_user("clerk@sec01.test", "accountant")
+        self.assertEqual(self.login("clerk@sec01.test").status_code, 200)
+        emailed = self.login_mail.call_args[0][1]
+        self.assertEqual(self.post("auth/verify-mfa", {"code": emailed}).status_code, 200)
+        for email in ("admin@sec01.test", "nobody@sec01.test"):
+            response = self.post("auth/mfa-recovery-requests", {"email": email, "reason": "probe"})
+            self.assertRefused(response, 403, "RECOVERY_NOT_ALLOWED")
 
     # --- Sign-in failures and events ----------------------------------------------------------------------
 
@@ -332,6 +492,7 @@ class SigninHardeningTests(unittest.TestCase):
         self.assertIsNone(rows[0]["user_id"])
         self.assertEqual(rows[0]["role"], "system")
         self.assertNotIn("nobody@sec01.test", rows[0]["resource"] + rows[0]["details"])
+        self.assertIn(f"email_hint={events.email_hint('nobody@sec01.test')}", rows[0]["details"])
         self.assertIn(f"request_id={first['requestId']}", rows[0]["details"])
         self.assertIn("address=198.51.100.10", rows[0]["details"])
         self.assertEqual(rows[1]["user_id"], self.admin_id)
@@ -345,12 +506,28 @@ class SigninHardeningTests(unittest.TestCase):
 
     # --- Limits: per account and per client address ----------------------------------------------------
 
+    def test_code_check_without_a_challenge_counts_nothing(self):
+        for _ in range(3):
+            self.assertRefused(self.post("auth/verify-mfa", {"code": "123456"}), 400, "MFA_CHALLENGE_EXPIRED")
+        self.assertEqual(self.count("SELECT count(*) AS n FROM auth_rate_limits"), 0)
+        self.assertNotIn("MFA_CODE_REJECTED", self.actions())
+
+    def test_untrusted_shared_address_over_the_limit_is_logged_not_blocked(self):
+        shared = self.new_client("203.0.113.9", trusted=False)
+        with patch.object(security_routes, "LOGIN_ADDRESS_FAILURES", (2, 900)), \
+                patch.object(security_routes, "MFA_ADDRESS_FAILURES", (2, 900)):
+            for index in range(3):
+                self.login(f"person{index}@sec01.test", client=shared)
+            with self.assertLogs("security.events", level="INFO") as logs:
+                self.sign_in(shared)
+        self.assertTrue(any("ADDRESS_LIMIT_REACHED" in line and "enforced=no" in line for line in logs.output))
+
     def test_login_limit_per_account(self):
         for index in range(security_routes.LOGIN_ACCOUNT_LIMIT[0]):
             self.login(password="WrongPass123!", client=self.new_client(f"192.0.2.{index + 1}"))
         self.assertRefused(self.login(client=self.new_client("192.0.2.200")), 429, "AUTH_TOO_MANY_ATTEMPTS")
 
-    def test_login_limit_per_address_counts_failures_only(self):
+    def test_login_limit_per_trusted_address_counts_failures_only(self):
         with patch.object(security_routes, "LOGIN_ADDRESS_FAILURES", (3, 900)):
             for _ in range(5):  # successes do not count
                 self.assertEqual(self.login().status_code, 200)
@@ -361,39 +538,58 @@ class SigninHardeningTests(unittest.TestCase):
             self.assertRefused(self.login(), 429, "AUTH_TOO_MANY_ATTEMPTS")
             self.assertEqual(self.login(client=self.new_client("198.51.100.99")).status_code, 200)
 
-    def test_spoofed_forwarded_for_does_not_escape_the_address_limit(self):
-        with patch.object(security_routes, "LOGIN_ADDRESS_FAILURES", (2, 900)):
-            for index in range(2):
-                self.login(f"person{index}@sec01.test", client=self.new_client(f"10.9.9.{index}, 198.51.100.10"))
-            response = self.login(client=self.new_client("10.9.9.77, 198.51.100.10"))
-        self.assertRefused(response, 429, "AUTH_TOO_MANY_ATTEMPTS")
+    def test_forged_client_ip_header_is_not_trusted(self):
+        forged = TestClient(api.app, headers={**HEADERS, "X-Forwarded-For": "203.0.113.8",
+                                              "X-Client-IP": "192.0.2.123", "X-Client-IP-Secret": "guess"})
+        self.addCleanup(forged.close)
+        self.login("nobody@sec01.test", client=forged)
+        with self.connect() as db:
+            details = db.execute("SELECT details FROM audit_logs WHERE action='SIGNIN_FAILED'").fetchone()["details"]
+        self.assertIn("address=203.0.113.8", details)
 
     def test_code_check_limit_per_account(self):
         with patch.object(security_routes, "MFA_ACCOUNT_FAILURES", (2, 900)):
             # The final attempt comes from another address, so only the per-account counter can refuse it.
             client = self.new_client("192.0.2.50")
-            for index in range(2):
+            for _ in range(2):
                 self.login(client=client)
                 self.post("auth/verify-mfa", {"code": "ABCDEF12-ABCDEF12"}, client)
             other = self.new_client("192.0.2.60")
             self.login(client=other)
             self.assertRefused(self.post("auth/verify-mfa", {"code": self.code()}, other), 429, "AUTH_TOO_MANY_ATTEMPTS")
 
-    def test_code_check_limit_per_address(self):
+    def test_code_check_limit_per_trusted_address(self):
+        self.add_user("second@sec01.test", "local_admin", seed=SEED)
         with patch.object(security_routes, "MFA_ADDRESS_FAILURES", (2, 900)):
-            for _ in range(2):
-                self.post("auth/verify-mfa", {"code": "123456"})  # no live challenge
+            for email in ("admin@sec01.test", "second@sec01.test"):
+                self.login(email)
+                self.post("auth/verify-mfa", {"code": "ABCDEF12-ABCDEF12"})
             self.login()
             self.assertRefused(self.post("auth/verify-mfa", {"code": self.code()}), 429, "AUTH_TOO_MANY_ATTEMPTS")
 
-    def test_recovery_limit_per_account(self):
-        body = {"email": "admin@sec01.test", "password": PASSWORD}
-        for index in range(security_routes.RECOVERY_ACCOUNT_LIMIT[0]):
-            self.post("auth/recover-authenticator", body, self.new_client(f"192.0.2.{index + 1}"))
-        self.assertRefused(self.post("auth/recover-authenticator", body, self.new_client("192.0.2.200")),
-                           429, "AUTH_TOO_MANY_ATTEMPTS")
+    def test_naming_an_email_elsewhere_does_not_block_its_recovery(self):
+        attacker = self.new_client("192.0.2.66")
+        wrong = {"email": "admin@sec01.test", "password": "WrongPass123!", "code": "123456"}
+        for _ in range(security_routes.RECOVERY_ACCOUNT_FAILURES[0]):
+            self.assertRefused(self.post("auth/recover-authenticator", wrong, attacker), 401, "AUTH_INVALID_CREDENTIALS")
+        self.assertRefused(self.post("auth/recover-authenticator", wrong, attacker), 429, "AUTH_TOO_MANY_ATTEMPTS")
+        # The owner, from their own address, is not affected.
+        body = {"email": "admin@sec01.test", "password": PASSWORD, "code": self.code()}
+        self.assertEqual(self.post("auth/recover-authenticator", body).status_code, 200)
 
-    def test_recovery_limit_per_address(self):
+    def test_password_only_recoveries_are_not_counted(self):
+        body = {"email": "admin@sec01.test", "password": PASSWORD}
+        for _ in range(security_routes.RECOVERY_ACCOUNT_FAILURES[0] + 2):
+            self.assertRefused(self.post("auth/recover-authenticator", body), 403, "RECOVERY_SECOND_FACTOR_REQUIRED")
+
+    def test_wrong_passwords_at_recovery_use_the_sign_in_allowance(self):
+        with patch.object(security_routes, "LOGIN_ACCOUNT_LIMIT", (3, 900)):
+            for index in range(3):
+                self.post("auth/recover-authenticator", {"email": "admin@sec01.test", "password": "WrongPass123!"},
+                          self.new_client(f"192.0.2.{90 + index}"))
+            self.assertRefused(self.login(client=self.new_client("192.0.2.99")), 429, "AUTH_TOO_MANY_ATTEMPTS")
+
+    def test_recovery_limit_per_trusted_address(self):
         with patch.object(security_routes, "RECOVERY_ADDRESS_FAILURES", (2, 3600)):
             for index in range(2):
                 self.post("auth/recover-authenticator", {"email": f"p{index}@sec01.test", "password": PASSWORD, "code": "123456"})

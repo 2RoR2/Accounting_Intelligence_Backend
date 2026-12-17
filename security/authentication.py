@@ -3,7 +3,7 @@ import base64, hashlib, hmac, logging, os, re, secrets, struct, time
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 log = logging.getLogger("security.authentication")
 PASSWORDS = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
@@ -59,11 +59,21 @@ def decode_access_token(token: str) -> dict:
     return jwt.decode(token, jwt_secret(), algorithms=["HS256"], issuer=JWT_ISSUER, audience=JWT_AUDIENCE, options={"require": ["sub", "jti", "iat", "exp", "iss", "aud"]})
 
 # Authenticator seeds are encrypted with their own secret, TOTP_ENCRYPTION_KEY (SEC-01). Before SEC-01 the key
-# was derived from AUTH_SECRET, which also signs tokens. Seeds stored under that legacy key still decrypt, and
-# verify-mfa re-encrypts them under the new key on the next successful sign-in. With TOTP_ENCRYPTION_KEY unset
-# or unusable, the legacy key keeps working and a warning is logged, so sign-in never depends on the new secret.
+# was derived from AUTH_SECRET, which also signs tokens. Seeds are decrypted with a MultiFernet that tries, in
+# order: TOTP_ENCRYPTION_KEY, TOTP_ENCRYPTION_KEY_PREVIOUS (set during a rotation) and the legacy key. A seed
+# that only a later key can read is re-encrypted under the first one at the next successful sign-in.
+#
+# With TOTP_ENCRYPTION_KEY unset, new seeds use the legacy key and a warning is logged, so sign-in never depends
+# on the new secret. A value that is set but unusable (shorter than 32 characters or a "replace-" placeholder)
+# is a configuration error: check_seed_key_config() raises at startup, so the deploy fails instead of silently
+# encrypting under a different key from the one the operator meant. Rotation is in docs/security/debug/SEC-01.md.
 TOTP_KEY_ENV = "TOTP_ENCRYPTION_KEY"
+TOTP_PREVIOUS_KEY_ENV = "TOTP_ENCRYPTION_KEY_PREVIOUS"
 _seed_key_warned: set[str] = set()
+
+
+class SeedKeyError(RuntimeError):
+    """A stored authenticator seed cannot be decrypted with the configured keys."""
 
 
 def _derived_fernet(material: str, label: bytes) -> Fernet:
@@ -80,16 +90,31 @@ def _warn_once(reason: str, message: str) -> None:
         log.warning(message)
 
 
-def _seed_fernet() -> Fernet | None:
-    """The dedicated seed key, or None (and a one-time warning) when it is missing or unusable."""
-    value = os.getenv(TOTP_KEY_ENV, "").strip()
+def _configured_key(name: str) -> str | None:
+    """The value of a seed-key variable: None when unset, RuntimeError when set but unusable."""
+    value = os.getenv(name, "").strip()
     if not value:
-        _warn_once("missing", f"{TOTP_KEY_ENV} is not set; authenticator seeds use the legacy key derived from "
-                              "AUTH_SECRET. Set it to a random string of at least 32 characters.")
         return None
     if len(value) < 32 or value.startswith("replace-"):
-        _warn_once("weak", f"{TOTP_KEY_ENV} is shorter than 32 characters or a placeholder; it is ignored and "
-                           "authenticator seeds use the legacy key derived from AUTH_SECRET.")
+        raise RuntimeError(f"{name} is set but shorter than 32 characters or a placeholder. Set a random value "
+                           "of at least 32 characters, or remove the variable.")
+    return value
+
+
+def check_seed_key_config() -> None:
+    """Called while the app starts (services/routes/security/routes.py register): an unusable key stops it."""
+    current = _configured_key(TOTP_KEY_ENV)
+    previous = _configured_key(TOTP_PREVIOUS_KEY_ENV)
+    if previous and not current:
+        raise RuntimeError(f"{TOTP_PREVIOUS_KEY_ENV} is set without {TOTP_KEY_ENV}. During a rotation set both.")
+
+
+def _seed_fernet() -> Fernet | None:
+    """The dedicated seed key, or None (and a one-time warning) when it is not set."""
+    value = _configured_key(TOTP_KEY_ENV)
+    if value is None:
+        _warn_once("missing", f"{TOTP_KEY_ENV} is not set; authenticator seeds use the legacy key derived from "
+                              "AUTH_SECRET. Set it to a random string of at least 32 characters.")
         return None
     if value == os.getenv("AUTH_SECRET", "").strip():
         _warn_once("same", f"{TOTP_KEY_ENV} equals AUTH_SECRET; use a different random value so token signing "
@@ -97,27 +122,45 @@ def _seed_fernet() -> Fernet | None:
     return _derived_fernet(value, b":totp-seed-key")
 
 
+def _seed_keys() -> list[Fernet]:
+    """Every key that may read a stored seed, the one new seeds use first."""
+    keys: list[Fernet] = []
+    current = _seed_fernet()
+    if current is not None:
+        keys.append(current)
+    previous = _configured_key(TOTP_PREVIOUS_KEY_ENV)
+    if previous is not None:
+        keys.append(_derived_fernet(previous, b":totp-seed-key"))
+    try:
+        keys.append(_legacy_fernet())
+    except RuntimeError:
+        if not keys:
+            raise
+    return keys
+
+
 def encrypt_totp_secret(secret: str) -> str:
-    return (_seed_fernet() or _legacy_fernet()).encrypt(secret.encode()).decode()
+    return _seed_keys()[0].encrypt(secret.encode()).decode()
 
 
 def decrypt_totp_secret_for_use(encrypted: str) -> tuple[str, bool]:
-    """Decrypt a stored seed. Returns (seed, needs_rekey): True when it is still under the legacy key while a
-    dedicated key is configured, so the caller can store ``encrypt_totp_secret(seed)`` in its place."""
-    dedicated = _seed_fernet()
-    if dedicated is not None:
-        try:
-            return dedicated.decrypt(encrypted.encode()).decode(), False
-        except (InvalidToken, ValueError):
-            pass
+    """Decrypt a stored seed. Returns (seed, needs_rekey): True when only a key other than the first can read
+    it, so the caller can store ``encrypt_totp_secret(seed)`` in its place. Raises SeedKeyError when no
+    configured key can read it (for example after TOTP_ENCRYPTION_KEY was removed or replaced)."""
     try:
-        legacy = _legacy_fernet()
+        keys = _seed_keys()
     except RuntimeError as exc:
-        raise RuntimeError("Stored TOTP secret cannot be decrypted; verify TOTP_ENCRYPTION_KEY and AUTH_SECRET.") from exc
+        raise SeedKeyError("Stored TOTP secret cannot be decrypted; check TOTP_ENCRYPTION_KEY and AUTH_SECRET.") from exc
+    token = encrypted.encode()
     try:
-        return legacy.decrypt(encrypted.encode()).decode(), dedicated is not None
+        return keys[0].decrypt(token).decode(), False
+    except (InvalidToken, ValueError):
+        pass
+    try:
+        return MultiFernet(keys).decrypt(token).decode(), True
     except (InvalidToken, ValueError) as exc:
-        raise RuntimeError("Stored TOTP secret cannot be decrypted; verify TOTP_ENCRYPTION_KEY and AUTH_SECRET.") from exc
+        raise SeedKeyError("Stored TOTP secret cannot be decrypted; check TOTP_ENCRYPTION_KEY, "
+                           "TOTP_ENCRYPTION_KEY_PREVIOUS and AUTH_SECRET.") from exc
 
 
 def decrypt_totp_secret(encrypted: str) -> str:

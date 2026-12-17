@@ -1,11 +1,16 @@
 from __future__ import annotations
 from main import *
 from main import _lock_upload_identity, _processing_error, _lock_workspace_document, _require_current_extraction, _authorised_document, _bank_row_values, _bank_transaction_dto, _uuid_or_422, _account_dto, _cost_centre_dto
+import logging
 from typing import Annotated
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, StringConstraints
 from security import events
 from security.authentication import (
+    SeedKeyError,
     add_failure,
+    check_seed_key_config,
     claim_totp_step,
     decrypt_totp_secret_for_use,
     looks_like_backup_code,
@@ -13,18 +18,29 @@ from security.authentication import (
     revoke_user_sessions,
     totp_step,
 )
-from security.events import client_address
+from security.events import client_address_info
 from security.refusals import refuse
 
-# SEC-01 limits: (maximum, window in seconds). The per-account sign-in limit is the existing one and counts
-# every attempt. The others count failures only: the per-address ones because the address behind the
-# frontend's proxy is shared (security/events.py), and the code checks because a success should not use up
-# the allowance. All of them live in auth_rate_limits.
+signin_log = logging.getLogger("security.signin")
+
+# SEC-01 limits: (maximum, window in seconds), all kept in auth_rate_limits. The per-account sign-in limit is
+# the existing one and counts every attempt. The others count failures only, so a success never uses up anyone's
+# allowance.
+#
+# Per-address limits block only when the address is trusted to be one person's (security/events.py
+# client_address_info: the frontend's server named it with the shared secret). An untrusted address is
+# usually a Vercel egress address shared by many users, so over the limit the request is logged
+# (ADDRESS_LIMIT_REACHED) and allowed; the per-account limits still apply.
+#
+# Recovery: its own failures are counted per email and address, so naming someone's email from elsewhere cannot
+# block their recovery. A wrong password at recovery also counts against that email's sign-in limit, and a
+# wrong authenticator or backup code against the account's code-check limit, so recovery is never a cheaper
+# place to guess a password or a code than sign-in.
 LOGIN_ACCOUNT_LIMIT = (10, 900)
 LOGIN_ADDRESS_FAILURES = (50, 900)
 MFA_ACCOUNT_FAILURES = (10, 900)
 MFA_ADDRESS_FAILURES = (50, 900)
-RECOVERY_ACCOUNT_LIMIT = (5, 3600)
+RECOVERY_ACCOUNT_FAILURES = (5, 3600)
 RECOVERY_ADDRESS_FAILURES = (20, 3600)
 RESET_CODE_SECONDS = 10 * 60  # matches "10 minutes" in services/notifications/mailer.py (decision B1)
 
@@ -55,7 +71,45 @@ def _account_limit(request, key, limit, action, *, user=None, email=None):
 
 
 def _over(db, key, limit) -> bool:
+    # Read now, counted later in the same request, so parallel failures can pass the limit by at most the
+    # number of requests in flight at once (documented in docs/security/debug/SEC-01.md).
     return recent_failures(db, key, limit[1]) >= limit[0]
+
+
+def _address_over(request, db, key, limit, trusted, action, *, user=None, email=None) -> bool:
+    """True when a trusted address is over its limit. An untrusted one is logged and let through."""
+    if not _over(db, key, limit):
+        return False
+    if trusted:
+        return True
+    events.record(None, "ADDRESS_LIMIT_REACHED", request, user=user, email=email, outcome="allowed",
+                  reason=action, enforced="no", limit=key.split(":", 1)[0])
+    return False
+
+
+class AuthRoute(APIRoute):
+    """Sign-in and recovery routes answer bad input and an unreadable seed through the refusal helper, so
+    these refusals also carry a reason code and the request ID (plan 4.10)."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def guarded(request):
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                fields = sorted({str(error.get("loc", ("", "body"))[-1]) for error in exc.errors()})
+                raise refuse(request, 422, "AUTH_INPUT_INVALID",
+                             "Some details are missing or in the wrong format: " + ", ".join(fields) + ".",
+                             why="invalid_input:" + ",".join(fields)) from None
+            except SeedKeyError:
+                signin_log.error("Stored authenticator seed cannot be decrypted; check TOTP_ENCRYPTION_KEY, "
+                                 "TOTP_ENCRYPTION_KEY_PREVIOUS and AUTH_SECRET (docs/security/debug/SEC-01.md).")
+                raise refuse(request, 503, "AUTH_SEED_KEY_UNAVAILABLE",
+                             "Authenticator sign-in is unavailable right now. Contact your administrator.",
+                             why="seed_key_cannot_decrypt") from None
+
+        return guarded
 
 
 def _use_backup_code(db, user_id, code) -> bool:
@@ -65,6 +119,15 @@ def _use_backup_code(db, user_id, code) -> bool:
         WHERE user_id=%s AND code_hash=%s AND used_at IS NULL RETURNING id""",
         (user_id, backup_code_hash(code))).fetchone()
     return row is not None
+
+
+def _clear_old_second_factor(db, user_id) -> dict:
+    """After an authenticator is replaced or a recovery is approved: drop unused backup codes and every
+    session, so nothing issued under the old authenticator outlives it."""
+    codes = db.execute("DELETE FROM mfa_backup_codes WHERE user_id=%s AND used_at IS NULL", (user_id,)).rowcount
+    sessions = db.execute("SELECT count(*) AS n FROM web_sessions WHERE user_id=%s", (user_id,)).fetchone()["n"]
+    revoke_user_sessions(db, user_id)
+    return {"backup_codes_removed": codes, "sessions_revoked": sessions}
 
 
 def _check_stored_totp(db, user, code):
@@ -96,9 +159,10 @@ def update_profile(data: ProfileInput, request: Request):
 def login(data: Credentials, request: Request, response: Response):
     secret()
     _account_limit(request, "login:" + data.email, LOGIN_ACCOUNT_LIMIT, "SIGNIN_FAILED", email=data.email)
-    address_key = "login-address:" + client_address(request)
+    address, trusted = client_address_info(request)
+    address_key = "login-address:" + address
     with connect() as db:
-        if _over(db, address_key, LOGIN_ADDRESS_FAILURES):
+        if _address_over(request, db, address_key, LOGIN_ADDRESS_FAILURES, trusted, "SIGNIN_FAILED", email=data.email):
             raise _too_many(request, "SIGNIN_FAILED", scope="address_limit", email=data.email)
         user = user_by_email(db, data.email)
         encoded = (user or {}).get("password_hash") or DUMMY_PASSWORD
@@ -137,7 +201,9 @@ def login(data: Credentials, request: Request, response: Response):
                     send_login_code(data.email, code)
                 except Exception as exc:
                     log.error("Login OTP delivery failed: %s: %s", type(exc).__name__, str(exc)[:300])
-                    raise HTTPException(503, "Unable to send sign-in code. Please try again later.")
+                    raise refuse(request, 503, "AUTH_CODE_DELIVERY_FAILED",
+                                 "Unable to send sign-in code. Please try again later.",
+                                 why="delivery_" + type(exc).__name__) from None
             else:
                 db.execute("DELETE FROM auth_challenges WHERE challenge_hash=%s",
                            (digest(request.cookies.get(MFA, "")),))
@@ -199,24 +265,39 @@ def recover_lost_authenticator(data: dict, request: Request, response: Response)
     code = str(data.get("code") or "").strip()[:32]
     backup = str(data.get("backupCode") or "").strip()[:32]
     if not email or not password:
-        raise HTTPException(400, "Email and password are required.")
+        raise refuse(request, 400, "RECOVERY_INPUT_REQUIRED", "Email and password are required.",
+                     why="missing_email_or_password")
     secret()
-    _account_limit(request, "recover:" + email, RECOVERY_ACCOUNT_LIMIT, "RECOVERY_REFUSED", email=email)
-    address_key = "recovery-address:" + client_address(request)
+    address, trusted = client_address_info(request)
+    address_key = "recovery-address:" + address
+    account_key = f"recovery-account:{email}|{address}"
+    login_key = "login:" + email
     refusal = None
     with connect() as db:
-        if _over(db, address_key, RECOVERY_ADDRESS_FAILURES):
+        if _address_over(request, db, address_key, RECOVERY_ADDRESS_FAILURES, trusted, "RECOVERY_REFUSED", email=email):
             raise _too_many(request, "RECOVERY_REFUSED", scope="address_limit", email=email,
                             seconds=RECOVERY_ADDRESS_FAILURES[1])
+        if _over(db, account_key, RECOVERY_ACCOUNT_FAILURES):
+            raise _too_many(request, "RECOVERY_REFUSED", scope="account_address_limit", email=email,
+                            seconds=RECOVERY_ACCOUNT_FAILURES[1])
+        if _over(db, login_key, LOGIN_ACCOUNT_LIMIT):
+            raise _too_many(request, "RECOVERY_REFUSED", scope="signin_limit", email=email,
+                            seconds=LOGIN_ACCOUNT_LIMIT[1])
         user = user_by_email(db, email)
         valid = verify_password(password, (user or {}).get("password_hash") or DUMMY_PASSWORD)
         if not user or not valid or not active(user) or user["role"] not in PRIVILEGED_ROLES:
             reason = ("unknown_account" if not user else "wrong_password" if not valid
                       else "account_not_active" if not active(user) else "not_privileged")
             add_failure(db, address_key, RECOVERY_ADDRESS_FAILURES[1])
+            add_failure(db, account_key, RECOVERY_ACCOUNT_FAILURES[1])
+            add_failure(db, login_key, LOGIN_ACCOUNT_LIMIT[1])
             events.record(db, "RECOVERY_FAILED", request, user=user, email=email, outcome="failed", reason=reason)
             refusal = refuse(request, 401, "AUTH_INVALID_CREDENTIALS", INVALID_CREDENTIALS, why=reason)
         else:
+            code_key = "mfa-account:" + str(user["id"])
+            if (code or backup) and _over(db, code_key, MFA_ACCOUNT_FAILURES):
+                raise _too_many(request, "RECOVERY_REFUSED", scope="code_limit", user=user,
+                                seconds=MFA_ACCOUNT_FAILURES[1])
             factor, reason = None, None
             if not (user["totp_enabled"] and user["totp_secret_enc"]):
                 factor = "no_authenticator_enrolled"
@@ -240,6 +321,8 @@ def recover_lost_authenticator(data: dict, request: Request, response: Response)
                                  why="password_only")
             else:
                 add_failure(db, address_key, RECOVERY_ADDRESS_FAILURES[1])
+                add_failure(db, account_key, RECOVERY_ACCOUNT_FAILURES[1])
+                add_failure(db, code_key, MFA_ACCOUNT_FAILURES[1])
                 events.record(db, "RECOVERY_REFUSED", request, user=user, outcome="failed", reason=reason)
                 refusal = refuse(request, 400, "RECOVERY_FACTOR_INVALID",
                                  "The authenticator code or backup code is invalid or was already used.", why=reason)
@@ -282,7 +365,9 @@ def resend_mfa(request: Request, response: Response):
             send_login_code(row["email"], code)
         except Exception as exc:
             log.error("MFA resend delivery failed: %s: %s", type(exc).__name__, str(exc)[:300])
-            raise HTTPException(503, "Unable to send a new sign-in code. Please try again.")
+            raise refuse(request, 503, "AUTH_CODE_DELIVERY_FAILED",
+                         "Unable to send a new sign-in code. Please try again.",
+                         why="delivery_" + type(exc).__name__) from None
     response.set_cookie(MFA, new_challenge, max_age=60, httponly=True,
                         secure=os.getenv("COOKIE_SECURE", "false").lower() == "true",
                         samesite=auth_cookie_samesite(), path="/api/auth")
@@ -294,7 +379,8 @@ def verify_mfa(data: MfaCodeInput, request: Request, response: Response):
     accepted while a new authenticator is being enrolled: that step must prove the new one works."""
     challenge = request.cookies.get(MFA, "")
     code = data.code
-    address_key = "mfa-address:" + client_address(request)
+    address, trusted = client_address_info(request)
+    address_key = "mfa-address:" + address
     method = None
     user = None
     refusal = None
@@ -305,12 +391,17 @@ def verify_mfa(data: MfaCodeInput, request: Request, response: Response):
             LEFT JOIN tenants t ON t.id=u.tenant_id
             WHERE c.challenge_hash=%s AND c.expires_at>now() AND c.attempts<5
             FOR UPDATE OF c,u""", (digest(challenge),)).fetchone()
-        account_key = "mfa-account:" + str(row["id"]) if row else None
-        if _over(db, address_key, MFA_ADDRESS_FAILURES):
+        if not row:
+            # Refused before anything is counted: without a live challenge there is no account to protect, and
+            # counting these would let anyone fill a shared address's allowance without even a password.
+            raise refuse(request, 400, "MFA_CHALLENGE_EXPIRED", "Your sign-in challenge has expired. Sign in again.",
+                         why="no_live_challenge")
+        account_key = "mfa-account:" + str(row["id"])
+        if _address_over(request, db, address_key, MFA_ADDRESS_FAILURES, trusted, "MFA_CODE_REJECTED", user=row):
             raise _too_many(request, "MFA_CODE_REJECTED", scope="address_limit", user=row)
-        if row and _over(db, account_key, MFA_ACCOUNT_FAILURES):
+        if _over(db, account_key, MFA_ACCOUNT_FAILURES):
             raise _too_many(request, "MFA_CODE_REJECTED", scope="account_limit", user=row)
-        reason = "no_live_challenge" if not row else "account_not_active" if not active(row) else None
+        reason = "account_not_active" if not active(row) else None
         if reason is None:
             db.execute("UPDATE auth_challenges SET attempts=attempts+1 WHERE challenge_hash=%s",
                        (digest(challenge),))
@@ -341,8 +432,12 @@ def verify_mfa(data: MfaCodeInput, request: Request, response: Response):
                 replaced = bool(row["totp_enabled"] and row["totp_secret_enc"])
                 db.execute("UPDATE users SET totp_secret_enc=%s,totp_enabled=true WHERE id=%s",
                            (row["pending_totp_secret_enc"], row["id"]))
+                cleared = {}
+                if replaced:
+                    # The old authenticator is gone, so are the backup codes and sessions that went with it.
+                    cleared = _clear_old_second_factor(db, row["id"])
                 events.record(db, "AUTHENTICATOR_ENROLLED", request, user=row,
-                              reason="replaced_after_recovery" if replaced else "first_enrolment")
+                              reason="replaced_after_recovery" if replaced else "first_enrolment", **cleared)
             if method == "backup_code":
                 remaining = db.execute("SELECT count(*) AS n FROM mfa_backup_codes WHERE user_id=%s AND used_at IS NULL",
                                        (row["id"],)).fetchone()["n"]
@@ -352,8 +447,7 @@ def verify_mfa(data: MfaCodeInput, request: Request, response: Response):
             events.record(db, "SIGNIN_SUCCEEDED", request, user=row, method=method)
         else:
             add_failure(db, address_key, MFA_ADDRESS_FAILURES[1])
-            if row:
-                add_failure(db, account_key, MFA_ACCOUNT_FAILURES[1])
+            add_failure(db, account_key, MFA_ACCOUNT_FAILURES[1])
             events.record(db, "MFA_CODE_REJECTED", request, user=row, outcome="failed", reason=reason)
             refusal = refuse(request, 400, "MFA_CODE_INVALID", INVALID_CODE, why=reason)
     # Raised after the commit, so the attempt, the failure counters and the event are kept.
@@ -490,15 +584,17 @@ def change_password(data: NewPassword, request: Request):
 def request_mfa_recovery(data: dict, request: Request):
     reason = str(data.get("reason", "")).strip()[:500]
     if not reason:
-        raise HTTPException(400, "A recovery reason is required.")
+        raise refuse(request, 400, "RECOVERY_REASON_REQUIRED", "A recovery reason is required.", why="no_reason")
+    email = str(data.get("email", "")).strip().lower()
     with connect() as db:
         requester = session_user(db, request)
-        target = user_by_email(db, str(data.get("email", "")).strip().lower())
-        if not target or target["role"] not in PRIVILEGED_ROLES:
-            raise refuse(request, 404, "RECOVERY_TARGET_NOT_FOUND", "Privileged account not found.", why="no_privileged_target")
-        if requester["id"] != target["id"] and requester["role"] != "super_admin":
+        # Permission first, so a signed-in user cannot learn which emails belong to privileged accounts.
+        if requester["role"] != "super_admin" and email != str(requester["email"]).strip().lower():
             raise refuse(request, 403, "RECOVERY_NOT_ALLOWED",
                          "Only the affected user or a Super Admin can request MFA recovery.", why="not_owner_or_super_admin")
+        target = user_by_email(db, email)
+        if not target or target["role"] not in PRIVILEGED_ROLES:
+            raise refuse(request, 404, "RECOVERY_TARGET_NOT_FOUND", "Privileged account not found.", why="no_privileged_target")
         row = db.execute("""INSERT INTO mfa_recovery_requests(requester_id,target_user_id,reason)
             VALUES (%s,%s,%s) ON CONFLICT (target_user_id,status) DO UPDATE SET reason=EXCLUDED.reason,created_at=now()
             RETURNING id,status,created_at""", (requester["id"], target["id"], reason)).fetchone()
@@ -513,7 +609,7 @@ def request_lost_authenticator_recovery(data: dict, request: Request):
     """
     reason = str(data.get("reason", "")).strip()[:500]
     if not reason:
-        raise HTTPException(400, "A recovery reason is required.")
+        raise refuse(request, 400, "RECOVERY_REASON_REQUIRED", "A recovery reason is required.", why="no_reason")
     challenge = request.cookies.get(MFA, "")
     expired = "Your sign-in challenge has expired. Sign in again."
     if not challenge:
@@ -549,9 +645,11 @@ def approve_mfa_recovery(request_id: str, request: Request):
         if not row:
             raise refuse(request, 404, "RECOVERY_REQUEST_NOT_FOUND", "Pending recovery request not found.", why="no_pending_request")
         db.execute("UPDATE users SET totp_enabled=false,totp_secret_enc=NULL WHERE id=%s", (row["target_user_id"],))
+        cleared = _clear_old_second_factor(db, row["target_user_id"])
         db.execute("UPDATE mfa_recovery_requests SET status='approved',reviewed_at=now(),reviewed_by=%s WHERE id=%s", (admin["id"], request_id))
         target = db.execute("SELECT id,email,name,role,tenant_id FROM users WHERE id=%s", (row["target_user_id"],)).fetchone()
-        events.record(db, "RECOVERY_APPROVED", request, user=target, approved_by=admin["id"], recovery_request=request_id)
+        events.record(db, "RECOVERY_APPROVED", request, user=target, approved_by=admin["id"], recovery_request=request_id,
+                      **cleared)
     return {"success": True}
 
 def activate(data: ActivationInput):
@@ -572,7 +670,31 @@ def activate(data: ActivationInput):
     return {"success": True}
 """Security API route registrations."""
 
+SEC01_ROUTES = {
+    "/api/auth/login", "/api/auth/resend-mfa", "/api/auth/verify-mfa", "/api/auth/backup-codes",
+    "/api/auth/recover-authenticator", "/api/auth/mfa-recovery-requests",
+    "/api/auth/mfa-recovery-requests/lost-authenticator", "/api/admin/mfa-recovery-requests",
+    "/api/admin/mfa-recovery-requests/{request_id}/approve",
+}
+
+
+class _SecurityRouter:
+    """Registers the sign-in and recovery routes with AuthRoute; every other route as before."""
+
+    def __init__(self, router):
+        self.router = router
+
+    def add_api_route(self, path, endpoint, **kwargs):
+        if path in SEC01_ROUTES:
+            kwargs.setdefault("route_class_override", AuthRoute)
+        return self.router.add_api_route(path, endpoint, **kwargs)
+
+
 def register(router, handlers):
+    # An unusable TOTP_ENCRYPTION_KEY(_PREVIOUS) or CLIENT_IP_HEADER_SECRET stops the app here, at startup.
+    check_seed_key_config()
+    events.check_config()
+    router = _SecurityRouter(router)
     router.add_api_route('/api/auth/profile', update_profile, methods=['PATCH'])
     router.add_api_route('/api/auth/login', login, methods=['POST'])
     router.add_api_route('/api/auth/me', me, methods=['GET'])
