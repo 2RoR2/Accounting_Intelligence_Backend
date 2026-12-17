@@ -1,0 +1,309 @@
+{
+  "$defs": {
+    "BankLine": {
+      "additionalProperties": false,
+      "properties": {
+        "posted_date": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "Posted Date",
+          "type": "string"
+        },
+        "amount": {
+          "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$",
+          "title": "Amount",
+          "type": "string"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Description",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reference"
+        }
+      },
+      "required": [
+        "posted_date",
+        "amount",
+        "currency",
+        "description",
+        "reference"
+      ],
+      "title": "BankLine",
+      "type": "object"
+    },
+    "Route": {
+      "additionalProperties": false,
+      "description": "One lane the item should take (passes=true) or the named facts that should fail it (passes=false).",
+      "properties": {
+        "lane": {
+          "enum": [
+            "bank.match.reference",
+            "bank.match.unique",
+            "bank.payment",
+            "bank.charge",
+            "bill.prepare",
+            "bill.known_supplier",
+            "bill.recurring",
+            "receipt.small",
+            "reminder.friendly",
+            "request.document"
+          ],
+          "title": "Lane",
+          "type": "string"
+        },
+        "passes": {
+          "title": "Passes",
+          "type": "boolean"
+        },
+        "failing_facts": {
+          "items": {
+            "enum": [
+              "lane_on",
+              "supplier_known",
+              "fields_verified",
+              "no_flags",
+              "under_limit",
+              "period_open",
+              "not_sampled",
+              "model_unchanged",
+              "supplier_level",
+              "recurring_bill"
+            ],
+            "type": "string"
+          },
+          "title": "Failing Facts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lane",
+        "passes",
+        "failing_facts"
+      ],
+      "title": "Route",
+      "type": "object"
+    },
+    "WorldLabel": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "item_kind": {
+          "enum": [
+            "supplier_bill",
+            "receipt",
+            "sales_invoice",
+            "bank_line"
+          ],
+          "title": "Item Kind",
+          "type": "string"
+        },
+        "company": {
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+          "title": "Company",
+          "type": "string"
+        },
+        "document_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "invoice",
+                "bill",
+                "receipt"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Document Type"
+        },
+        "fields": {
+          "items": {
+            "$ref": "urn:cos40005:module2:ground_truth:1.0.0#/$defs/GoldLabel"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "bank_line": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BankLine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supplier": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supplier"
+        },
+        "customer": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Customer"
+        },
+        "account": {
+          "anyOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[0-9A-Za-z][0-9A-Za-z-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/Route"
+          },
+          "minItems": 1,
+          "title": "Routes",
+          "type": "array"
+        },
+        "flags": {
+          "items": {
+            "maxLength": 60,
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*$",
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "matches": {
+          "items": {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+            "type": "string"
+          },
+          "title": "Matches",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "item_id",
+        "item_kind",
+        "company",
+        "document_type",
+        "fields",
+        "bank_line",
+        "supplier",
+        "customer",
+        "account",
+        "routes",
+        "flags",
+        "matches"
+      ],
+      "title": "WorldLabel",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "artifact_type": {
+      "const": "world_truth",
+      "title": "Artifact Type",
+      "type": "string"
+    },
+    "origin": {
+      "const": "SYNTHETIC",
+      "title": "Origin",
+      "type": "string"
+    },
+    "world_id": {
+      "maxLength": 80,
+      "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+      "title": "World Id",
+      "type": "string"
+    },
+    "world_revision": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "World Revision",
+      "type": "string"
+    },
+    "labels": {
+      "items": {
+        "$ref": "#/$defs/WorldLabel"
+      },
+      "title": "Labels",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "artifact_type",
+    "origin",
+    "world_id",
+    "world_revision",
+    "labels"
+  ],
+  "title": "WorldTruth",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cos40005:agentic:world_truth:1.0.0",
+  "$comment": "Structural schema, generated by python -m ai.evaluation.world_truth --write-schema. GoldLabel comes from ground_truth.schema.json. Validate with ai.evaluation.world_truth.load_world_truth, which also checks the lane-fact table, the field dictionary and that every match is listed both ways."
+}
