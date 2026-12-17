@@ -27,10 +27,13 @@ signin_log = logging.getLogger("security.signin")
 # the existing one and counts every attempt. The others count failures only, so a success never uses up anyone's
 # allowance.
 #
-# Per-address limits block only when the address is trusted to be one person's (security/events.py
-# client_address_info: the frontend's server named it with the shared secret). An untrusted address is
-# usually a Vercel egress address shared by many users, so over the limit the request is logged
-# (ADDRESS_LIMIT_REACHED) and allowed; the per-account limits still apply.
+# Per-address limits block when the address can be held to account (_limit_address):
+# - the frontend's server named it with the shared secret (a trusted X-Client-IP), or
+# - CLIENT_IP_HEADER_SECRET is set but the request carries no valid trusted header: it did not come through the
+#   frontend (for example straight to *.onrender.com), so its Render-appended address is limited and blocked.
+# With CLIENT_IP_HEADER_SECRET unset (today), the address is usually a Vercel egress address shared by many
+# users, so over the limit the request is logged (ADDRESS_LIMIT_REACHED) and allowed; the per-account limits
+# still apply.
 #
 # Recovery: its own failures are counted per email and address, so naming someone's email from elsewhere cannot
 # block their recovery. A wrong password at recovery also counts against that email's sign-in limit, and a
@@ -76,11 +79,17 @@ def _over(db, key, limit) -> bool:
     return recent_failures(db, key, limit[1]) >= limit[0]
 
 
-def _address_over(request, db, key, limit, trusted, action, *, user=None, email=None) -> bool:
-    """True when a trusted address is over its limit. An untrusted one is logged and let through."""
+def _limit_address(request) -> tuple[str, bool]:
+    """(address, enforce): the address the per-address limits count, and whether they block on it."""
+    address, trusted = client_address_info(request)
+    return address, trusted or events.client_ip_header_configured()
+
+
+def _address_over(request, db, key, limit, enforce, action, *, user=None, email=None) -> bool:
+    """True when an enforced address is over its limit. Otherwise over the limit is logged and let through."""
     if not _over(db, key, limit):
         return False
-    if trusted:
+    if enforce:
         return True
     events.record(None, "ADDRESS_LIMIT_REACHED", request, user=user, email=email, outcome="allowed",
                   reason=action, enforced="no", limit=key.split(":", 1)[0])
@@ -159,10 +168,10 @@ def update_profile(data: ProfileInput, request: Request):
 def login(data: Credentials, request: Request, response: Response):
     secret()
     _account_limit(request, "login:" + data.email, LOGIN_ACCOUNT_LIMIT, "SIGNIN_FAILED", email=data.email)
-    address, trusted = client_address_info(request)
+    address, enforce = _limit_address(request)
     address_key = "login-address:" + address
     with connect() as db:
-        if _address_over(request, db, address_key, LOGIN_ADDRESS_FAILURES, trusted, "SIGNIN_FAILED", email=data.email):
+        if _address_over(request, db, address_key, LOGIN_ADDRESS_FAILURES, enforce, "SIGNIN_FAILED", email=data.email):
             raise _too_many(request, "SIGNIN_FAILED", scope="address_limit", email=data.email)
         user = user_by_email(db, data.email)
         encoded = (user or {}).get("password_hash") or DUMMY_PASSWORD
@@ -268,13 +277,13 @@ def recover_lost_authenticator(data: dict, request: Request, response: Response)
         raise refuse(request, 400, "RECOVERY_INPUT_REQUIRED", "Email and password are required.",
                      why="missing_email_or_password")
     secret()
-    address, trusted = client_address_info(request)
+    address, enforce = _limit_address(request)
     address_key = "recovery-address:" + address
     account_key = f"recovery-account:{email}|{address}"
     login_key = "login:" + email
     refusal = None
     with connect() as db:
-        if _address_over(request, db, address_key, RECOVERY_ADDRESS_FAILURES, trusted, "RECOVERY_REFUSED", email=email):
+        if _address_over(request, db, address_key, RECOVERY_ADDRESS_FAILURES, enforce, "RECOVERY_REFUSED", email=email):
             raise _too_many(request, "RECOVERY_REFUSED", scope="address_limit", email=email,
                             seconds=RECOVERY_ADDRESS_FAILURES[1])
         if _over(db, account_key, RECOVERY_ACCOUNT_FAILURES):
@@ -379,7 +388,7 @@ def verify_mfa(data: MfaCodeInput, request: Request, response: Response):
     accepted while a new authenticator is being enrolled: that step must prove the new one works."""
     challenge = request.cookies.get(MFA, "")
     code = data.code
-    address, trusted = client_address_info(request)
+    address, enforce = _limit_address(request)
     address_key = "mfa-address:" + address
     method = None
     user = None
@@ -397,7 +406,7 @@ def verify_mfa(data: MfaCodeInput, request: Request, response: Response):
             raise refuse(request, 400, "MFA_CHALLENGE_EXPIRED", "Your sign-in challenge has expired. Sign in again.",
                          why="no_live_challenge")
         account_key = "mfa-account:" + str(row["id"])
-        if _address_over(request, db, address_key, MFA_ADDRESS_FAILURES, trusted, "MFA_CODE_REJECTED", user=row):
+        if _address_over(request, db, address_key, MFA_ADDRESS_FAILURES, enforce, "MFA_CODE_REJECTED", user=row):
             raise _too_many(request, "MFA_CODE_REJECTED", scope="address_limit", user=row)
         if _over(db, account_key, MFA_ACCOUNT_FAILURES):
             raise _too_many(request, "MFA_CODE_REJECTED", scope="account_limit", user=row)

@@ -55,6 +55,15 @@ def check_config() -> None:
     _client_ip_secret()
 
 
+def client_ip_header_configured() -> bool:
+    """True once CLIENT_IP_HEADER_SECRET is set, so browser traffic is expected to carry a trusted address and a
+    request without one did not come through the frontend."""
+    try:
+        return _client_ip_secret() is not None
+    except RuntimeError:
+        return False
+
+
 def _trusted_header_address(headers) -> str | None:
     try:
         expected = _client_ip_secret()

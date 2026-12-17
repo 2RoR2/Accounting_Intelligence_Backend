@@ -133,7 +133,26 @@ server log; the pull request ships a short "how to debug this" note; the definit
     - (9) The address limits stay read-then-count; the overshoot is bounded by the number of requests in flight
       and documented in the debug note, as is `CLIENT_ADDRESS_PROXY_HOPS=0` without a proxy.
 
+19. **Direct callers once the secret is set (re-review, 18 December).** With `CLIENT_IP_HEADER_SECRET` set,
+    every browser request is expected to carry the trusted header. A request without a valid one did not come
+    through the frontend (for example straight to `*.onrender.com`), so the per-address limits block on its
+    Render-appended address instead of only logging. Without this, one address could spray passwords across
+    accounts, each costing an argon2 hash on the 512 MB instance. With the secret unset, nothing changes.
+    Consequences, in the debug note: set the secret on Render only after the frontend middleware is live, and
+    the middleware's matcher must cover all of `/api/:path*`.
+
 ## Follow-ups (not built here)
+
+- **Startup check that one stored seed decrypts (re-review a).** Optional: at startup, decrypt one stored
+  authenticator seed with the configured keys and refuse to start if it fails. That catches a removed or unset
+  `TOTP_ENCRYPTION_KEY` at deploy time instead of at the first sign-in. It needs a database read during startup
+  (in `main.py`'s lifespan), so it was left out of SEC-01.
+- **`login:<email>` also blocks recovery (re-review b).** Recovery checks the per-email sign-in counter, so
+  the older per-email weakness (anyone can use up a named account's 10 attempts) now blocks that account's
+  recovery for the same 15 minutes as its sign-in. See the per-email sign-in limit item below.
+- **Rate-limit or sample `ADDRESS_LIMIT_REACHED` (re-review c).** While the secret is unset, a shared address
+  over its limit logs one line per request. A burst of failures can therefore make many log lines. Log it once
+  per address per window, or sample it.
 
 - **Re-encrypt every seed, then remove the fallback (review Low 8).** A one-off script, run with Jonathan's
   approval, that re-encrypts every stored seed under `TOTP_ENCRYPTION_KEY`. After that, the legacy key (derived
@@ -166,9 +185,9 @@ After the review (18 December 2026, same kind of throwaway cluster, deleted afte
 
 | Check | Result |
 |---|---|
-| `pytest tests/unit/security/test_signin_hardening.py` | 44 passed (17 new) |
+| `pytest tests/unit/security/test_signin_hardening.py` | 44 passed (17 new); 45 after the re-review (`test_direct_caller_is_address_limited_once_the_secret_is_set`) |
 | The same file against the first PR head (`85931cd`) | 17 failed, 27 passed: each new test fails on the code before the review fixes, one or more per finding |
-| `pytest tests/unit/security`, this branch and `features` (`6b9d108`) side by side | 10 failed, 159 passed here; 10 failed, 115 passed on `features`; the same 10 names |
+| `pytest tests/unit/security`, this branch and `features` (`6b9d108`) side by side | 10 failed, 159 passed here (160 after the re-review); 10 failed, 115 passed on `features`; the same 10 names |
 | `ruff check` | no new findings (same as `features` on the two modified files; the new files and the test file are clean) |
 | `mypy` on the three `security/` files | no issues |
 

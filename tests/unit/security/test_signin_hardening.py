@@ -395,6 +395,7 @@ class SigninHardeningTests(unittest.TestCase):
 
     def test_untrusted_address_still_signs_in(self):
         """Today's deployment: no trusted header yet. Sign-in works exactly as before."""
+        del os.environ["CLIENT_IP_HEADER_SECRET"]
         self.sign_in(self.new_client("203.0.113.5", trusted=False))
 
     def test_account_enrolled_under_old_key_signs_in_and_is_rekeyed(self):
@@ -513,6 +514,7 @@ class SigninHardeningTests(unittest.TestCase):
         self.assertNotIn("MFA_CODE_REJECTED", self.actions())
 
     def test_untrusted_shared_address_over_the_limit_is_logged_not_blocked(self):
+        del os.environ["CLIENT_IP_HEADER_SECRET"]  # today: the frontend does not send the trusted header yet
         shared = self.new_client("203.0.113.9", trusted=False)
         with patch.object(security_routes, "LOGIN_ADDRESS_FAILURES", (2, 900)), \
                 patch.object(security_routes, "MFA_ADDRESS_FAILURES", (2, 900)):
@@ -521,6 +523,20 @@ class SigninHardeningTests(unittest.TestCase):
             with self.assertLogs("security.events", level="INFO") as logs:
                 self.sign_in(shared)
         self.assertTrue(any("ADDRESS_LIMIT_REACHED" in line and "enforced=no" in line for line in logs.output))
+
+    def test_direct_caller_is_address_limited_once_the_secret_is_set(self):
+        """With CLIENT_IP_HEADER_SECRET set, a request without the trusted header did not come through the
+        frontend (for example straight to *.onrender.com): its own address is limited and blocked."""
+        direct = self.new_client("203.0.113.10", trusted=False)
+        with patch.object(security_routes, "LOGIN_ADDRESS_FAILURES", (2, 900)):
+            for index in range(2):
+                self.assertRefused(self.login(f"person{index}@sec01.test", client=direct), 401, "AUTH_INVALID_CREDENTIALS")
+            self.assertRefused(self.login(client=direct), 429, "AUTH_TOO_MANY_ATTEMPTS")
+            # A browser coming through the frontend is not affected.
+            self.assertEqual(self.login().status_code, 200)
+            # Without the secret (today) the same caller would only be logged.
+            del os.environ["CLIENT_IP_HEADER_SECRET"]
+            self.assertEqual(self.login(client=direct).status_code, 200)
 
     def test_login_limit_per_account(self):
         for index in range(security_routes.LOGIN_ACCOUNT_LIMIT[0]):

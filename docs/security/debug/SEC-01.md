@@ -39,11 +39,11 @@ by digest (below).
 | Name | Counts | Limit | Window | Over the limit |
 |---|---|---|---|---|
 | `login:<email>` | every sign-in attempt for the account (unchanged from before SEC-01), plus wrong passwords at recovery | 10 | 15 min | refused |
-| `login-address:<address>` | failed sign-ins from the address | 50 | 15 min | refused if the address is trusted, otherwise logged |
+| `login-address:<address>` | failed sign-ins from the address | 50 | 15 min | refused once `CLIENT_IP_HEADER_SECRET` is set, otherwise logged (see "The client address") |
 | `mfa-account:<user id>` | wrong codes for the account, at sign-in and at recovery | 10 | 15 min | refused |
-| `mfa-address:<address>` | wrong codes from the address (only with a live challenge) | 50 | 15 min | refused if trusted, otherwise logged |
+| `mfa-address:<address>` | wrong codes from the address (only with a live challenge) | 50 | 15 min | as `login-address` |
 | `recovery-account:<email>\|<address>` | failed recoveries for this email from this address | 5 | 1 hour | refused |
-| `recovery-address:<address>` | failed recoveries from the address | 20 | 1 hour | refused if trusted, otherwise logged |
+| `recovery-address:<address>` | failed recoveries from the address | 20 | 1 hour | as `login-address` |
 
 Successes never count, and neither does a recovery that is refused for having no second factor. A code check
 without a live challenge is refused before anything is counted.
@@ -75,16 +75,33 @@ The address comes from the first of these that applies (`security/events.py`, `c
    back to the socket address. **Set `CLIENT_ADDRESS_PROXY_HOPS=0` when nothing sits in front of uvicorn**
    (docker-compose, a local run): with 1 and no proxy, a caller could choose its own address.
 
+Whether a per-address limit **blocks** depends on `CLIENT_IP_HEADER_SECRET`:
+
+| `CLIENT_IP_HEADER_SECRET` | Request | Address used | Over the limit |
+|---|---|---|---|
+| unset (today) | any | case 2 | logged, allowed |
+| set | valid trusted header (came through the frontend) | `X-Client-IP` | refused |
+| set | no valid trusted header (did not come through the frontend, for example straight to `*.onrender.com`) | case 2, the Render-appended address | refused |
+
 Today the browser reaches the API through the frontend's Vercel rewrite, so case 2 gives a Vercel egress address
-that many users share. An untrusted address over a limit is therefore **logged, not refused**:
+that many users share. With the secret unset, an address over a limit is therefore **logged, not refused**:
 `security_event action=ADDRESS_LIMIT_REACHED ... outcome=allowed enforced=no limit=<name>` on the server log. The
 per-account limits still apply to every request. Before SEC-01 there were no per-address limits, so this is no
-weaker than before, and no one can block everyone's sign-in by failing on purpose.
+weaker than before, and no one can block everyone's sign-in by failing on purpose. It also means a caller going
+straight to the Render URL is not address-limited until the secret is set.
+
+Once the secret is set, every request is expected to carry the trusted header, so one without it is limited on
+its own address. **Two consequences:**
+- **Order of deployment:** set `CLIENT_IP_HEADER_SECRET` on Render only after the frontend middleware is live
+  on Vercel with the same value. Set on Render first, every browser request would arrive without the header and
+  share the Vercel address again, and that shared address would then be blocked.
+- **The middleware's matcher must cover all of `/api/:path*`.** Any path it skips reaches the backend without the
+  header, so all browsers using that path share one Vercel address that can be blocked.
 
 ### What the frontend must send (a separate small frontend package)
 
 On every request it forwards to the backend under `/api/:path*`, the frontend's server (Next.js middleware, for
-example `src/middleware.ts` with `matcher: "/api/:path*"`) must:
+example `src/middleware.ts` with `matcher: "/api/:path*"`, covering every API path with no exclusions) must:
 
 1. Delete any `x-client-ip` and `x-client-ip-secret` headers that came from the browser.
 2. Read the browser's address the way Vercel documents it, for example `ipAddress(request)` from
