@@ -1,7 +1,8 @@
 """World truth labels (DATA-01): what each generated document and bank line is, and what should happen to it.
 
-One label per item of the synthetic world (plan 5.14). A document label holds the field values in the existing
-ground-truth format (``dataset_contract.GoldLabel``, checked by the same rules) and adds the company, the
+One label per item of the synthetic world (plan 5.14). A document label holds the fields, line items and
+repeated groups of the existing ground-truth format (``dataset_contract``, checked by the same rules as a
+``Sample``) and adds the company, the
 supplier or customer, the right account, the route the item should take through the lanes, the flags it
 should raise and the items it should match. A bank-line label holds the line itself instead of fields.
 
@@ -30,7 +31,9 @@ from ai.evaluation.dataset_contract import (
     DECIMAL_PATTERN,
     GoldLabel,
     Kind,
+    LineAnnotations,
     Nonempty,
+    RepeatedGroup,
     StrictModel,
     check_labels,
     unique,
@@ -65,6 +68,9 @@ LANE_FACTS: dict[str, tuple[str, ...]] = {
     'request.document': ('lane_on',),
 }
 LANES = tuple(LANE_FACTS)
+# Lanes whose every condition in 5.5 is a named fact: a label that says the item fails one of these must
+# name at least one failing fact. The other lanes also have conditions without a name (decision 4).
+FULLY_NAMED_LANES = frozenset({'bill.prepare', 'bill.known_supplier', 'bill.recurring'})
 
 ItemKind = Literal['supplier_bill', 'receipt', 'sales_invoice', 'bank_line']
 # Which items a lane can act on. These are also the coverage denominators of plan 7.2.
@@ -102,6 +108,8 @@ class Route(StrictModel):
         stray = [fact for fact in self.failing_facts if fact not in LANE_FACTS[self.lane]]
         if stray:
             raise ValueError(f'Lane {self.lane} does not check {", ".join(stray)}')
+        if not self.passes and not self.failing_facts and self.lane in FULLY_NAMED_LANES:
+            raise ValueError(f'Lane {self.lane} has only named conditions: name the facts that fail')
         return self
 
 
@@ -119,6 +127,8 @@ class WorldLabel(StrictModel):
     company: Slot
     document_type: Kind | None
     fields: list[GoldLabel]
+    line_items: LineAnnotations | None  # as in a ground-truth Sample; None only on a bank line
+    repeated_groups: list[RepeatedGroup]
     bank_line: BankLine | None
     supplier: Slot | None
     customer: Slot | None
@@ -131,13 +141,26 @@ class WorldLabel(StrictModel):
     @model_validator(mode='after')
     def consistent_label(self):
         if self.item_kind == 'bank_line':
-            if self.bank_line is None or self.document_type is not None or self.fields:
-                raise ValueError('A bank-line label holds the line, with no document type or fields')
+            if (self.bank_line is None or self.document_type is not None or self.fields
+                    or self.line_items is not None or self.repeated_groups):
+                raise ValueError('A bank-line label holds the line, with no document type, fields, '
+                                 'line items or repeated groups')
         else:
             if self.bank_line is not None or self.document_type not in DOCUMENT_TYPES[self.item_kind]:
                 raise ValueError(f'A {self.item_kind} label needs a document type in '
                                  f'{sorted(DOCUMENT_TYPES[self.item_kind])} and no bank line')
+            if self.line_items is None:
+                raise ValueError('A document label needs line_items (NOT_LABELLED when there are none)')
+            # The same document checks as dataset_contract.Sample.consistent_sample.
             check_labels(self.fields, self.document_type, 'document')
+            for row in self.line_items.rows:
+                check_labels(row.cells, self.document_type, 'line')
+            unique([g.group_id for g in self.repeated_groups], 'repeated group ID')
+            unique([(g.scope, g.printed_order) for g in self.repeated_groups], 'group printed order within scope')
+            for group in self.repeated_groups:
+                check_labels(group.labels, self.document_type, group.scope)
+        if self.item_kind in {'supplier_bill', 'receipt'} and (self.supplier is None or self.account is None):
+            raise ValueError(f'A {self.item_kind} label needs a supplier and an account')
         unique([route.lane for route in self.routes], 'route lane')
         for route in self.routes:
             if LANE_ITEMS[route.lane] != self.item_kind:
@@ -192,7 +215,7 @@ def load_world_truth(path: Path) -> WorldTruth:
 def world_truth_json_schema() -> dict:
     """The structural schema, with the ground-truth types referenced from their own schema, not copied."""
     schema = WorldTruth.model_json_schema()
-    shared = {'GoldLabel', 'Evidence', 'Candidate', 'Annotation'}
+    shared = {'GoldLabel', 'Evidence', 'Candidate', 'Annotation', 'LineAnnotations', 'Row', 'RepeatedGroup'}
     for name in shared:
         schema['$defs'].pop(name, None)
 

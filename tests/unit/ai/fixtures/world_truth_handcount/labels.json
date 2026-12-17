@@ -107,6 +107,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-sup-001",
    "customer": null,
@@ -231,6 +246,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-sup-001",
    "customer": null,
@@ -355,6 +385,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-sup-001",
    "customer": null,
@@ -483,6 +528,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-sup-002",
    "customer": null,
@@ -611,6 +671,171 @@
      }
     }
    ],
+   "line_items": {
+    "status": "LABELLED_ROWS",
+    "row_coverage": "COMPLETE",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": [
+     {
+      "row_id": "r1",
+      "printed_order": 1,
+      "page": 1,
+      "row_evidence": null,
+      "cells": [
+       {
+        "field_key": "description",
+        "value_type": "text",
+        "label_state": "PRESENT",
+        "value": "SAMPLE paper cups 8oz",
+        "printed_text": "SAMPLE paper cups 8oz",
+        "normalized_value": "SAMPLE paper cups 8oz",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       },
+       {
+        "field_key": "quantity",
+        "value_type": "decimal",
+        "label_state": "PRESENT",
+        "value": "1000",
+        "printed_text": "1000",
+        "normalized_value": "1000",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       },
+       {
+        "field_key": "unit_price",
+        "value_type": "decimal",
+        "label_state": "PRESENT",
+        "value": "0.08889",
+        "printed_text": "0.08889",
+        "normalized_value": "0.08889",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       },
+       {
+        "field_key": "line_total",
+        "value_type": "decimal",
+        "label_state": "PRESENT",
+        "value": "88.89",
+        "printed_text": "88.89",
+        "normalized_value": "88.89",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "repeated_groups": [
+    {
+     "group_id": "g1",
+     "scope": "tax_breakdown",
+     "printed_order": 1,
+     "labels": [
+      {
+       "field_key": "tax_rate",
+       "value_type": "decimal",
+       "label_state": "PRESENT",
+       "value": "8",
+       "printed_text": "8",
+       "normalized_value": "8",
+       "evidence": [],
+       "candidates": [],
+       "annotation": {
+        "source_kind": "SYNTHETIC_FIXTURE",
+        "source_reference": "data01-handcount",
+        "revision": "1",
+        "verification_state": "SCHEMA_TEST_ONLY",
+        "annotator_id": null,
+        "verifier_id": null,
+        "verified_at": null
+       }
+      },
+      {
+       "field_key": "taxable_amount",
+       "value_type": "decimal",
+       "label_state": "PRESENT",
+       "value": "88.89",
+       "printed_text": "88.89",
+       "normalized_value": "88.89",
+       "evidence": [],
+       "candidates": [],
+       "annotation": {
+        "source_kind": "SYNTHETIC_FIXTURE",
+        "source_reference": "data01-handcount",
+        "revision": "1",
+        "verification_state": "SCHEMA_TEST_ONLY",
+        "annotator_id": null,
+        "verifier_id": null,
+        "verified_at": null
+       }
+      },
+      {
+       "field_key": "tax_amount",
+       "value_type": "decimal",
+       "label_state": "PRESENT",
+       "value": "7.11",
+       "printed_text": "7.11",
+       "normalized_value": "7.11",
+       "evidence": [],
+       "candidates": [],
+       "annotation": {
+        "source_kind": "SYNTHETIC_FIXTURE",
+        "source_reference": "data01-handcount",
+        "revision": "1",
+        "verification_state": "SCHEMA_TEST_ONLY",
+        "annotator_id": null,
+        "verifier_id": null,
+        "verified_at": null
+       }
+      }
+     ]
+    }
+   ],
    "bank_line": null,
    "supplier": "co1-sup-003",
    "customer": null,
@@ -735,6 +960,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-sup-005",
    "customer": null,
@@ -854,6 +1094,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-sup-004",
    "customer": null,
@@ -980,6 +1235,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-mer-001",
    "customer": null,
@@ -1097,6 +1367,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-mer-002",
    "customer": null,
@@ -1214,6 +1499,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": "co1-mer-001",
    "customer": null,
@@ -1352,6 +1652,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": null,
    "customer": "co1-cus-001",
@@ -1488,6 +1803,21 @@
      }
     }
    ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
    "bank_line": null,
    "supplier": null,
    "customer": "co1-cus-002",
@@ -1511,6 +1841,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-20",
     "amount": "-96.00",
@@ -1545,6 +1877,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-31",
     "amount": "-12.00",
@@ -1572,6 +1906,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-21",
     "amount": "-420.00",
@@ -1611,6 +1947,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-25",
     "amount": "-5000.00",
@@ -1645,6 +1983,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-14",
     "amount": "800.00",
@@ -1674,6 +2014,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-12",
     "amount": "-45.00",
@@ -1703,6 +2045,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-31",
     "amount": "3.15",
@@ -1730,6 +2074,8 @@
    "company": "co1",
    "document_type": null,
    "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
    "bank_line": {
     "posted_date": "2026-01-28",
     "amount": "-250.00",

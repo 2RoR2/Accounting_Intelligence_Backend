@@ -1,18 +1,22 @@
 """Score stored agent proposals against world truth labels (DATA-01), per lane.
 
-Replay evidence from synthetic data (plan 5.14). Three figures per lane, each printed with its counts
-(plan 7.2):
+Replay evidence from synthetic data (plan 5.14). The figures per lane, each printed with its counts (plan 7.2):
 
-  agreement                   proposals whose route and content equal the label, over labelled proposals
+  agreement                   proposals whose route and content equal the label, over scored proposals
   would-be-automatic errors   proposals that passed the lane (the policy would have let them through)
                               but do not equal the label
   coverage                    items with a passing proposal in the lane, over every labelled item the lane
                               acts on (bank lines, supplier bills, receipts or sales invoices)
+  correct coverage            the same, counting only passing proposals that agree with the label
 
-A proposal's route equals the label when both pass the lane, or both fail it with the same named 5.5 facts.
-Names a proposal gives for conditions 5.5 does not name are ignored. A lane the label does not list counts as
-"should not pass, no named fact fails". Content compares only what the lane decides (``COMPARED``) plus the
-flags. A proposal whose item has no label is counted as unlabelled and scored nowhere else.
+A proposal's route equals the label when both pass the lane, or both fail it with the same named facts of
+that lane. A lane the label does not list means the item should not pass it: any proposal that fails it
+agrees on the route, whatever facts it names. Failed-fact names the lane does not check are counted per lane
+as unrecognised, and play no part in agreement. Content compares only what the lane decides (``COMPARED``)
+plus the flags.
+
+Proposals that cannot be scored are counted apart, with how many of them passed: unlabelled (the item has
+no label) and off-lane (the lane does not act on that kind of item).
 
 No app, DB, queue or provider imports. The proposals are an exported file; reading them from the agent log
 is AG-12's job.
@@ -31,7 +35,7 @@ from pydantic import Field, model_validator
 
 from ai.evaluation.dataset_contract import StrictModel, unique
 from ai.evaluation.world_truth import (
-    FACTS,
+    LANE_FACTS,
     LANE_ITEMS,
     LANES,
     AccountCode,
@@ -56,10 +60,13 @@ COMPARED: dict[str, tuple[str, ...]] = {
     'bill.prepare': ('supplier', 'account'),
     'bill.known_supplier': ('supplier', 'account'),
     'bill.recurring': ('supplier', 'account'),
-    'receipt.small': ('account',),
+    # 5.5: with an unmatched bank line of the same amount, the agent proposes matching the receipt to it.
+    'receipt.small': ('account', 'matches'),
     'reminder.friendly': ('customer',),
     'request.document': (),
 }
+COUNTS = ('proposals', 'unlabelled', 'unlabelled_automatic', 'off_lane', 'off_lane_automatic', 'labelled',
+          'agreed', 'automatic', 'automatic_errors', 'unrecognised_facts')
 FactName = Annotated[str, Field(pattern=r'^[a-z][a-z0-9_]*$', max_length=60)]
 
 
@@ -101,12 +108,18 @@ def load_proposals(path: Path) -> StoredProposals:
     return StoredProposals.model_validate(read_json(path))
 
 
+def unrecognised(proposal: Proposal) -> list[str]:
+    """Failed-fact names the proposal's lane does not check: misspellings, or conditions 5.5 does not name."""
+    return [fact for fact in proposal.failed_facts if fact not in LANE_FACTS[proposal.lane]]
+
+
 def route_agrees(proposal: Proposal, route: Route | None) -> bool:
-    if route is None:
-        route = Route(lane=proposal.lane, passes=False, failing_facts=[])
+    if route is None:  # the label does not list the lane: the item should not pass it
+        return not proposal.passed
     if proposal.passed != route.passes:
         return False
-    return route.passes or {f for f in proposal.failed_facts if f in FACTS} == set(route.failing_facts)
+    named = {fact for fact in proposal.failed_facts if fact in LANE_FACTS[proposal.lane]}
+    return route.passes or named == set(route.failing_facts)
 
 
 def content_agrees(proposal: Proposal, label: WorldLabel) -> bool:
@@ -134,24 +147,32 @@ def score(world: WorldTruth, stored: StoredProposals) -> dict:
     labels = {label.item_id: label for label in world.labels}
     lanes: dict[str, dict[str, Any]] = {}
     for lane in LANES:
+        kind = LANE_ITEMS[lane]
         mine = [p for p in stored.proposals if p.lane == lane]
-        scored = [(p, labels[p.subject_id]) for p in mine if p.subject_id in labels]
-        agreed = [p for p, label in scored if agrees(p, label)]
-        automatic = [p for p, _ in scored if p.passed]
+        unlabelled = [p for p in mine if p.subject_id not in labels]
+        off_lane = [p for p in mine if p.subject_id in labels and labels[p.subject_id].item_kind != kind]
+        scored = [p for p in mine if p.subject_id in labels and labels[p.subject_id].item_kind == kind]
+        agreed = [p for p in scored if agrees(p, labels[p.subject_id])]
+        automatic = [p for p in scored if p.passed]
         errors = [p for p in automatic if p not in agreed]
-        eligible = {i for i, label in labels.items() if label.item_kind == LANE_ITEMS[lane]}
-        covered = {p.subject_id for p in automatic if p.subject_id in eligible}
+        eligible = {i for i, label in labels.items() if label.item_kind == kind}
+        covered = {p.subject_id for p in automatic}
+        correct = {p.subject_id for p in automatic if p in agreed}
         expected = {i for i in eligible if any(r.lane == lane and r.passes for r in labels[i].routes)}
+        strange = [name for p in mine for name in unrecognised(p)]
         lanes[lane] = {
-            'proposals': len(mine), 'unlabelled': len(mine) - len(scored), 'labelled': len(scored),
-            'agreed': len(agreed), 'agreement': ratio(len(agreed), len(scored)),
+            'proposals': len(mine),
+            'unlabelled': len(unlabelled), 'unlabelled_automatic': sum(p.passed for p in unlabelled),
+            'off_lane': len(off_lane), 'off_lane_automatic': sum(p.passed for p in off_lane),
+            'labelled': len(scored), 'agreed': len(agreed), 'agreement': ratio(len(agreed), len(scored)),
             'automatic': len(automatic), 'automatic_errors': len(errors),
             'automatic_error_ids': sorted(p.proposal_id for p in errors),
             'eligible': len(eligible), 'covered': len(covered), 'coverage': ratio(len(covered), len(eligible)),
+            'correct_covered': len(correct), 'correct_coverage': ratio(len(correct), len(eligible)),
             'expected': len(expected),
+            'unrecognised_facts': len(strange), 'unrecognised_fact_names': sorted(set(strange)),
         }
-    totals: dict[str, Any] = {key: sum(row[key] for row in lanes.values())
-              for key in ('proposals', 'unlabelled', 'labelled', 'agreed', 'automatic', 'automatic_errors')}
+    totals: dict[str, Any] = {key: sum(row[key] for row in lanes.values()) for key in COUNTS}
     totals['agreement'] = ratio(totals['agreed'], totals['labelled'])
     proposed = {p.subject_id for p in stored.proposals}
     return {
@@ -166,6 +187,21 @@ def percent(part: int, whole: int) -> str:
     return f'{part}/{whole} ({100 * part / whole:.1f}%)' if whole else f'{part}/{whole} (n/a)'
 
 
+def errors_cell(row: dict) -> str:
+    cell = f"{row['automatic_errors']} of {row['automatic']} automatic"
+    if row['unlabelled_automatic']:
+        cell += f" +{row['unlabelled_automatic']} unlabelled"
+    if row['off_lane_automatic']:
+        cell += f" +{row['off_lane_automatic']} off-lane"
+    return cell
+
+
+def unscored_cell(row: dict) -> str:
+    parts = [f"{row[key]} {name}" for key, name in (('unlabelled', 'unlabelled'), ('off_lane', 'off-lane'))
+             if row[key]]
+    return ', '.join(parts) or '-'
+
+
 def render(report: dict) -> str:
     missing = report['labels_without_proposal']
     lines = [report['heading'],
@@ -173,16 +209,17 @@ def render(report: dict) -> str:
              f"{report['proposals']} proposals, {len(missing)} labels with no proposal"
              + (f" ({', '.join(missing)})" if missing else ''),
              '',
-             (f"{'Lane':<22} {'Proposals':>9}  {'Agreement':<17} {'Would-be-automatic errors':<26} "
-              f"{'Coverage':<15} {'Labels expect':>13}")]
+             (f"{'Lane':<21} {'Proposals':>9}  {'Agreement':<14} {'Would-be-automatic errors':<38} "
+              f"{'Coverage':<13} {'Correct coverage':<16} {'Expected':>8} {'Unrecognised facts':>18}  Unscored")]
     for lane, row in report['lanes'].items():
-        unlabelled = f" +{row['unlabelled']} unlabelled" if row['unlabelled'] else ''
-        lines.append(f"{lane:<22} {row['proposals']:>9}  {percent(row['agreed'], row['labelled']):<17} "
-                     f"{str(row['automatic_errors']) + ' of ' + str(row['automatic']) + ' automatic':<26} "
-                     f"{percent(row['covered'], row['eligible']):<15} {row['expected']:>13}{unlabelled}")
+        lines.append(f"{lane:<21} {row['proposals']:>9}  {percent(row['agreed'], row['labelled']):<14} "
+                     f"{errors_cell(row):<38} {percent(row['covered'], row['eligible']):<13} "
+                     f"{percent(row['correct_covered'], row['eligible']):<16} {row['expected']:>8} "
+                     f"{row['unrecognised_facts']:>18}  {unscored_cell(row)}")
     t = report['totals']
-    lines.append(f"{'All lanes':<22} {t['proposals']:>9}  {percent(t['agreed'], t['labelled']):<17} "
-                 f"{str(t['automatic_errors']) + ' of ' + str(t['automatic']) + ' automatic':<26}")
+    lines.append(f"{'All lanes':<21} {t['proposals']:>9}  {percent(t['agreed'], t['labelled']):<14} "
+                 f"{errors_cell(t):<38} {'':<13} {'':<16} {'':>8} {t['unrecognised_facts']:>18}  "
+                 f"{unscored_cell(t)}")
     return '\n'.join(line.rstrip() for line in lines)
 
 

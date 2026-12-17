@@ -199,7 +199,9 @@
    "account": "6400",
    "supplier": "co1-mer-001",
    "customer": null,
-   "matches": [],
+   "matches": [
+    "co1-bank-006"
+   ],
    "flags": []
   },
   {

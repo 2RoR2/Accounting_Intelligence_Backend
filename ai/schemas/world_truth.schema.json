@@ -148,6 +148,23 @@
           "title": "Fields",
           "type": "array"
         },
+        "line_items": {
+          "anyOf": [
+            {
+              "$ref": "urn:cos40005:module2:ground_truth:1.0.0#/$defs/LineAnnotations"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repeated_groups": {
+          "items": {
+            "$ref": "urn:cos40005:module2:ground_truth:1.0.0#/$defs/RepeatedGroup"
+          },
+          "title": "Repeated Groups",
+          "type": "array"
+        },
         "bank_line": {
           "anyOf": [
             {
@@ -244,6 +261,8 @@
         "company",
         "document_type",
         "fields",
+        "line_items",
+        "repeated_groups",
         "bank_line",
         "supplier",
         "customer",
