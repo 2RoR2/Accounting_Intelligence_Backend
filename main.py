@@ -53,6 +53,7 @@ from security.refusals import REQUEST_ID_HEADER, refuse
 from starlette.datastructures import Headers, MutableHeaders
 from services.notifications.mailer import send_login_code, send_reset_code
 from services.routes import router
+from services.queue import inline as queue_inline
 
 
 PRODUCTION_STORAGE_ERROR = "Production uploads require object storage. Configure S3_BUCKET and install boto3."
@@ -526,6 +527,22 @@ def _prepare_support_scope(request: Request, user):
     return scoped
 
 
+def _nudge_queue_after(request: Request, response) -> None:
+    """A signed-in user's request has just used the database: an idle queue supervisor may check for work now.
+
+    Only a successful /api/ request carrying a validly signed access token counts (a local signature check, no
+    query). Scanners and bots on the public URL (GET /, /wp-login.php, 404s, 401s) never wake the database (OPS-01).
+    """
+    if (response.status_code >= 400 or request.method == "OPTIONS" or not request.url.path.startswith("/api/")
+            or request.url.path == "/api/health"):
+        return
+    try:
+        decode_access_token(request.cookies.get(ACCESS, ""))
+    except (jwt.InvalidTokenError, RuntimeError):
+        return
+    queue_inline.nudge()
+
+
 @app.middleware("http")
 async def protect_requests(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -578,6 +595,7 @@ async def protect_requests(request: Request, call_next):
                 except HTTPException as exc:
                     return _refusal_response(exc)
     response = await call_next(request)
+    _nudge_queue_after(request, response)
     response.headers["Cache-Control"] = "no-store"
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     # SAMEORIGIN, not DENY: the review page shows the original PDF in an
