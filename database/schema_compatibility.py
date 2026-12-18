@@ -77,6 +77,9 @@ def check_runtime_schema(db):
 
 def apply_migrations(db, schema_path: Path, migrations_path: Path):
     """Bootstrap only an empty database, then apply optional reviewed SQL files."""
+    # One transaction with no time limit: a slow backfill must not fail the deploy on the 60 s timeout every
+    # transaction of connect() starts with (SEC-04). SET LOCAL ends with this transaction.
+    db.execute("SET LOCAL statement_timeout = 0")
     applied = []
     exists = db.execute("SELECT to_regclass('public.tenants') AS table_name").fetchone()["table_name"]
     if exists is None:

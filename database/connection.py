@@ -14,6 +14,25 @@ DEFAULT_STATEMENT_TIMEOUT_MS = 60_000
 ENCRYPTED_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
 UNENCRYPTED_DATABASE_ERROR = ("In production DATABASE_URL must use an encrypted connection: "
                               "sslmode=require, verify-ca or verify-full.")
+APP_ENVIRONMENTS = ("production", "development", "test")
+
+
+def app_env(environ=None):
+    """Which deployment this is: production, development or test (SEC-04), from APP_ENV.
+
+    Render sets RENDER on every service, so an unset APP_ENV there counts as production. Unset anywhere else gives
+    "", and any other value is returned as written (lower-cased); the API refuses to start with either (main.py)."""
+    env = os.environ if environ is None else environ
+    value = (env.get("APP_ENV") or "").strip().lower()
+    if not value and (env.get("RENDER") or "").strip():
+        return "production"
+    return value
+
+
+def is_production_env(environ=None):
+    """Production rules apply unless APP_ENV says development or test. A misspelt value counts as production
+    (fail closed); only a local run with APP_ENV unset does not, and the API refuses to start that way."""
+    return app_env(environ) not in ("development", "test", "")
 
 
 def statement_timeout_ms(environ=None):
@@ -32,7 +51,7 @@ def encryption_options(url, environ=None):
     A URL that names no sslmode gets sslmode=require; one that names a weaker mode (disable, allow, prefer) is
     refused, so a typo cannot send the books in clear text. Outside production nothing changes."""
     env = os.environ if environ is None else environ
-    if (env.get("APP_ENV") or "").strip().lower() != "production":
+    if not is_production_env(env):
         return {}
     named = parse_qs(urlsplit(url).query).get("sslmode", [""])[-1] or env.get("PGSSLMODE", "")
     mode = named.strip().lower()
@@ -43,34 +62,45 @@ def encryption_options(url, environ=None):
     return {"sslmode": "require"}
 
 
-def _apply_statement_timeout(conn):
-    """A session setting, made before the caller's first transaction so `SET TRANSACTION ...` still works.
+class TimedCursor(psycopg.Cursor):
+    """Every cursor of `connect()`: starts each transaction with `SET LOCAL statement_timeout` (SEC-04).
 
-    A session SET, not a startup parameter: PgBouncer (Neon's pooled endpoint) refuses startup parameters it does
-    not track. Through a transaction pooler the setting stays on the server connection; every client of this
-    app sets the same value, so that is harmless (see docs/security/debug/SEC-04.md)."""
-    timeout = statement_timeout_ms()
-    if not timeout or not isinstance(conn, psycopg.Connection):
-        return conn
-    try:
-        conn.autocommit = True
-        conn.execute("SELECT set_config('statement_timeout', %s, false)", (f"{timeout}ms",))
-        conn.autocommit = False
-    except BaseException:
-        conn.close()
-        raise
-    return conn
+    Neon's pooled endpoint (PgBouncer in transaction mode) may run each transaction on a different server
+    connection, and a session `SET` stays behind on the one it ran on, where another client inherits it. A
+    `SET LOCAL` as the transaction's first statement holds wherever the transaction runs and ends with it; it is
+    what Neon's pooling guide recommends. psycopg opens a transaction on the first statement after a commit or
+    rollback (status IDLE), so that is where it goes: one extra round trip per transaction.
+
+    Not covered: an autocommit connection (`connect()` never makes one), and a `with db.transaction():` block that
+    is itself the first thing on an idle connection (psycopg sends that BEGIN without a cursor; every block in the
+    code today follows a query, so it is a savepoint inside a covered transaction). The optional
+    `ALTER ROLE ... SET statement_timeout` in docs/security/debug/SEC-04.md covers both."""
+
+    def _start_with_timeout(self):
+        conn = self.connection
+        if conn.autocommit or conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+            return
+        timeout = statement_timeout_ms()
+        if timeout:  # an int we parsed, so formatting it into SET (which takes no parameters) is safe
+            super().execute(f"SET LOCAL statement_timeout = {int(timeout)}", prepare=False)
+
+    def execute(self, query, params=None, **kwargs):
+        self._start_with_timeout()
+        return super().execute(query, params, **kwargs)
+
+    def executemany(self, query, params_seq, **kwargs):
+        self._start_with_timeout()
+        return super().executemany(query, params_seq, **kwargs)
 
 
 def _open(url):
-    options = encryption_options(url)
+    options = {**encryption_options(url), "cursor_factory": TimedCursor}
     try:
-        conn = psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
+        return psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
     except psycopg.errors.ConnectionTimeout:
         # A stall while establishing a connection is transient under OCR load, and
         # no statement has run, so one retry is safe. A second timeout still surfaces.
-        conn = psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
-    return _apply_statement_timeout(conn)
+        return psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
 
 
 # Optional reuse of idle connections. A new TLS connection to a remote database costs

@@ -5,7 +5,10 @@ without it; the session-timeout one also skips when that database has no schema 
 """
 from __future__ import annotations
 
+import ast
 import asyncio
+import contextlib
+import json
 import logging
 import os
 import re
@@ -21,6 +24,7 @@ from fastapi.testclient import TestClient
 
 import main
 from database import connection
+from database.schema_compatibility import apply_migrations
 from security import upload_guard
 from security.upload_guard import UploadSecurityError
 from services.routes.reporting.routes import _safe_csv_cell
@@ -36,22 +40,65 @@ def client():
     return TestClient(main.app, raise_server_exceptions=False)
 
 
-# 1. /docs, /redoc and /openapi.json are off in production --------------------------------------------------------
+# 1. /docs, /redoc and /openapi.json are off in production (review: on only with APP_ENV=development) --------------
 
-def test_api_docs_are_off_in_production():
+@pytest.mark.parametrize("settings,expected", [
+    ({"APP_ENV": "production"}, "[404, 404, 404]"),
+    ({"APP_ENV": "test"}, "[404, 404, 404]"),
+    ({}, "[404, 404, 404]"),  # unset: the API would refuse to start, and the pages are off regardless
+    ({"RENDER": "true"}, "[404, 404, 404]"),  # Render with APP_ENV unset counts as production
+    ({"APP_ENV": "development"}, "[200, 200, 200]"),
+])
+def test_api_docs_are_on_only_in_development(settings, expected):
     # A fresh interpreter, because the app reads APP_ENV when it is built. No lifespan runs, so no database.
     script = ("from fastapi.testclient import TestClient; import main; c = TestClient(main.app); "
               "print([c.get(p).status_code for p in ('/docs', '/redoc', '/openapi.json')])")
-    env = {**os.environ, "APP_ENV": "production", "PYTHON_DOTENV_DISABLED": "1"}
+    env = {key: value for key, value in os.environ.items() if key not in ("APP_ENV", "RENDER")}
+    env.update({**settings, "PYTHON_DOTENV_DISABLED": "1"})
     done = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, check=False,
                           timeout=180)
     assert done.returncode == 0, done.stderr[-2000:]
-    assert done.stdout.strip().splitlines()[-1] == "[404, 404, 404]"
+    assert done.stdout.strip().splitlines()[-1] == expected
 
 
-def test_api_docs_stay_on_outside_production():
-    assert not main.is_production()
-    assert client().get("/openapi.json").status_code == 200
+# 1b. APP_ENV is one shared rule, and a missing or misspelt value cannot pass as "not production" -------------------
+
+@pytest.mark.parametrize("settings,env,production", [
+    ({"APP_ENV": "production"}, "production", True),
+    ({"APP_ENV": " Production "}, "production", True),
+    ({"APP_ENV": "development"}, "development", False),
+    ({"APP_ENV": "test"}, "test", False),
+    ({"RENDER": "true"}, "production", True),
+    ({"RENDER": "true", "APP_ENV": "development"}, "development", False),
+    ({"APP_ENV": "prod"}, "prod", True),  # misspelt: production rules, and refused at start
+    ({}, "", False),  # unset off Render: refused at start
+])
+def test_app_env_is_one_shared_rule(settings, env, production):
+    assert connection.app_env(settings) == env
+    assert connection.is_production_env(settings) is production
+
+
+@pytest.mark.parametrize("settings", [{}, {"APP_ENV": "prod"}, {"APP_ENV": "staging"}])
+def test_start_is_refused_without_a_known_app_env(monkeypatch, settings):
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.delenv("RENDER", raising=False)
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+
+    async def start():
+        async with main.lifespan(main.app):
+            pass
+    with pytest.raises(RuntimeError, match="APP_ENV must be production, development or test"):
+        asyncio.run(start())
+
+
+def test_production_rules_follow_the_shared_app_env(monkeypatch):
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("RENDER", "true")
+    assert main.is_production()
+    assert connection.encryption_options("postgresql://h/db") == {"sslmode": "require"}
+    monkeypatch.setenv("APP_ENV", "development")
+    assert not main.is_production() and connection.encryption_options("postgresql://h/db") == {}
 
 
 # 2. A scanner error refuses the upload when scanning is on -----------------------------------------------------
@@ -90,6 +137,48 @@ def test_scanner_error_is_a_coded_503_with_a_request_id(monkeypatch, caplog):
     assert raised.value.status_code == 503 and detail["code"] == "UPLOAD_MALWARE_SCANNER_UNAVAILABLE"
     assert HEX_ID.match(detail["requestId"]) and raised.value.headers["X-Request-ID"] == detail["requestId"]
     assert f"request_id={detail['requestId']}" in caplog.text
+
+
+def _erp_upload(monkeypatch):
+    from starlette.requests import Request
+
+    from services.routes.erp import attachments
+    monkeypatch.setattr(attachments, "erp_user", lambda _request: {"id": "u-1", "tenant_id": "t-1"})
+    monkeypatch.setattr(attachments, "connect", lambda: contextlib.nullcontext(None))
+    monkeypatch.setattr(attachments, "_document", lambda *_args: {"id": "d-1"})
+    monkeypatch.setattr(attachments, "sniff_media_type", lambda _head: "application/pdf")
+    monkeypatch.setattr(attachments, "is_complete", lambda _data, _type: True)
+
+    class Upload:
+        filename = "receipt.pdf"
+
+        async def read(self, _size):
+            return b"%PDF-1.7\n%%EOF\n"
+    request = Request({"type": "http", "method": "POST", "path": "/api/erp/attachments", "headers": [],
+                       "state": {"request_id": "e" * 32}})
+    with pytest.raises(main.HTTPException) as raised:
+        asyncio.run(attachments.add_file("bill", "d-1", request, Upload()))
+    return raised.value
+
+
+def test_erp_attachment_scanner_error_is_a_coded_refusal(monkeypatch):
+    monkeypatch.setenv("UPLOAD_MALWARE_SCAN", "clamd")
+    _fake_clamd(monkeypatch, error=ConnectionRefusedError("no daemon"))
+    refused = _erp_upload(monkeypatch)
+    assert refused.status_code == 503
+    assert refused.detail["code"] == "UPLOAD_MALWARE_SCANNER_UNAVAILABLE" and refused.detail["requestId"] == "e" * 32
+    assert refused.headers["X-Request-ID"] == "e" * 32
+
+    _fake_clamd(monkeypatch, status="FOUND")
+    refused = _erp_upload(monkeypatch)
+    assert refused.status_code == 422 and refused.detail["code"] == "UPLOAD_MALWARE_DETECTED"
+
+
+@pytest.mark.parametrize("value,refused", [("", False), ("off", False), ("clamd", False), ("required", False),
+                                           ("clamav", True), ("on", True)])
+def test_an_unknown_scan_mode_is_refused_in_production(value, refused):
+    problems = main.production_setting_problems({**SAFE_PRODUCTION, "UPLOAD_MALWARE_SCAN": value})
+    assert problems == (["UPLOAD_MALWARE_SCAN must be off, clamd or required"] if refused else [])
 
 
 def test_scanning_off_and_a_clean_scan_still_accept(monkeypatch):
@@ -163,6 +252,7 @@ def test_production_connect_asks_for_encryption_when_the_url_names_none(monkeypa
     monkeypatch.setenv("DATABASE_URL", "postgresql://app@db.example.test/books")
     monkeypatch.setattr(connection.psycopg, "connect", lambda url, **kwargs: seen.update(kwargs) or "connected")
     assert connection.connect() == "connected" and seen["sslmode"] == "require"
+    assert seen["cursor_factory"] is connection.TimedCursor  # every transaction starts with the timeout
 
 
 # 5. A statement timeout and a request-size cap exist ----------------------------------------------------------
@@ -185,14 +275,60 @@ def local_database(monkeypatch):
     return url
 
 
-def test_statement_timeout_applies_to_every_connection(local_database, monkeypatch):
+def _timeout(db):
+    return db.execute("SHOW statement_timeout").fetchone()["statement_timeout"]
+
+
+def test_statement_timeout_holds_in_every_fresh_transaction(local_database):
     with connection.connect() as db:
-        assert db.execute("SHOW statement_timeout").fetchone()["statement_timeout"] == "1min"
-        # The setting is made before the caller's first transaction, so SET TRANSACTION still works.
+        assert _timeout(db) == "1min"
+        db.commit()
+        # A fresh transaction is set again at its start, as one a pooler sends to another server connection must be.
+        assert _timeout(db) == "1min"
+        with db.transaction():  # a savepoint inside it keeps the setting
+            assert _timeout(db) == "1min"
+        db.rollback()
+        # SET LOCAL comes first, and SET TRANSACTION may still follow it.
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        assert _timeout(db) == "1min"
+        db.commit()
+        # Nothing is left on the session, so a pooled server connection carries nothing to another client.
+        db.autocommit = True
+        assert _timeout(db) == "0"
+
+
+def test_statement_timeout_cancels_a_slow_statement_in_a_later_transaction(local_database, monkeypatch):
     monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "200")
-    with pytest.raises(psycopg.errors.QueryCanceled), connection.connect() as db:
-        db.execute("SELECT pg_sleep(2)")
+    with connection.connect() as db:
+        db.execute("SELECT 1")
+        db.commit()
+        with pytest.raises(psycopg.errors.QueryCanceled):
+            db.execute("SELECT pg_sleep(2)")
+
+
+def test_migrations_run_without_the_statement_timeout():
+    seen = []
+
+    class Recorder:
+        def execute(self, sql, params=()):
+            seen.append(sql)
+            raise StopIteration  # enough: only the first statement matters here
+    with pytest.raises(StopIteration):
+        apply_migrations(Recorder(), Path("schema.sql"), Path("migrations"))
+    assert seen == ["SET LOCAL statement_timeout = 0"]
+
+
+def test_a_slow_migration_outlasts_the_statement_timeout_postgres(local_database, monkeypatch, tmp_path):
+    monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "200")
+    (tmp_path / "29991231_sec04_slow.sql").write_text("SELECT pg_sleep(0.5);", encoding="utf-8")
+    with connection.connect() as db:
+        if not db.execute("SELECT to_regclass('public.tenants') AS t").fetchone()["t"]:
+            pytest.skip("the disposable database has no schema loaded")
+        db.commit()
+        try:
+            assert apply_migrations(db, Path("unused.sql"), tmp_path) == ["29991231_sec04_slow.sql"]
+        finally:
+            db.rollback()  # leave the disposable database as it was
 
 
 def test_a_declared_body_over_the_cap_is_refused_before_the_handler(monkeypatch):
@@ -201,6 +337,13 @@ def test_a_declared_body_over_the_cap_is_refused_before_the_handler(monkeypatch)
     detail = answer.json()["detail"]
     assert answer.status_code == 413 and detail["code"] == "REQUEST_TOO_LARGE"
     assert detail["requestId"] == answer.headers["X-Request-ID"]
+    assert detail["message"] == "The request is larger than 100 bytes."
+
+
+def test_the_size_cap_message_uses_kilobytes_below_a_megabyte():
+    assert main._size_words(100) == "100 bytes"
+    assert main._size_words(64 * 1024) == "64 KB"
+    assert main._size_words(25 * 1024 * 1024) == "25 MB"
 
 
 def test_a_streamed_body_over_the_cap_is_refused(monkeypatch):
@@ -238,10 +381,60 @@ def test_signing_secret_error_text_is_not_sent(monkeypatch):
     assert raised.value.status_code == 503 and "synthetic-internal-detail" not in str(raised.value.detail)
 
 
+ANSWER_BUILDERS = {"HTTPException", "JSONResponse", "PlainTextResponse", "HTMLResponse", "Response", "refuse"}
+# Fields our own exceptions carry on purpose: a reason code, or an HTTPException passed on unchanged.
+SAFE_EXCEPTION_FIELDS = {"code", "detail", "status_code", "headers"}
+
+
+def _answers_built_from_exception_text(tree):
+    """Every answer (an HTTPException, a response or a refusal) made inside an `except ... as name:` block whose
+    arguments use that name, however they are written: str(exc), f"{exc}", exc.args, a dict, several lines.
+    `why=` is left out (refuse() writes it to the log, never to the answer), and so are SAFE_EXCEPTION_FIELDS."""
+    found = []
+    for handler in ast.walk(tree):
+        if not isinstance(handler, ast.ExceptHandler) or not handler.name:
+            continue
+        for node in ast.walk(handler):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+            if name not in ANSWER_BUILDERS:
+                continue
+            parts = [*node.args, *(keyword.value for keyword in node.keywords if keyword.arg != "why")]
+            inner = [child for part in parts for child in ast.walk(part)]
+            safe = {id(child.value) for child in inner if isinstance(child, ast.Attribute)
+                    and child.attr in SAFE_EXCEPTION_FIELDS and isinstance(child.value, ast.Name)}
+            if any(isinstance(child, ast.Name) and child.id == handler.name and id(child) not in safe
+                   for child in inner):
+                found.append(node.lineno)
+    return found
+
+
 def test_main_builds_no_answer_from_exception_text():
-    source = (ROOT / "main.py").read_text(encoding="utf-8")
-    answers = re.findall(r"(?:HTTPException|JSONResponse)\([^\n]*", source)
-    assert answers and not [line for line in answers if re.search(r"str\((exc|error|e)\)|\{(exc|error|e)\b", line)]
+    tree = ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
+    assert _answers_built_from_exception_text(tree) == []
+
+
+def test_the_exception_text_check_catches_every_spelling():
+    leaky = '''
+try:
+    pass
+except ValueError as exc:
+    raise HTTPException(500, str(exc))
+except KeyError as error:
+    return JSONResponse({"detail": f"failed: {error}"},
+                        status_code=500)
+except OSError as problem:
+    raise HTTPException(503, detail={"message": problem.args[0]})
+except TypeError as exc:
+    raise refuse(request, 503, "CODE", "Words.", why=type(exc).__name__)
+except UploadSecurityError as exc:
+    raise refuse(request, 503, exc.code, "Words.")
+except HTTPException as exc:
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+'''
+    assert _answers_built_from_exception_text(ast.parse(leaky)) == [5, 7, 10]
 
 
 # 8. Every request gets an ID: header, log lines, the two general error answers ------------------------------------
@@ -280,7 +473,9 @@ def test_unexpected_error_answer_holds_the_request_id(monkeypatch, caplog):
     assert answer.json() == {"detail": "Account service is unavailable. Check the backend configuration.",
                              "requestId": rid}
     assert "synthetic connection detail" not in answer.text
-    assert any(f"request_id={rid}" in record.getMessage() for record in caplog.records)
+    failures = [record for record in caplog.records if record.getMessage().startswith("API failure")]
+    assert failures and f"request_id={rid}" in failures[-1].getMessage()
+    assert failures[-1].request_id == rid  # the log prefix too, though RequestGuard has already finished
 
 
 def test_log_lines_inside_a_request_carry_its_id(caplog):
@@ -302,6 +497,37 @@ def test_log_lines_inside_a_request_carry_its_id(caplog):
     assert main.current_request_id() == "-"
     assert logging.getLogger("sec04.probe").makeRecord("sec04.probe", logging.INFO, __file__, 1, "x", None,
                                                        None).request_id == "-"
+
+
+# 8b. A support-session read of a protected path is audited, not a 503 (SPK-05: `json` was never imported) ---------
+
+class SupportDatabase:
+    def __init__(self):
+        self.statements = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def execute(self, sql, params=()):
+        self.statements.append((" ".join(sql.split()), params))
+        return types.SimpleNamespace(fetchone=lambda: None, fetchall=list)
+
+
+def test_a_support_session_read_is_audited_and_not_a_503(monkeypatch):
+    database = SupportDatabase()
+    support = {"id": "5e55105e-0000-4000-8000-000000000001", "tenant_id": "t-1", "permission": "read_only"}
+    monkeypatch.setattr(main, "connect", lambda: database)
+    monkeypatch.setattr(main, "session_user", lambda _db, _request: {"id": "a-1", "name": "Support Admin",
+                                                                      "role": "super_admin", "tenant_id": None})
+    monkeypatch.setattr(main, "_support_session_for_request", lambda _db, _request, _user_id: support)
+    answer = client().get("/api/reports/__sec04_probe__/a/b/c", headers={"X-Support-Session": support["id"]})
+    assert answer.status_code != 503, answer.text
+    audits = [params for sql, params in database.statements if sql.startswith("INSERT INTO audit_logs")]
+    assert len(audits) == 1 and audits[0][4] == "/api/reports/__sec04_probe__/a/b/c"
+    assert json.loads(audits[0][5]) == {"method": "GET", "supportSessionId": support["id"], "permission": "read_only"}
 
 
 # 9. The saved session-timeout setting is applied when a session is issued -------------------------------------

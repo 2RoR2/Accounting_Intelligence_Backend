@@ -8,7 +8,8 @@ Debugging note, with the settings to check on Render before the deploy:
 - Goal and tier: errors and missing settings refuse, and the public surface shrinks (12.2). Moves no tier.
 - Touches: `main.py` (first of three, 9.8); `security/upload_guard.py`; `database/connection.py`;
   `services/routes/reporting/routes.py`; new `tests/unit/security/test_fail_closed.py`. (The brief also allows
-  `.env.example`, names only, and docs.)
+  `.env.example`, names only, and docs.) The review of PR #110 added `database/schema_compatibility.py`
+  (`apply_migrations`) and approved `services/routes/erp/attachments.py` (one refusal).
 - Needs: nothing. SEC-03 and then AG-03 follow it on `main.py`.
 - Done when: `/docs`, `/redoc` and `/openapi.json` are off in production; a scanner error refuses the
   upload when scanning is on; in production a cap of 0 or a switched-off injection guard refuses to start,
@@ -47,14 +48,19 @@ log; the pull request ships a "how to debug this" note.
    `Content-Length` over the cap is refused before the app runs. A body sent without a length is counted as it is
    read and refused once over; that refusal is raised as an `HTTPException` so FastAPI's body parsing passes it on
    as 413 instead of turning it into a 400. Code `REQUEST_TOO_LARGE`.
-6. **Statement timeout**: `DB_STATEMENT_TIMEOUT_MS`, default 60 s, set with `set_config('statement_timeout', ...,
-   false)` on each new connection in autocommit, before the caller's first transaction, so the many
-   `SET TRANSACTION ISOLATION LEVEL ...` calls still come first in theirs. Not a startup parameter: PgBouncer
-   (Neon's pooled endpoint) refuses startup parameters it does not track, which would stop every connection.
-   Through a transaction pooler the session setting is best effort (the debug note explains, and names the role
-   setting as the sure fix, which is a shared-database change for Jonathan). The setting is skipped for anything
-   that is not a real `psycopg.Connection`, which keeps the existing connection-retry tests (they return a
-   placeholder) working.
+6. **Statement timeout** (changed after review): `DB_STATEMENT_TIMEOUT_MS`, default 60 s, set at the start of
+   every transaction with `SET LOCAL statement_timeout`. `connect()` opens its connections with
+   `cursor_factory=TimedCursor` (psycopg's public hook); the cursor sends the `SET LOCAL` before the first statement
+   after a commit or rollback, which is where psycopg opens a transaction. `SET LOCAL` comes before any query, so
+   the many `SET TRANSACTION ISOLATION LEVEL ...` calls still work (tested). The first version set it once per
+   session; through Neon's pooler (PgBouncer, transaction mode) the next transaction may run on a server
+   connection that never had it, and Neon's guide recommends `SET LOCAL` for exactly this. The session setting is
+   gone, so nothing is left on a pooled server connection for another client. Cost: one round trip per
+   transaction. Not covered: autocommit connections (`connect()` makes none) and a `with db.transaction():` that
+   is the first thing on an idle connection (psycopg sends that BEGIN itself; all five blocks in the code today
+   follow a query). Covering those would mean overriding psycopg internals; the optional `ALTER ROLE` in the debug
+   note covers them on the server. Not a startup parameter: PgBouncer refuses the ones it does not track. The
+   start-up log prints the timeout a fresh transaction gets and the role's server default.
 7. **Encrypted database connection in production**: a URL that names no `sslmode` gets `sslmode=require`; one
    that names `disable`, `allow` or `prefer` (or a `PGSSLMODE` of those when the URL names none) is refused before
    any connection is made. `verify-ca` and `verify-full` are accepted. Outside production nothing changes, so a
@@ -66,17 +72,31 @@ log; the pull request ships a "how to debug this" note.
    cap in the code that 0 switches off (searched: `int_setting(..., 0, ...)`, `<= 0: return`, `> 0:` guards). An
    unset or empty variable is accepted, because its default is above 0. The message lists names only, never
    values. `UPLOAD_MALWARE_SCAN=off` is still allowed in production: Render has no ClamAV today (`render.yaml`),
-   and the package asks only that a scanner error refuse when scanning is on.
+   and the package asks only that a scanner error refuse when scanning is on. After review, an `UPLOAD_MALWARE_SCAN`
+   that is not `off`, `clamd` or `required` is refused too.
+8b. **`APP_ENV` is one rule** (added after review): `app_env()` and `is_production_env()` in
+   `database/connection.py`, used by `main.is_production()` and by `encryption_options()`. The API refuses to start
+   unless `APP_ENV` is `production`, `development` or `test`. On Render, which sets `RENDER` on every service, an
+   unset `APP_ENV` counts as production. A misspelt value gets the production rules until the start refuses it;
+   only a local run with `APP_ENV` unset counts as not production, and it is refused at start. `/docs`, `/redoc`
+   and `/openapi.json` are served only with `APP_ENV=development`. `.env.example` now says `APP_ENV=development`
+   (was empty), so a fresh local `.env` still starts; `docs/LOCALHOST.md` already asks for that value.
 9. **Scanner errors fail closed.** `clamd` now behaves like `required`: a scanner that cannot be reached or gives
    no clear answer refuses the upload. In `validate_uploaded_bytes` these errors (`SCANNER_ERROR_CODES`) answer 503
    through the refusal helper with the scanner's code, because the fault is the server's and the person can try
    again. Infected files and bad files keep their existing 422 string answers, so the upload screen's messages do
-   not change.
+   not change. After review, ERP attachments (`add_file`) answer the same way: a coded 503 for a scanner fault and
+   a coded 422 `UPLOAD_MALWARE_DETECTED`, both with `requestId`, instead of plain 422 strings.
+9b. **Migrations run without the timeout** (added after review): `apply_migrations` starts its one transaction with
+   `SET LOCAL statement_timeout = 0`, so a slow backfill does not fail Render's pre-deploy `manage.py migrate`.
 10. **CSV check** strips leading whitespace before looking for `=`, `+`, `-`, `@`, and still escapes a cell that
     starts with a tab or carriage return. A number with leading spaces (`" -125.50"`) is left alone, as before.
 11. **Raw exception text in `main.py`**: the one place was `secret()`, which sent the `RuntimeError` text. It now
-    answers "Sign-in is not configured on the server." and logs the reason. A test also scans `main.py` for an
-    answer built from exception text.
+    answers "Sign-in is not configured on the server." and logs the reason. A test walks `main.py`'s syntax tree
+    (`ast`, after review; the first version matched single lines) for any answer (`HTTPException`, a response,
+    `refuse`) built inside an `except ... as name:` block from that name, in any spelling: `str(exc)`, an f-string,
+    `exc.args`, a dict, several lines. `why=` (log only) and our own fields `code`, `detail`, `status_code`,
+    `headers` are allowed. A second test proves the check catches each spelling.
 12. **Session timeout applied, not removed.** `issue_session` reads the company's
     `workspace_settings.session_timeout_minutes` (15, 30, 60 or 480) and ends the session that many minutes after
     sign-in, never above the existing 8 hours, never below 15 minutes. It is an absolute limit, because the refresh
@@ -84,11 +104,36 @@ log; the pull request ships a "how to debug this" note.
 13. **Found while building: `main.py` used `json.dumps` without importing `json`** (`_audit_support_read`, the
     audit row for a Super Admin's support read). Ruff reported it as F821 on `features`. A support-session read
     would have failed with `NameError` and a 503. Fixed with the import, because it is a one-line fix in this
-    package's file.
+    package's file. The SPK-05 spike found the same bug independently (on `features` since commit 170ac11, 1
+    December). After review a test sends a support-session read through the middleware and checks the audit row is
+    written and the answer is not 503; on `features` the same test gets 503 (`NameError`).
+14. **Log prefix of the unexpected-error line** (after review): that handler runs after `RequestGuard` has
+    cleared the request, so its line said `request_id=-`. It now puts the request back for its own line. The size
+    cap's message says KB (or bytes) below 1 MB instead of "0 MB".
+
+## Review of PR #110 (merge after fixes): what was done
+
+1. HIGH, timeout through the pooler: fixed, `SET LOCAL` per transaction (decision 6); pre-deploy step and optional
+   `ALTER ROLE` in the debug note; start-up log line.
+2. MEDIUM, `APP_ENV`: fixed (decision 8b).
+3. CI does not run `tests/unit/security/`: not changed here; SEC-02 (PR #112) owns `.github/workflows/ci-cd.yml`
+   and brings the whole suite with PostgreSQL.
+4. LOW, migrations inherit the timeout: fixed (decision 9b), with a unit test and a PostgreSQL test.
+5. LOW, refusal shape: fixed for ERP attachments (decision 9); an unknown `UPLOAD_MALWARE_SCAN` refuses a
+   production start (decision 8).
+6. LOW, "0 MB": fixed (decision 14).
+7. LOW, log prefix: fixed for the app's line (decision 14). uvicorn's access and traceback lines: follow-up below.
+8. LOW, exception-text test: replaced by the `ast` walk (decision 11).
+9. Follow-ups recorded below, no code change.
+10. `json` import: already fixed in the first commit; the test was added (decision 13).
 
 ## How it was checked
 
-- `tests/unit/security/test_fail_closed.py`: 40 tests, one group per "Done when" item, all passing against a
+- After the review fixes: 68 tests in `tests/unit/security/test_fail_closed.py`, all passing on a schema-loaded local
+  database; the security and unit suites show 113 failed / 1755 passed / 2 skipped against 113 failed / 1689
+  passed on `origin/features` 40a063d, with the same 84 failing names (no new one). The support-session and
+  slow-migration checks fail on `features` and pass here.
+- First version: 40 tests, one group per "Done when" item, all passing against a
   disposable local PostgreSQL 18 on 127.0.0.1:55442 with the schema loaded (`manage.py migrate`, which also ran
   through the new connection code). The same file cannot even be collected against `origin/features` (the names it
   tests do not exist there).
@@ -99,8 +144,9 @@ log; the pull request ships a "how to debug this" note.
 
 ## Not tested
 
-- Nothing ran against Render or Neon. Whether Neon's pooled endpoint keeps the timeout on every transaction is
-  documented from Neon's connection-pooling page, not measured.
+- Nothing ran against Render or Neon, and no PgBouncer ran locally. That `SET LOCAL` holds through Neon's pooler
+  rests on Neon's connection-pooling page and on PostgreSQL's rules for `SET LOCAL`; the local test shows each
+  fresh transaction gets the timeout and the session keeps none.
 - The production start refusal was tested through `lifespan` in-process, not by starting uvicorn on Render.
   Whether Render keeps the previous deploy serving when the new one refuses to start was not tested.
 - No real ClamAV daemon; the scanner was replaced by a fake in the tests.
@@ -119,6 +165,19 @@ log; the pull request ships a "how to debug this" note.
   effort route can carry a database or provider error.
 - **Support-session refusals** (`SUPPORT_SESSION_REQUIRED`, `SUPPORT_SESSION_INVALID`, `SUPPORT_READ_ONLY` in
   `main.py`) get the header but no `requestId` in the body yet: SEC-03 owns them.
-- **ERP attachments** answer a scanner failure with a 422 string, not a coded 503 (`services/routes/erp/attachments.py`).
-- **`ALTER ROLE ... SET statement_timeout`** on the hosted database, if the pooled endpoint is used and the timeout
-  must hold on every transaction (Jonathan's call: a shared-database change).
+- **`ALTER ROLE ... SET statement_timeout = '60s'`** on the hosted database, to cover the two cases the
+  per-transaction setting does not (Jonathan's call: a shared-database change; steps in the debug note).
+- **`sslmode=verify-full` with `sslrootcert=system`**, which also checks the server's certificate and name. It
+  needs libpq 16 or later. `requirements.txt` installs `psycopg[binary]`, which bundles its own libpq; on the
+  machine that ran these tests it reports libpq 18.0.4 (`psycopg.pq.version()` = 180004, Windows wheel). Check the
+  same call on Render (Linux wheel) before switching `DATABASE_URL`.
+- **Settings label**: the session timeout is a maximum session length from sign-in, not an idle timer, so the
+  frontend's Settings page should call it "maximum session length".
+- **CORS headers on the 413, 403 and 503 answers**: `RequestGuard`'s 413, `protect_requests`' 403 and the 503
+  handler are all made outside `CORSMiddleware` (the innermost middleware), so they carry no
+  `Access-Control-Allow-Origin`, and a browser calling the API directly from another origin sees a CORS error
+  instead of the coded body. Not checked here how the deployed frontend calls the API; if it calls it directly,
+  add the headers to those three answers.
+- **uvicorn's access and traceback lines** have no `request_id`: they need a `--log-config` file in Render's start
+  command (`render.yaml`), which is deployment configuration outside SEC-04's files.
+- **CI coverage** of `tests/unit/security/` arrives with SEC-02 (PR #112).

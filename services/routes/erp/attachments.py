@@ -209,12 +209,20 @@ async def add_file(document_type: str, document_id: str, request: Request, file:
     # Attachments are another document ingress path. Reuse the optional
     # ClamAV boundary so malware scanning cannot be bypassed by uploading to a
     # typed ERP record instead of the main Inbox.
+    from security.refusals import refuse
+    from security.upload_guard import (
+        SCANNER_ERROR_CODES,
+        UploadSecurityError,
+        scan_for_malware,
+    )
     try:
-        from security.upload_guard import UploadSecurityError, scan_for_malware
         scan_for_malware(data)
     except UploadSecurityError as exc:
-        message = "The attached file failed the malware scan." if exc.code == "UPLOAD_MALWARE_DETECTED" else "The attachment could not be security-scanned."
-        raise HTTPException(422, message) from exc
+        # A coded refusal with the request ID (SEC-04): 503 when the scanner, not the file, is at fault.
+        if exc.code in SCANNER_ERROR_CODES:
+            raise refuse(request, 503, exc.code, "The attachment could not be checked for malware. Try again later.",
+                         why=type(exc.__cause__).__name__ if exc.__cause__ else exc.code) from exc
+        raise refuse(request, 422, exc.code, "The attached file failed the malware scan.") from exc
     name = clean_name(file.filename, "attachment")
     attachment_id = uuid.uuid4()
     stored, s3_uri, local_file = _store(user, doc["id"], attachment_id, name, data, media_type)

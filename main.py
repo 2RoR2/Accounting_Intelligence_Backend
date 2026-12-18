@@ -47,7 +47,7 @@ from security.authentication import (
     verify_totp,
 )
 from services.extraction.contracts.reliability import extraction_guidance
-from database.connection import connect, encryption_options
+from database.connection import APP_ENVIRONMENTS, app_env, connect, encryption_options, is_production_env
 from database.object_storage import object_store
 from security.refusals import REQUEST_ID_HEADER, refuse
 from starlette.datastructures import Headers, MutableHeaders
@@ -63,7 +63,7 @@ DEFAULT_MAX_REQUEST_BYTES = 25 * 1024 * 1024  # a 20 MB upload plus its form enc
 
 
 def is_production():
-    return os.getenv("APP_ENV", "").strip().lower() == "production"
+    return is_production_env()  # one rule for the whole app, in database/connection.py (SEC-04)
 
 
 def production_setting_problems(environ=None):
@@ -82,6 +82,8 @@ def production_setting_problems(environ=None):
             problems.append(f"{name} must be a whole number")
     if (env.get("AI_INJECTION_GUARD") or "on").strip().lower() in {"off", "0", "false", "no"}:
         problems.append("AI_INJECTION_GUARD must not be off")
+    if (env.get("UPLOAD_MALWARE_SCAN") or "off").strip().lower() not in {"off", "clamd", "required"}:
+        problems.append("UPLOAD_MALWARE_SCAN must be off, clamd or required")
     try:
         encryption_options(env.get("DATABASE_URL") or "", {**env, "APP_ENV": "production"})
     except RuntimeError as exc:
@@ -187,9 +189,14 @@ class RequestGuard:
         await _refusal_response(_too_large_refusal(Request(scope), limit, why))(scope, receive, send)
 
 
+def _size_words(limit):
+    if limit >= 1024 * 1024:
+        return f"{limit // (1024 * 1024)} MB"
+    return f"{limit // 1024} KB" if limit >= 1024 else f"{limit} bytes"
+
+
 def _too_large_refusal(request, limit, why):
-    return refuse(request, 413, "REQUEST_TOO_LARGE",
-                  f"The request is larger than {limit // (1024 * 1024)} MB.", why=why)
+    return refuse(request, 413, "REQUEST_TOO_LARGE", f"The request is larger than {_size_words(limit)}.", why=why)
 
 
 def _refusal_response(exc: HTTPException):
@@ -298,15 +305,34 @@ def warm_ocr_on_start():
         return None
 
 
+def log_statement_timeout():
+    """Once at start (SEC-04): the timeout a fresh transaction gets, and the server's own default for this role,
+    which shows whether the optional ALTER ROLE in docs/security/debug/SEC-04.md is in place."""
+    try:
+        with connect() as db:
+            row = db.execute("""SELECT current_setting('statement_timeout') AS effective,
+                reset_val || coalesce(unit, '') AS role_default FROM pg_settings
+                WHERE name='statement_timeout'""").fetchone()
+    except Exception as exc:  # noqa: BLE001 - a log line must not stop the start; the schema check already ran
+        logging.getLogger(__name__).warning("Could not read the database statement_timeout: %s", type(exc).__name__)
+        return
+    logging.getLogger(__name__).info("Database statement_timeout: %s in each transaction (server default for this "
+                                     "role: %s)", row["effective"], row["role_default"])
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Check storage and schema prerequisites at startup."""
+    if app_env() not in APP_ENVIRONMENTS:
+        raise RuntimeError("Refusing to start: APP_ENV must be production, development or test (on Render an unset "
+                           "APP_ENV counts as production). See docs/security/debug/SEC-04.md.")
     if is_production() and not object_store.enabled():
         raise RuntimeError(PRODUCTION_STORAGE_ERROR)
     if is_production() and (problems := production_setting_problems()):
         raise RuntimeError("Refusing to start in production: " + "; ".join(problems)
                            + ". See docs/security/debug/SEC-04.md.")
     check_schema_compatibility()
+    log_statement_timeout()
     # With the default in-process queue this API is also the extraction worker:
     # start the loop that recovers expired leases and dispatches waiting jobs.
     from services.queue.backend import queue_backend
@@ -328,7 +354,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
     # The interactive API pages and schema are for development only (SEC-04).
-    **({"docs_url": None, "redoc_url": None, "openapi_url": None} if is_production() else {}),
+    **({} if app_env() == "development" else {"docs_url": None, "redoc_url": None, "openapi_url": None}),
 )
 log = logging.getLogger(__name__)
 _frontend_origins = _configured_frontend_origins(
@@ -540,8 +566,12 @@ async def unexpected_error(_request: Request, exc: Exception):
     # Never return connection strings, credentials or database details to the browser.
     # This handler runs outside RequestGuard, so the ID is read from the request and set on the answer here.
     request_id = getattr(_request.state, "request_id", None) or uuid.uuid4().hex
-    log.error("API failure at %s: %s request_id=%s", _request.url.path, type(exc).__name__, request_id,
-              exc_info=(type(exc), exc, exc.__traceback__))
+    token = _request_scope.set(_request.scope)  # RequestGuard has already cleared it; the log prefix needs it
+    try:
+        log.error("API failure at %s: %s request_id=%s", _request.url.path, type(exc).__name__, request_id,
+                  exc_info=(type(exc), exc, exc.__traceback__))
+    finally:
+        _request_scope.reset(token)
     return JSONResponse({"detail": "Account service is unavailable. Check the backend configuration.",
                          "requestId": request_id}, status_code=503, headers={REQUEST_ID_HEADER: request_id})
 
