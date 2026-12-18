@@ -179,9 +179,22 @@ class SigninHardeningTests(unittest.TestCase):
         for item in cls.patches:
             item.start()
         cls.addClassCleanup(lambda: [item.stop() for item in cls.patches])
+        cls._load_schema()
+
+    @classmethod
+    def _load_schema(cls):
         with cls.connect() as db:
             schema = (Path(__file__).resolve().parents[3] / "database/PostgreSQL Database schema.sql").read_text(encoding="utf-8-sig")
             db.execute(schema[schema.index("CREATE TABLE tenants ("):])
+
+    @classmethod
+    def _fresh_schema(cls):
+        """Drop and rebuild the test schema before each test, as AG-01 does in test_security.py. audit_logs is
+        append-only, so `TRUNCATE ... audit_logs ... CASCADE` is refused; dropping the schema fires no trigger."""
+        cls._drop_schema()
+        with psycopg.connect(cls.url) as db:
+            db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
+        cls._load_schema()
 
     @classmethod
     def connect(cls):
@@ -197,9 +210,8 @@ class SigninHardeningTests(unittest.TestCase):
     def setUp(self):
         _clean_env(self)
         os.environ["CLIENT_IP_HEADER_SECRET"] = CLIENT_IP_SECRET
+        self._fresh_schema()
         with self.connect() as db:
-            db.execute("""TRUNCATE users,tenants,auth_rate_limits,auth_challenges,audit_logs,mfa_backup_codes,
-                mfa_recovery_requests,password_challenges,web_sessions CASCADE""")
             self.tenant = db.execute("""INSERT INTO tenants(name,registration_number,admin_email)
                 VALUES ('SEC01 Test Co','REG-SEC01','admin@sec01.test') RETURNING id""").fetchone()["id"]
         self.admin_id = self.add_user("admin@sec01.test", "local_admin", seed=SEED)
