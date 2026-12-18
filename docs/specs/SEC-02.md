@@ -135,7 +135,10 @@ beside the workflow that reads it.
     job that names an environment which does not exist creates it with no rules, so the job also reads the
     environment through the API before calling the deploy hook and stops with `DEPLOY_APPROVER_MISSING` if it
     has no required reviewer. That check runs only when `RENDER_DEPLOY_HOOK_URL` is set, so today's behaviour
-    (no hook, a message, no deploy) is unchanged. The deploy job now also waits for the new build job.
+    (no hook, a message, no deploy) is unchanged. The deploy job now also waits for the new build job. The
+    concurrency group now includes the event name, and a newer run cancels an older one only for pull
+    requests and for pushes to branches that never deploy, so neither a manual or scheduled run nor a later
+    push cancels a `features` or `main` push run that is waiting for approval.
 14. **The gate covers the pipeline only; manual Render deploys are outside it (added in review).** The
     backend is deployed by hand in the Render dashboard today, and `RENDER_DEPLOY_HOOK_URL` is not set.
     `render.yaml` now sets `autoDeployTrigger: "off"` (the current Blueprint key, which replaces `autoDeploy:
@@ -286,9 +289,15 @@ is on this branch.
    Deadline: 1 January 2027, when their lines expire and the audit fails every branch. cryptography (to 50)
    and anyio (to 4.14.2) follow by 17 January 2027.
 3. **The `Dockerfile` base image is pinned by tag only.** Left to OPS-01, as the review asked.
-4. **222 job-queue tokens in a committed diagnostics dump** (`.diagnostics/extraction-audit.json`). They are
-   the app's own one-time queue tokens from a local run, not credentials for an outside service, so they are in
-   the baseline. The file is not needed in the repository; deleting it is a follow-up.
+4. **222 job-queue tokens in a committed diagnostics dump** (`.diagnostics/extraction-audit.json`, commit
+   `211103d` of 6 November 2026, branch `latest_update`). Checked without printing them: all 227 non-empty
+   `dispatch_token` and `claim_token` values in that file are random UUID4s, which is what
+   `services/queue/attempts.py` writes (`str(uuid4())`). They are lease IDs of the extraction queue, not
+   credentials: a dispatch lease lasts 300 s (`DISPATCH_SECONDS`) and a claim 1800 s (`PROCESSING_SECONDS`),
+   each is only ever compared with the `pending_jobs` row of the database that issued it (a local run), and no
+   HTTP route accepts either (no match in `main.py` or `services/routes/`). So they are in the baseline by
+   fingerprint, not allow-listed by path: a real secret added to `.diagnostics/` later still fails the scan.
+   The file is not needed in the repository; deleting it from `latest_update` is a follow-up.
 
 ## Not tested
 

@@ -26,8 +26,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: backend-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per event and ref, so a manual or scheduled run never cancels a push run (which may be
+  # waiting for deploy approval). A newer run cancels an older one only for pull requests and for pushes
+  # to branches that never deploy; pushes to features and main queue instead of cancelling.
+  group: backend-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/features' && github.ref != 'refs/heads/main') }}
 
 env:
   GITLEAKS_VERSION: 8.30.1
