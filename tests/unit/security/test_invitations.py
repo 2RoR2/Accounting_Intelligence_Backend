@@ -60,9 +60,21 @@ class InvitationTests(unittest.TestCase):
         with psycopg.connect(cls.url) as db:
             db.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(cls.schema)))
 
+    @classmethod
+    def _fresh_schema(cls):
+        """Drop and rebuild the test schema before each test. AG-01 makes audit_logs append-only, so the old
+        `TRUNCATE users, tenants, ... CASCADE` (which cascades into audit_logs) is refused; dropping the schema
+        fires no trigger."""
+        cls._drop_schema()
+        with psycopg.connect(cls.url) as db:
+            db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
+        with cls.connect() as db:
+            schema = (Path(__file__).resolve().parents[3] / "database/PostgreSQL Database schema.sql").read_text(encoding="utf-8-sig")
+            db.execute(schema[schema.index("CREATE TABLE tenants ("):])
+
     def setUp(self):
+        self._fresh_schema()
         with self.connect() as db:
-            db.execute("TRUNCATE users,tenants,company_requests,auth_rate_limits,auth_challenges,auth_tokens CASCADE")
             self.tenant = db.execute("""INSERT INTO tenants(name,registration_number,admin_email,seat_limit)
                 VALUES ('Alpha Sdn Bhd','ALPHA1','admin@alpha.example',3) RETURNING id""").fetchone()["id"]
             self.other_tenant = db.execute("""INSERT INTO tenants(name,registration_number,admin_email,seat_limit)
