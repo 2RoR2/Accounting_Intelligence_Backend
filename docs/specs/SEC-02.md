@@ -129,8 +129,9 @@ A workflow file cannot create an environment's rules. Jonathan, in the GitHub we
 4. Optional, recommended: move `RENDER_DEPLOY_HOOK_URL` (if it is ever set) from the repository secrets to
    this environment's secrets. An environment secret is given to the job only after approval.
 5. Optional: under **Settings**, **Code security**, turn on **Dependabot alerts** and **Dependabot security
-   updates**. Version updates need no switch; `.github/dependabot.yml` turns them on after merge. Security
-   update pull requests target the default branch, `main`, not `features`.
+   updates**. Version updates need no switch, but GitHub reads `.github/dependabot.yml` from the default
+   branch, `main`, so they start only once this file reaches `main`; their pull requests then go to `features`
+   (`target-branch`). Security update pull requests target `main`.
 6. After this pull request merges, add `Dependency audit` and `Secret scan` to the required status checks of
    `features` and `main` (Settings, Branches), beside `Test backend`.
 
@@ -139,7 +140,64 @@ button. Today, with no hook set, approving it only prints that the hook is not c
 
 ## How it was checked
 
-KNOWN_FAILURES_AND_PROOFS
+### Pipeline runs on this branch
+
+| Run | What it showed |
+|---|---|
+| 50194806166 | First run, `pytest tests` including `tests/acceptance`: 448 errors, all `IsolationError: Unscoped PostgreSQL connection forbidden` (decision 9). Audit and secret scan passed |
+| 50195444256 | The suite as AGENTS.md defines it, nothing deselected: 174 failed (145 tests, plus 29 failed subtests inside other tests), 3170 passed, 29 skipped, in 15 min 10 s. This is the baseline of `features`: the branch changes no application or test code. Audit and secret scan passed; the lock installed with `--require-hashes` and passed the lock check |
+| 50198246576 | With the 147-line known list: 151 deselected, 3163 passed, 1 failed: `test_spot_check_is_stable_per_revision_and_about_one_in_twenty`, which passed in the run before. It is flaky by design (40 random draws at 1 in 20 must hit at least once; all miss in about 13% of runs), so it joined the list as the 148th line |
+| (head of the pull request) | All jobs green; see the pull request |
+
+### Known test failures (148)
+
+All are in `.github/known-test-failures.txt` with one reason each. By cause:
+
+| Tests | Cause |
+|---|---|
+| 35 | `tests/unit/security/test_signin_hardening.py`: `setUp` runs `TRUNCATE` on `audit_logs`, which AG-01's append-only trigger refuses. SEC-01 and AG-01 merged in the same round, so none of SEC-01's tests passes on `features` today |
+| 30 | The route answers 503 ("Account service is unavailable") under the test's fixture: `test_field_corrections`, `test_mutation_guards`, `test_accounting_contract`, `test_review_timestamp` and others |
+| 26 | Read `DATABASE_URL`, which the pipeline leaves empty on purpose: `test_upload_kind_auto*`, `test_exports`, `test_api_hardening`, `test_bank_preview_contract` |
+| 11 | Legacy SQLite fixtures: a duplicate `created_at` column (6) and colliding `pending_jobs.id` (5) |
+| 5 | `test_schema_remediation` names test methods that no longer exist |
+| 4 | Fixture schema older than the startup check (`DATABASE_SCHEMA_INCOMPATIBLE`), among them `test_security.py::AccountTests::test_csrf_and_password_policy` |
+| 4 | `'NoneType' object has no attribute 'state'` under the test's fixture |
+| 3 | Patch names `main.py` no longer has |
+| 2 | Need the optional Docling reader (out of scope) |
+| 2 | Import `manage` without `services/admin` on the path |
+| 1 | Flaky by design (above) |
+| 1 | Reads a file that is not in the repository |
+| 24 | Single assertions, each with its own message in the file |
+
+`test_totp_generation_and_secret_encryption`, named in the brief as failing on `features`, passes in the
+pipeline. It fails on a laptop whose `.env` sets values the pipeline does not (AGENTS.md: "a `.env` in the
+checkout changes about ten results").
+
+### Seeded proofs (Measure)
+
+Both were run on a throwaway branch, `claude/sec02-proof-throwaway`, holding this branch plus two commits marked
+"never merge", in pipeline run 50198295032. The branch was then deleted from GitHub and locally; neither commit
+is on this branch.
+
+- **A seeded vulnerable version fails the pipeline.** `jinja2==2.10` added to `requirements-dev.txt` and the
+  lock regenerated. Job `Dependency audit`: "Known advisories carried: 72", then "Found 12 known
+  vulnerabilities, ignored 99 in 1 package", listing jinja2 2.10 with PYSEC-2019-217, PYSEC-2021-66 and
+  PYSEC-2026-1471/1473/1474/1475; exit code 1.
+- **A seeded fake key fails the scan.** A file with `service_api_key = "<40 random letters and digits>"`,
+  made for the proof and never used anywhere. Job `Secret scan`: "Scanning commits in
+  FETCH_HEAD..251c8e6...: 5", then `RuleID: generic-api-key`, `File: sec02_fake_key_proof.py`, `Line: 2`,
+  `Secret: REDACTED`, "leaks found: 1"; exit code 1.
+
+### Local checks
+
+- `pip-audit --requirement requirements.lock --require-hashes --disable-pip` with the known list: "No known
+  vulnerabilities found, 99 ignored"; without it, the 72 advisories of decision 7.
+- gitleaks 8.30.1 over the whole history and the current tree (decision 8).
+- `pip install --dry-run --require-hashes -r requirements.lock` on Windows with Python 3.13: 89 packages
+  resolved and hash-checked, so the universal lock also serves laptops.
+- Every line of the known list matches exactly one collected test (the file-signature line matches its five
+  parameters): 151 deselected, as the pipeline then reported.
+- No Python file changed, so lint and type-check are unchanged.
 
 ## Found while building (not fixed here)
 
