@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-python -m pip install -r requirements.txt
+# Install from the hashed lock (SEC-02): exact versions, every file checked against its hash.
+python -m pip install --require-hashes -r requirements.lock
 if [ "${EXTRACTION_ENGINE:-lite}" = "docling" ]; then
   python -m pip install -r requirements-docling.txt
 fi

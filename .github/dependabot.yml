@@ -1,0 +1,33 @@
+# Dependabot: proposes dependency updates as pull requests into features (SEC-02, docs/specs/SEC-02.md).
+#
+# cooldown: a new release waits before Dependabot proposes it, so a poisoned or broken release has
+# time to be found and pulled first. GitHub applies cooldown to version updates only; security updates
+# (a release that fixes a published advisory) are proposed at once. The weekly audit in
+# .github/workflows/ci-cd.yml reports advisories against the pins in requirements.lock.
+#
+# Dependabot reads requirements*.txt, not requirements.lock. A pull request that moves a range fails the
+# pipeline's lock check until someone regenerates the lock as docs/DEPENDENCIES.md says.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: features
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kuala_Lumpur
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: pip
+    directory: /
+    target-branch: features
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kuala_Lumpur
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    open-pull-requests-limit: 5

@@ -1,5 +1,12 @@
 name: Backend CI/CD
 
+# Supply-chain rules for this file (SEC-02, docs/specs/SEC-02.md):
+# - every action is pinned to a full commit SHA, with its release tag as a comment;
+# - every Python package is installed from requirements.lock with --require-hashes;
+# - every downloaded tool is checked against a SHA-256 written here;
+# - service images are pinned by digest.
+# Dependabot (.github/dependabot.yml) proposes updates to the pins, after a cooldown.
+
 on:
   push:
     branches:
@@ -7,6 +14,10 @@ on:
   pull_request:
     branches:
       - '**'
+  schedule:
+    # Monday 01:17 UTC (09:17 in Malaysia). Re-runs the dependency audit against flaws published
+    # since the last push, so a pinned package that becomes vulnerable is reported within a week.
+    - cron: '17 1 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -17,13 +28,112 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install the locked dependencies (hashes required)
+        run: python -m pip install --require-hashes -r requirements.lock
+
+      - name: Audit the lock file for known vulnerabilities
+        # Fails on any advisory that is not in .github/pip-audit-known.txt. That file lists, by
+        # advisory ID, the advisories that were already present when the gate was added, each
+        # with its package and fixed version. Do not add a new advisory to it to make this pass:
+        # upgrade the package instead, or record the owner's decision in the pull request.
+        run: |
+          set -euo pipefail
+          ignore_args=()
+          known=0
+          while read -r advisory_id _; do
+            ignore_args+=(--ignore-vuln "$advisory_id")
+            known=$((known + 1))
+          done < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' .github/pip-audit-known.txt)
+          echo "Known advisories carried: ${known}"
+          python -m pip_audit \
+            --requirement requirements.lock \
+            --require-hashes \
+            --disable-pip \
+            --progress-spinner off \
+            --desc on \
+            "${ignore_args[@]}"
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # From gitleaks_8.30.1_checksums.txt in the gitleaks release.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out repository with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (checksum verified)
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+
+      - name: Scan the new commits for secrets
+        # Scans only the commits this event adds, so history from before the gate (which has
+        # known findings, listed in docs/specs/SEC-02.md) does not fail every run.
+        # --redact keeps any finding's value out of the log.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            range="${PR_BASE}..${PR_HEAD}"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "$zero" ] \
+              && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            range="${PUSH_BEFORE}..${PUSH_AFTER}"
+          else
+            # A new branch, a force push, a scheduled or a manual run: every commit on this
+            # ref that is not yet on features.
+            git fetch --no-tags origin features
+            range="FETCH_HEAD..${PUSH_AFTER}"
+          fi
+          echo "Scanning commits in ${range}: $(git rev-list --count "$range")"
+          "$RUNNER_TEMP/gitleaks" git . \
+            --log-opts="$range" \
+            --redact \
+            --no-banner \
+            --exit-code 1
+
   test:
     name: Test backend
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
-        image: postgres:16-alpine
+        # postgres:16-alpine, pinned by digest.
+        image: postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -38,20 +148,27 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
-            requirements-rq.txt
+          cache-dependency-path: requirements.lock
 
-      - name: Install dependencies
-        run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
+      - name: Install the locked dependencies (hashes required)
+        run: python -m pip install --require-hashes -r requirements.lock
+
+      - name: Check the lock matches the requirement files
+        # Fails when a range in requirements*.txt is not met by the locked version, for example
+        # after a Dependabot bump or a hand edit without regenerating requirements.lock.
+        run: |
+          set -euo pipefail
+          python -m pip check
+          python -m pip install --no-index --dry-run --quiet -r requirements-dev.txt
 
       - name: Lint backend AI boundary
         run: >-
@@ -62,7 +179,10 @@ jobs:
       - name: Type-check backend AI boundary
         run: python -m mypy services/extraction/ai/text_llm.py --ignore-missing-imports
 
-      - name: Run backend tests
+      - name: Run the whole test suite
+        # Every test under tests/ runs. Tests that already failed on features when this gate was
+        # added are deselected through .github/known-test-failures.txt, one reason each; any other
+        # failure fails the job. Fix a listed test, then delete its line.
         env:
           AUTH_SECRET: ci-only-secret-that-is-at-least-32-characters-long
           # Keep the shared application URL unset. PostgreSQL integration tests
@@ -71,23 +191,49 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/accounting_test
           APP_ENV: test
           AI_EXTRACTION: 'off'
-        run: >-
-          python -m pytest
-          tests/extraction/test_text_llm.py
-          tests/extraction/test_extraction_lift.py
-          -q -p no:cacheprovider
+        run: |
+          set -euo pipefail
+          deselect_args=()
+          while read -r test_id _; do
+            deselect_args+=("--deselect=$test_id")
+          done < <(sed -e 's/[[:space:]]#.*//' -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' .github/known-test-failures.txt)
+          echo "Known failures deselected: ${#deselect_args[@]}"
+          python -m pytest tests -q -p no:cacheprovider -rfE "${deselect_args[@]}"
 
   deploy:
     name: Trigger Render deployment
-    needs: test
+    needs: [audit, secret-scan, test]
     if: >-
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/features' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    # The GitHub Environment "production" holds the named approvers. GitHub pauses this job until
+    # one of them approves it. Setup steps for the repository owner: docs/specs/SEC-02.md.
+    environment: production
+    permissions:
+      contents: read
+      actions: read
     env:
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
       RENDER_HEALTHCHECK_URL: ${{ secrets.RENDER_HEALTHCHECK_URL }}
     steps:
+      - name: Refuse to deploy without a named approver
+        # Fail closed: if the environment has no required reviewers (for example it was
+        # auto-created by this job), the deploy hook is not called.
+        if: ${{ env.RENDER_DEPLOY_HOOK_URL != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          reviewers=$(gh api "repos/${REPOSITORY}/environments/production" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
+          if [ "${reviewers:-0}" -lt 1 ]; then
+            echo "::error::DEPLOY_APPROVER_MISSING: the production environment has no required reviewers, so the deploy hook was not called."
+            exit 1
+          fi
+          echo "Production environment has ${reviewers} required reviewer(s); approval was given to reach this step."
+
       - name: Check Render healthcheck configuration
         if: ${{ env.RENDER_HEALTHCHECK_URL == '' }}
         run: |

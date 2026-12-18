@@ -1,0 +1,8 @@
+# Tests that already failed on origin/features when SEC-02 made the whole suite the pipeline gate.
+#
+# The pipeline (.github/workflows/ci-cd.yml, "Run the whole test suite") deselects each test ID below,
+# so it still runs every other test and any NEW failure fails the job. Each line is one test ID and
+# the reason it fails on features. Fixing these is not part of SEC-02. When one is fixed, delete its
+# line in the same pull request. Never add a line for a test your own change broke.
+#
+# Format: <pytest node ID>  # <reason>
