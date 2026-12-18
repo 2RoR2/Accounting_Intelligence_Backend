@@ -10,80 +10,11 @@
 #
 # Every line expires. The audit fails once the date has passed, and also fails on a date more than 30
 # days ahead, so an advisory can be carried for 30 days at most before someone upgrades the package or
-# decides again, in a pull request, and writes a new date. Pillow and Starlette get 14 days: the app
-# decodes uploaded images with Pillow and parses every request with Starlette. The upgrade that clears
-# them is the follow-up named in docs/specs/SEC-02.md.
+# decides again, in a pull request, and writes a new date. The Pillow, Starlette and anyio lines were
+# removed when DEP-01 upgraded those packages (docs/specs/DEP-01.md); cryptography remains.
 #
 # Format: <advisory ID>  expires=<YYYY-MM-DD>  # <package> <locked version>, fixed in <version>
-PYSEC-2026-4025  expires=2027-01-17  # anyio 3.7.1 fixed in 4.14.2
-PYSEC-2026-4024  expires=2027-01-17  # anyio 3.7.1 fixed in 4.14.2
 PYSEC-2026-3554  expires=2027-01-17  # cryptography 46.0.7 fixed in 49.0.0
 PYSEC-2026-3552  expires=2027-01-17  # cryptography 46.0.7 fixed in 50.0.0
 PYSEC-2026-3553  expires=2027-01-17  # cryptography 46.0.7 fixed in 49.0.0
 GHSA-537c-gmf6-5ccf  expires=2027-01-17  # cryptography 46.0.7 fixed in 48.0.1
-PYSEC-2026-2249  expires=2027-01-01  # pillow 11.3.0 fixed in 12.1.1
-PYSEC-2026-2250  expires=2027-01-01  # pillow 11.3.0 fixed in 12.2.0
-PYSEC-2026-165  expires=2027-01-01  # pillow 11.3.0 fixed in 12.2.0
-PYSEC-2026-2251  expires=2027-01-01  # pillow 11.3.0 fixed in 12.2.0
-PYSEC-2026-2874  expires=2027-01-01  # pillow 11.3.0 fixed in 12.2.0
-PYSEC-2026-2252  expires=2027-01-01  # pillow 11.3.0 fixed in 12.2.0
-PYSEC-2026-2253  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-2255  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-2257  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-2256  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-2254  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3453  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3451  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3493  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3454  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3494  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3495  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-3496  expires=2027-01-01  # pillow 11.3.0 fixed in 12.3.0
-PYSEC-2026-4327  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4328  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4326  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4339  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4340  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4343  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4334  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4337  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4341  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4330  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4338  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4335  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4336  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4331  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4332  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4329  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4342  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-4363  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112895  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112400  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112897  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112395  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112404  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112899  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112900  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112893  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112891  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112390  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112401  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112391  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112894  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112406  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112399  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112892  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-112393  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-96638  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-96640  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-96778  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-GHSA-78g4-xqwv-q3g8  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-128067  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-CVE-2026-128066  expires=2027-01-01  # pillow 11.3.0 fixed in 13.0.0
-PYSEC-2026-1941  expires=2027-01-01  # starlette 0.41.3 fixed in 0.47.2
-PYSEC-2026-1942  expires=2027-01-01  # starlette 0.41.3 fixed in 0.49.1
-PYSEC-2026-161  expires=2027-01-01  # starlette 0.41.3 fixed in 1.0.1
-PYSEC-2026-2281  expires=2027-01-01  # starlette 0.41.3 fixed in 1.1.0
-PYSEC-2026-2280  expires=2027-01-01  # starlette 0.41.3 fixed in 1.1.0
-PYSEC-2026-249  expires=2027-01-01  # starlette 0.41.3 fixed in 1.3.1
-PYSEC-2026-248  expires=2027-01-01  # starlette 0.41.3 fixed in 1.3.0
