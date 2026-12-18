@@ -10,8 +10,8 @@ queue-supervisor service did: close expired leases and dispatch waiting jobs.
 It polls every QUEUE_SUPERVISOR_INTERVAL_SECONDS only while there is work: an open
 job in pending_jobs or a document running here. With none it stops querying, so an
 idle API leaves the database alone and Neon can scale it to zero. It wakes when a job
-starts in this process, when an HTTP request arrives (the database is awake for that
-request anyway), or after QUEUE_SUPERVISOR_IDLE_SECONDS as a safety net.
+starts in this process, after a signed-in user's API request (the database is awake for
+that request anyway), or after QUEUE_SUPERVISOR_IDLE_SECONDS as a safety net.
 
 Extraction here is OCR on a few CPU threads plus one outbound model request, so a
 small pool is enough. INLINE_WORKERS (default 2, 1-8) bounds concurrent documents
@@ -212,7 +212,8 @@ def _supervise(interval: float, idle: int) -> None:
 
 
 def nudge() -> None:
-    """An HTTP request arrived: let an idle supervisor run one cycle while the database is awake.
+    """A signed-in user's API request just used the database (main._nudge_queue_after): let an idle
+    supervisor run one cycle while the database is awake.
 
     Catches jobs this process did not start itself. At most one cycle per minute, and none
     while the supervisor is already polling.

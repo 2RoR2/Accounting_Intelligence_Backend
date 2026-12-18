@@ -502,11 +502,24 @@ def _prepare_support_scope(request: Request, user):
     return scoped
 
 
+def _nudge_queue_after(request: Request, response) -> None:
+    """A signed-in user's request has just used the database: an idle queue supervisor may check for work now.
+
+    Only a successful /api/ request carrying a validly signed access token counts (a local signature check, no
+    query). Scanners and bots on the public URL (GET /, /wp-login.php, 404s, 401s) never wake the database (OPS-01).
+    """
+    if (response.status_code >= 400 or request.method == "OPTIONS" or not request.url.path.startswith("/api/")
+            or request.url.path == "/api/health"):
+        return
+    try:
+        decode_access_token(request.cookies.get(ACCESS, ""))
+    except (jwt.InvalidTokenError, RuntimeError):
+        return
+    queue_inline.nudge()
+
+
 @app.middleware("http")
 async def protect_requests(request: Request, call_next):
-    if request.url.path != "/api/health" and request.method != "OPTIONS":
-        # A request wakes the database anyway: an idle queue supervisor may check for work now.
-        queue_inline.nudge()
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         allowed_origins = set(_configured_frontend_origins("http://localhost:3000"))
@@ -548,6 +561,7 @@ async def protect_requests(request: Request, call_next):
                 except HTTPException as exc:
                     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
     response = await call_next(request)
+    _nudge_queue_after(request, response)
     response.headers["Cache-Control"] = "no-store"
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     # SAMEORIGIN, not DENY: the review page shows the original PDF in an

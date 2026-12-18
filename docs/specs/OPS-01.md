@@ -64,10 +64,14 @@ seconds and the interval cannot be changed ([Render health checks](https://rende
 3. **What wakes it.** Every job this process starts goes through `inline.submit()`, which now wakes the
    supervisor, so a running document's lease is watched. Uploads already dispatch at once
    (`attempts.dispatch_scheduled`), unchanged. A job written by another process (a stopped
-   `manage.py reread-documents`, a teammate's API on the same database) sends no wake-up, so every API
-   request except `/api/health` and `OPTIONS` calls `inline.nudge()`, which runs one cycle if the supervisor
-   is idle and the last cycle is at least a minute old. The database is awake for that request anyway, so
-   the extra cycle costs no compute time. As a last safety net an idle supervisor runs one cycle every
+   `manage.py reread-documents`, a teammate's API on the same database) sends no wake-up, so a signed-in
+   user's request calls `inline.nudge()` once it has been answered (`main._nudge_queue_after`), which runs one
+   cycle if the supervisor is idle and the last cycle is at least a minute old. The database is awake for
+   that request anyway, so the extra cycle costs no compute time. Only a request under `/api/` (not
+   `/api/health`, not `OPTIONS`) that succeeded (status below 400) and carries a validly signed access token
+   counts. The token check is a local signature check with no query. The Render URL is public, and scanners
+   and bots (`GET /`, `/wp-login.php`, `/.env`, 404s, 401s, forged cookies) hit it a few times an hour; if
+   each one ran a cycle it would wake Neon for 5 minutes and undo much of the saving (coordinator review). As a last safety net an idle supervisor runs one cycle every
    `QUEUE_SUPERVISOR_IDLE_SECONDS` (default 21600, 6 hours; `0` waits only for a wake-up; otherwise 60-86400,
    checked at start-up). Four wake-ups a day cost about 4 × 5 minutes at 0.25 CU, about 2.5 CU-hours a month.
 4. **Start-up is unchanged.** The first cycle runs at once, so a lease left by the previous process (a deploy
@@ -114,10 +118,29 @@ Start-up is the same once-off burst on both sides: 6 connections and 26 statemen
 (schema check, statement-timeout log line, first queue cycle). After it the new API logs
 `Queue idle: no open jobs; the supervisor stops polling until there is work` and stays silent.
 
+Public-URL traffic while idle (after the coordinator's review): the API was started idle and sent, every
+10 s for 2.5 minutes (13 rounds), `GET /`, `/wp-login.php`, `/.env`, `/api/health`, `/api/does-not-exist`,
+`/api/auth/me` and `/api/documents` without a session, `/api/documents` with a forged session cookie, and a
+login `POST` from a foreign origin. Result: 0 statements, so no queue cycle ran. One request at a time:
+
+| Request | Status | Connections opened |
+|---|---|---|
+| `/`, `/wp-login.php`, `/.env`, `/api/does-not-exist`, `/api/dashboard` | 404 | 0 |
+| `/api/health` | 200 | 0 |
+| `POST /api/auth/login` from a foreign origin | 403 | 0 |
+| `/api/auth/me`, `/api/users`, signed out | 401 | 1, no statement |
+| `/api/documents`, signed out or forged cookie | 401 | 2, no statement |
+
+The last two rows are older behaviour that this package does not change: routes open a connection and then
+check the token inside it (`require_workspace_user`, `session_user`, and the financial-path check in
+`protect_requests`). An empty connection still wakes a suspended Neon compute. Scanners usually probe paths
+like the first row, so this is a follow-up rather than part of this diff (see below).
+
 Tests:
 
-- `tests/unit/ops/test_idle_database.py` (no database): the health check opens no connection; it does not
-  nudge the queue while other requests do; with no open job the supervisor runs one cycle and waits; an open
+- `tests/unit/ops/test_idle_database.py` (no database): the health check opens no connection; health checks, scanner
+  paths, 404s, `OPTIONS`, signed-out requests and a forged session cookie never nudge the queue, and only a
+  successful `/api/` request with a valid access token does; with no open job the supervisor runs one cycle and waits; an open
   job or a failing cycle keeps it polling; a document handed to a worker wakes it; a request wakes it at most
   once a minute; the safety-net wait runs a cycle; `QUEUE_SUPERVISOR_IDLE_SECONDS` validation; the open-job
   query keeps the queue scope.
@@ -132,12 +155,13 @@ Tests:
 
 Results on this branch:
 
-- `pytest tests/unit/ops/test_idle_database.py tests/infrastructure/test_inline_queue.py
-  tests/integration/test_inline_queue_flood.py`: 51 passed.
+- `pytest tests/unit/ops tests/infrastructure/test_inline_queue.py tests/integration/test_inline_queue_flood.py
+  tests/unit/docs/test_doc_paths.py`: 67 passed (after the review change).
 - `pytest tests/integration/test_idle_queue_postgres.py` with `TEST_DATABASE_URL` on a local PostgreSQL 18:
   6 passed, run three times.
 - Full suite without a database (`--ignore=tests/acceptance --ignore=tests/live`), this branch against
-  `origin/features` run the same way: 125 failed on both. The only name that differed was
+  `origin/features` run the same way: 125 failed on both; after the review change 124 failed, every name also
+  failing on `origin/features`. The only name that differed was
   `test_risk_order.py::test_spot_check_is_stable_per_revision_and_about_one_in_twenty`, failing on
   `origin/features` only (a random spot check), and `test_doc_paths.py[docs/ARCHITECTURE.md]`, which failed on
   this branch until this file existed.
@@ -170,10 +194,14 @@ active until 5 minutes after the last query.
 
 ## Follow-ups (not in this diff)
 
-- Frontend (`Accounting_Intelligence_Frontend`, `origin/features` a31b924): `validation-overview.tsx` refreshes every 10 s even in a
+- The next biggest cost after this package. Frontend (`Accounting_Intelligence_Frontend`, `origin/features` a31b924): `validation-overview.tsx` refreshes every 10 s even in a
   hidden tab, and `dashboard.tsx` every 15 s while visible. A forgotten open tab keeps Neon awake; pause
   polling when the tab is hidden and stop after a few idle minutes.
 - If an uptime monitor (UptimeRobot or similar) watches the site, point it at `/api/health` only.
+- Signed-out requests to real API routes open a database connection before the token is checked (table
+  above). Decoding the access token before `connect()` in `require_workspace_user`, `protect_requests` and the
+  nine direct `session_user(db, request)` callers would stop that; about 28 tests replace `session_user`
+  directly and would need the same pre-check in mind.
 - The company seed tool keeps one transaction open for the whole seed: `company_lock` in
   `services/admin/company_seed.py` takes `pg_advisory_xact_lock` on a connection that then sits idle in a
   transaction while the seed works on other connections (`company_commands.py`). Neon ends sessions left idle

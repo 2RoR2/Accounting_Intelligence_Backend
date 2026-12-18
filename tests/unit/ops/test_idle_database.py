@@ -57,13 +57,52 @@ def test_the_health_check_never_opens_a_database_connection(monkeypatch):
     assert answer.status_code == 200 and answer.json() == {'status': 'ok'}
 
 
-def test_the_health_check_does_not_wake_the_queue_but_other_requests_do(monkeypatch):
-    nudges = []
-    monkeypatch.setattr(inline, 'nudge', lambda: nudges.append(1))
-    client = TestClient(main.app, raise_server_exceptions=False)
-    client.get('/api/health')
+SECRET = 'ops01-unit-test-secret-0123456789abcdef0123456789'
+
+
+@pytest.fixture()
+def nudges(monkeypatch):
+    calls = []
+    monkeypatch.setenv('AUTH_SECRET', SECRET)
+    monkeypatch.setattr(inline, 'nudge', lambda: calls.append(1))
+    return calls
+
+
+@pytest.mark.parametrize('method,path', [
+    ('GET', '/api/health'), ('GET', '/'), ('GET', '/wp-login.php'), ('GET', '/.env'),
+    ('GET', '/api/does-not-exist'), ('OPTIONS', '/api/documents'),
+    ('GET', '/api/auth/me'),  # no session cookie: 401 before any query
+])
+def test_health_checks_scanners_and_signed_out_requests_never_wake_the_queue(nudges, method, path):
+    TestClient(main.app, raise_server_exceptions=False).request(method, path)
     assert nudges == []
-    client.get('/api/auth/me')
+
+
+def test_a_forged_session_cookie_does_not_wake_the_queue(nudges):
+    client = TestClient(main.app, raise_server_exceptions=False)
+    client.cookies.set(main.ACCESS, 'not-a-signed-token')
+    assert client.get('/api/auth/me').status_code >= 400
+    assert nudges == []
+
+
+def _request(path, cookie=None, method='GET'):
+    from starlette.requests import Request
+    headers = [(b'cookie', f'{main.ACCESS}={cookie}'.encode())] if cookie else []
+    return Request({'type': 'http', 'method': method, 'path': path, 'headers': headers, 'query_string': b''})
+
+
+def test_only_a_successful_signed_in_api_request_wakes_the_queue(nudges):
+    from starlette.responses import Response
+
+    from security.authentication import create_access_token
+    token = create_access_token('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222')
+    main._nudge_queue_after(_request('/api/documents', token), Response(status_code=200))
+    assert nudges == [1]
+    for request, status in [(_request('/api/documents', token), 404), (_request('/api/documents', token), 401),
+                            (_request('/api/documents', token), 500), (_request('/api/documents'), 200),
+                            (_request('/api/health', token), 200), (_request('/dashboard', token), 200),
+                            (_request('/api/documents', 'forged'), 200)]:
+        main._nudge_queue_after(request, Response(status_code=status))
     assert nudges == [1]
 
 
