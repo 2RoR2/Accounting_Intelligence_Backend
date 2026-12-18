@@ -79,14 +79,14 @@ class AuditListFilterTests(unittest.TestCase):
     def test_without_filter_the_newest_tenant_entries_are_returned(self):
         sql, params = self.run_list()
         self.assertNotIn('ANY', sql)
-        self.assertEqual(params, ('tenant-a', 'tenant-a'))
+        self.assertEqual(params, ('tenant-a',))  # SEC-03: no 'IS NULL OR' branch any more
 
     def test_resource_filter_is_parameterised_capped_and_tenant_scoped(self):
         names = [DOC, 'receipt.jpg', 'r1', 'r2', 'r3', 'r4', '']
         sql, params = self.run_list(resource=names)
         self.assertIn('tenant_id=%s', sql); self.assertIn('resource = ANY(%s)', sql)
-        self.assertEqual(params[:2], ('tenant-a', 'tenant-a'))
-        self.assertEqual(params[2], names[:5])
+        self.assertEqual(params[0], 'tenant-a')
+        self.assertEqual(params[1], names[:5])
         self.assertNotIn(DOC, sql)
 
     def test_an_accountant_reads_only_their_own_and_their_documents_entries(self):
