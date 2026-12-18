@@ -1,0 +1,630 @@
+[
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/records/metadata",
+  "query": {
+   "tenant_id": "C"
+  },
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/records/metadata",
+  "query": {},
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/users",
+  "query": {
+   "tenant_id": "C"
+  },
+  "status": 200,
+  "C_identifiers_found": 4,
+  "C_sources": [
+   "audit_logs.user_name",
+   "users.id"
+  ]
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/users",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 5,
+  "C_sources": [
+   "audit_logs.user_name",
+   "tenants.id",
+   "users.id"
+  ]
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/tenants",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 2,
+  "C_sources": [
+   "tenants.id",
+   "tenants.name"
+  ]
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/account-limit-requests",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/exceptions",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 3,
+  "C_sources": [
+   "documents.id",
+   "exceptions.id",
+   "tenants.id"
+  ]
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/audit",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 489,
+  "C_sources": [
+   "accounting_periods.id",
+   "audit_logs.id",
+   "audit_logs.user_name",
+   "bank_imports.id",
+   "bank_transactions.id",
+   "bank_transactions.reference",
+   "customers.customer_name",
+   "customers.id",
+   "documents.id",
+   "erp_catalog_entries.id",
+   "erp_catalog_entries.name",
+   "erp_document_headers.contact_name",
+   "erp_document_headers.document_number",
+   "erp_document_headers.id",
+   "erp_products.id",
+   "erp_products.name",
+   "journal_headers.id",
+   "ledger_accounts.id",
+   "review_submissions.id",
+   "settlement_allocations.id",
+   "settlements.id",
+   "standardised_records.id",
+   "standardised_records.record_code",
+   "standardised_records.supplier_name",
+   "tenants.id",
+   "vendors.id"
+  ]
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/ai-audit",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/processing/jobs",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/processing/health",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/processing/metrics",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/processing/trends",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/documents",
+  "query": {},
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/records",
+  "query": {},
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/bank/transactions",
+  "query": {},
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/bank/imports",
+  "query": {},
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "no support session",
+  "method": "GET",
+  "path": "/api/bank/reconciliation/suggestions",
+  "query": {},
+  "status": 403,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/records/metadata",
+  "query": {
+   "tenant_id": "C"
+  },
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/records/metadata",
+  "query": {},
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/users",
+  "query": {
+   "tenant_id": "C"
+  },
+  "status": 200,
+  "C_identifiers_found": 4,
+  "C_sources": [
+   "audit_logs.user_name",
+   "users.id"
+  ]
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/users",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 5,
+  "C_sources": [
+   "audit_logs.user_name",
+   "tenants.id",
+   "users.id"
+  ]
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/tenants",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 2,
+  "C_sources": [
+   "tenants.id",
+   "tenants.name"
+  ]
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/account-limit-requests",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/exceptions",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 3,
+  "C_sources": [
+   "documents.id",
+   "exceptions.id",
+   "tenants.id"
+  ]
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/audit",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 489,
+  "C_sources": [
+   "accounting_periods.id",
+   "audit_logs.id",
+   "audit_logs.user_name",
+   "bank_imports.id",
+   "bank_transactions.id",
+   "bank_transactions.reference",
+   "customers.customer_name",
+   "customers.id",
+   "documents.id",
+   "erp_catalog_entries.id",
+   "erp_catalog_entries.name",
+   "erp_document_headers.contact_name",
+   "erp_document_headers.document_number",
+   "erp_document_headers.id",
+   "erp_products.id",
+   "erp_products.name",
+   "journal_headers.id",
+   "ledger_accounts.id",
+   "review_submissions.id",
+   "settlement_allocations.id",
+   "settlements.id",
+   "standardised_records.id",
+   "standardised_records.record_code",
+   "standardised_records.supplier_name",
+   "tenants.id",
+   "vendors.id"
+  ]
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/ai-audit",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/processing/jobs",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/processing/health",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/processing/metrics",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/processing/trends",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/documents",
+  "query": {},
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/records",
+  "query": {},
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/bank/transactions",
+  "query": {},
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/bank/imports",
+  "query": {},
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A",
+  "method": "GET",
+  "path": "/api/bank/reconciliation/suggestions",
+  "query": {},
+  "status": 503,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/records/metadata",
+  "query": {
+   "tenant_id": "C"
+  },
+  "status": 200,
+  "C_identifiers_found": 22,
+  "C_sources": [
+   "documents.id",
+   "standardised_records.id"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/records/metadata",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 23,
+  "C_sources": [
+   "documents.id",
+   "standardised_records.id",
+   "tenants.id"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/users",
+  "query": {
+   "tenant_id": "C"
+  },
+  "status": 200,
+  "C_identifiers_found": 4,
+  "C_sources": [
+   "audit_logs.user_name",
+   "users.id"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/users",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 5,
+  "C_sources": [
+   "audit_logs.user_name",
+   "tenants.id",
+   "users.id"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/tenants",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 2,
+  "C_sources": [
+   "tenants.id",
+   "tenants.name"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/account-limit-requests",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/exceptions",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 3,
+  "C_sources": [
+   "documents.id",
+   "exceptions.id",
+   "tenants.id"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/audit",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 489,
+  "C_sources": [
+   "accounting_periods.id",
+   "audit_logs.id",
+   "audit_logs.user_name",
+   "bank_imports.id",
+   "bank_transactions.id",
+   "bank_transactions.reference",
+   "customers.customer_name",
+   "customers.id",
+   "documents.id",
+   "erp_catalog_entries.id",
+   "erp_catalog_entries.name",
+   "erp_document_headers.contact_name",
+   "erp_document_headers.document_number",
+   "erp_document_headers.id",
+   "erp_products.id",
+   "erp_products.name",
+   "journal_headers.id",
+   "ledger_accounts.id",
+   "review_submissions.id",
+   "settlement_allocations.id",
+   "settlements.id",
+   "standardised_records.id",
+   "standardised_records.record_code",
+   "standardised_records.supplier_name",
+   "tenants.id",
+   "vendors.id"
+  ]
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/ai-audit",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/processing/jobs",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/processing/health",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/processing/metrics",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/processing/trends",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/documents",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/records",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/bank/transactions",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/bank/imports",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ },
+ {
+  "as": "support session for A, json patched",
+  "method": "GET",
+  "path": "/api/bank/reconciliation/suggestions",
+  "query": {},
+  "status": 200,
+  "C_identifiers_found": 0,
+  "C_sources": []
+ }
+]
