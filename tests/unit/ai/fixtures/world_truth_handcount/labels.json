@@ -1,0 +1,2101 @@
+{
+ "schema_version": "1.0.0",
+ "artifact_type": "world_truth",
+ "origin": "SYNTHETIC",
+ "world_id": "data01-handcount",
+ "world_revision": "1",
+ "labels": [
+  {
+   "item_id": "co1-bill-001",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "bill",
+   "fields": [
+    {
+     "field_key": "bill_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SC-2601",
+     "printed_text": "SC-2601",
+     "normalized_value": "SC-2601",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "bill_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-03",
+     "printed_text": "2026-01-03",
+     "normalized_value": "2026-01-03",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "provider_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Sayur Contoh Trading",
+     "printed_text": "SAMPLE Sayur Contoh Trading",
+     "normalized_value": "SAMPLE Sayur Contoh Trading",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "420.00",
+     "printed_text": "420.00",
+     "normalized_value": "420.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "account": "5000",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": true,
+     "failing_facts": []
+    },
+    {
+     "lane": "bill.recurring",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bank-003"
+   ],
+   "note": "Regular monthly bill inside its usual band"
+  },
+  {
+   "item_id": "co1-bill-002",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "bill",
+   "fields": [
+    {
+     "field_key": "bill_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SC-2602",
+     "printed_text": "SC-2602",
+     "normalized_value": "SC-2602",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "bill_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-02-03",
+     "printed_text": "2026-02-03",
+     "normalized_value": "2026-02-03",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "provider_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Sayur Contoh Trading",
+     "printed_text": "SAMPLE Sayur Contoh Trading",
+     "normalized_value": "SAMPLE Sayur Contoh Trading",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "560.00",
+     "printed_text": "560.00",
+     "normalized_value": "560.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "account": "5000",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": true,
+     "failing_facts": []
+    },
+    {
+     "lane": "bill.recurring",
+     "passes": false,
+     "failing_facts": [
+      "recurring_bill"
+     ]
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Same supplier, about 30% above its usual amount"
+  },
+  {
+   "item_id": "co1-bill-003",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "bill",
+   "fields": [
+    {
+     "field_key": "bill_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SC-2601",
+     "printed_text": "SC-2601",
+     "normalized_value": "SC-2601",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "bill_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-03",
+     "printed_text": "2026-01-03",
+     "normalized_value": "2026-01-03",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "provider_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Sayur Contoh Trading",
+     "printed_text": "SAMPLE Sayur Contoh Trading",
+     "normalized_value": "SAMPLE Sayur Contoh Trading",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "420.00",
+     "printed_text": "420.00",
+     "normalized_value": "420.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "account": "5000",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": false,
+     "failing_facts": [
+      "no_flags"
+     ]
+    },
+    {
+     "lane": "bill.recurring",
+     "passes": false,
+     "failing_facts": [
+      "no_flags"
+     ]
+    }
+   ],
+   "flags": [
+    "duplicate"
+   ],
+   "matches": [],
+   "note": "The same bill uploaded twice"
+  },
+  {
+   "item_id": "co1-bill-004",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "bill",
+   "fields": [
+    {
+     "field_key": "bill_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "GC-0107",
+     "printed_text": "GC-0107",
+     "normalized_value": "GC-0107",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "bill_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-07",
+     "printed_text": "2026-01-07",
+     "normalized_value": "2026-01-07",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "provider_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Gas Contoh",
+     "printed_text": "SAMPLE Gas Contoh",
+     "normalized_value": "SAMPLE Gas Contoh",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "310.50",
+     "printed_text": "310.50",
+     "normalized_value": "310.50",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-sup-002",
+   "customer": null,
+   "account": "5100",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": false,
+     "failing_facts": [
+      "no_flags"
+     ]
+    },
+    {
+     "lane": "bill.known_supplier",
+     "passes": false,
+     "failing_facts": [
+      "no_flags"
+     ]
+    }
+   ],
+   "flags": [
+    "bank_details_changed"
+   ],
+   "matches": [],
+   "note": "The supplier's bank details change on this bill"
+  },
+  {
+   "item_id": "co1-bill-005",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "invoice",
+   "fields": [
+    {
+     "field_key": "invoice_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "PC-1188",
+     "printed_text": "PC-1188",
+     "normalized_value": "PC-1188",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "invoice_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-10",
+     "printed_text": "2026-01-10",
+     "normalized_value": "2026-01-10",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "supplier_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Pek Cawan Supplies",
+     "printed_text": "SAMPLE Pek Cawan Supplies",
+     "normalized_value": "SAMPLE Pek Cawan Supplies",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "96.00",
+     "printed_text": "96.00",
+     "normalized_value": "96.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "LABELLED_ROWS",
+    "row_coverage": "COMPLETE",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": [
+     {
+      "row_id": "r1",
+      "printed_order": 1,
+      "page": 1,
+      "row_evidence": null,
+      "cells": [
+       {
+        "field_key": "description",
+        "value_type": "text",
+        "label_state": "PRESENT",
+        "value": "SAMPLE paper cups 8oz",
+        "printed_text": "SAMPLE paper cups 8oz",
+        "normalized_value": "SAMPLE paper cups 8oz",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       },
+       {
+        "field_key": "quantity",
+        "value_type": "decimal",
+        "label_state": "PRESENT",
+        "value": "1000",
+        "printed_text": "1000",
+        "normalized_value": "1000",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       },
+       {
+        "field_key": "unit_price",
+        "value_type": "decimal",
+        "label_state": "PRESENT",
+        "value": "0.08889",
+        "printed_text": "0.08889",
+        "normalized_value": "0.08889",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       },
+       {
+        "field_key": "line_total",
+        "value_type": "decimal",
+        "label_state": "PRESENT",
+        "value": "88.89",
+        "printed_text": "88.89",
+        "normalized_value": "88.89",
+        "evidence": [],
+        "candidates": [],
+        "annotation": {
+         "source_kind": "SYNTHETIC_FIXTURE",
+         "source_reference": "data01-handcount",
+         "revision": "1",
+         "verification_state": "SCHEMA_TEST_ONLY",
+         "annotator_id": null,
+         "verifier_id": null,
+         "verified_at": null
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "repeated_groups": [
+    {
+     "group_id": "g1",
+     "scope": "tax_breakdown",
+     "printed_order": 1,
+     "labels": [
+      {
+       "field_key": "tax_rate",
+       "value_type": "decimal",
+       "label_state": "PRESENT",
+       "value": "8",
+       "printed_text": "8",
+       "normalized_value": "8",
+       "evidence": [],
+       "candidates": [],
+       "annotation": {
+        "source_kind": "SYNTHETIC_FIXTURE",
+        "source_reference": "data01-handcount",
+        "revision": "1",
+        "verification_state": "SCHEMA_TEST_ONLY",
+        "annotator_id": null,
+        "verifier_id": null,
+        "verified_at": null
+       }
+      },
+      {
+       "field_key": "taxable_amount",
+       "value_type": "decimal",
+       "label_state": "PRESENT",
+       "value": "88.89",
+       "printed_text": "88.89",
+       "normalized_value": "88.89",
+       "evidence": [],
+       "candidates": [],
+       "annotation": {
+        "source_kind": "SYNTHETIC_FIXTURE",
+        "source_reference": "data01-handcount",
+        "revision": "1",
+        "verification_state": "SCHEMA_TEST_ONLY",
+        "annotator_id": null,
+        "verifier_id": null,
+        "verified_at": null
+       }
+      },
+      {
+       "field_key": "tax_amount",
+       "value_type": "decimal",
+       "label_state": "PRESENT",
+       "value": "7.11",
+       "printed_text": "7.11",
+       "normalized_value": "7.11",
+       "evidence": [],
+       "candidates": [],
+       "annotation": {
+        "source_kind": "SYNTHETIC_FIXTURE",
+        "source_reference": "data01-handcount",
+        "revision": "1",
+        "verification_state": "SCHEMA_TEST_ONLY",
+        "annotator_id": null,
+        "verifier_id": null,
+        "verified_at": null
+       }
+      }
+     ]
+    }
+   ],
+   "bank_line": null,
+   "supplier": "co1-sup-003",
+   "customer": null,
+   "account": "6200",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": true,
+     "failing_facts": []
+    },
+    {
+     "lane": "bill.known_supplier",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bank-001"
+   ],
+   "note": "Known supplier; the last 3 bills were posted as proposed"
+  },
+  {
+   "item_id": "co1-bill-006",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "invoice",
+   "fields": [
+    {
+     "field_key": "invoice_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "NB-0001",
+     "printed_text": "NB-0001",
+     "normalized_value": "NB-0001",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "invoice_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-12",
+     "printed_text": "2026-01-12",
+     "normalized_value": "2026-01-12",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "supplier_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Niaga Baru",
+     "printed_text": "SAMPLE Niaga Baru",
+     "normalized_value": "SAMPLE Niaga Baru",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "150.00",
+     "printed_text": "150.00",
+     "normalized_value": "150.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-sup-005",
+   "customer": null,
+   "account": "6300",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": false,
+     "failing_facts": [
+      "supplier_known"
+     ]
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "First bill from a new supplier"
+  },
+  {
+   "item_id": "co1-bill-007",
+   "item_kind": "supplier_bill",
+   "company": "co1",
+   "document_type": "invoice",
+   "fields": [
+    {
+     "field_key": "invoice_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "RB-7781",
+     "printed_text": "RB-7781",
+     "normalized_value": "RB-7781",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "invoice_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-15",
+     "printed_text": "2026-01-15",
+     "normalized_value": "2026-01-15",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "supplier_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Renovasi Bina",
+     "printed_text": "SAMPLE Renovasi Bina",
+     "normalized_value": "SAMPLE Renovasi Bina",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "18500.00",
+     "printed_text": "18500.00",
+     "normalized_value": "18500.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-sup-004",
+   "customer": null,
+   "account": "5200",
+   "routes": [
+    {
+     "lane": "bill.prepare",
+     "passes": true,
+     "failing_facts": []
+    },
+    {
+     "lane": "bill.known_supplier",
+     "passes": false,
+     "failing_facts": [
+      "under_limit"
+     ]
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bank-004"
+   ],
+   "note": "Large bill over the amount limit"
+  },
+  {
+   "item_id": "co1-rcpt-001",
+   "item_kind": "receipt",
+   "company": "co1",
+   "document_type": "receipt",
+   "fields": [
+    {
+     "field_key": "receipt_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "R-5521",
+     "printed_text": "R-5521",
+     "normalized_value": "R-5521",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "transaction_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-08",
+     "printed_text": "2026-01-08",
+     "normalized_value": "2026-01-08",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "merchant_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Kedai Alat Tulis",
+     "printed_text": "SAMPLE Kedai Alat Tulis",
+     "normalized_value": "SAMPLE Kedai Alat Tulis",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "23.40",
+     "printed_text": "23.40",
+     "normalized_value": "23.40",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-mer-001",
+   "customer": null,
+   "account": "6400",
+   "routes": [
+    {
+     "lane": "receipt.small",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Small stationery receipt"
+  },
+  {
+   "item_id": "co1-rcpt-002",
+   "item_kind": "receipt",
+   "company": "co1",
+   "document_type": "receipt",
+   "fields": [
+    {
+     "field_key": "receipt_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "R-0902",
+     "printed_text": "R-0902",
+     "normalized_value": "R-0902",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "transaction_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-09",
+     "printed_text": "2026-01-09",
+     "normalized_value": "2026-01-09",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "merchant_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Restoran Contoh",
+     "printed_text": "SAMPLE Restoran Contoh",
+     "normalized_value": "SAMPLE Restoran Contoh",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "88.00",
+     "printed_text": "88.00",
+     "normalized_value": "88.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-mer-002",
+   "customer": null,
+   "account": "6500",
+   "routes": [
+    {
+     "lane": "receipt.small",
+     "passes": false,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Entertainment receipt: an excluded receipt type"
+  },
+  {
+   "item_id": "co1-rcpt-003",
+   "item_kind": "receipt",
+   "company": "co1",
+   "document_type": "receipt",
+   "fields": [
+    {
+     "field_key": "receipt_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "R-7310",
+     "printed_text": "R-7310",
+     "normalized_value": "R-7310",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "transaction_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2026-01-11",
+     "printed_text": "2026-01-11",
+     "normalized_value": "2026-01-11",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "merchant_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Kedai Alat Tulis",
+     "printed_text": "SAMPLE Kedai Alat Tulis",
+     "normalized_value": "SAMPLE Kedai Alat Tulis",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "45.00",
+     "printed_text": "45.00",
+     "normalized_value": "45.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": "co1-mer-001",
+   "customer": null,
+   "account": "6400",
+   "routes": [
+    {
+     "lane": "receipt.small",
+     "passes": false,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bank-006"
+   ],
+   "note": "Receipt that also appears on the bank statement"
+  },
+  {
+   "item_id": "co1-inv-001",
+   "item_kind": "sales_invoice",
+   "company": "co1",
+   "document_type": "invoice",
+   "fields": [
+    {
+     "field_key": "invoice_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "CO1-INV-0101",
+     "printed_text": "CO1-INV-0101",
+     "normalized_value": "CO1-INV-0101",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "invoice_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2025-12-01",
+     "printed_text": "2025-12-01",
+     "normalized_value": "2025-12-01",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "supplier_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Kopi Contoh Sdn Bhd",
+     "printed_text": "SAMPLE Kopi Contoh Sdn Bhd",
+     "normalized_value": "SAMPLE Kopi Contoh Sdn Bhd",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "1200.00",
+     "printed_text": "1200.00",
+     "normalized_value": "1200.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "customer_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Pelanggan Satu",
+     "printed_text": "SAMPLE Pelanggan Satu",
+     "normalized_value": "SAMPLE Pelanggan Satu",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": null,
+   "customer": "co1-cus-001",
+   "account": "4000",
+   "routes": [
+    {
+     "lane": "reminder.friendly",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Overdue and unpaid"
+  },
+  {
+   "item_id": "co1-inv-002",
+   "item_kind": "sales_invoice",
+   "company": "co1",
+   "document_type": "invoice",
+   "fields": [
+    {
+     "field_key": "invoice_number",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "CO1-INV-0102",
+     "printed_text": "CO1-INV-0102",
+     "normalized_value": "CO1-INV-0102",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "invoice_date",
+     "value_type": "date",
+     "label_state": "PRESENT",
+     "value": "2025-12-02",
+     "printed_text": "2025-12-02",
+     "normalized_value": "2025-12-02",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "supplier_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Kopi Contoh Sdn Bhd",
+     "printed_text": "SAMPLE Kopi Contoh Sdn Bhd",
+     "normalized_value": "SAMPLE Kopi Contoh Sdn Bhd",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "total",
+     "value_type": "decimal",
+     "label_state": "PRESENT",
+     "value": "800.00",
+     "printed_text": "800.00",
+     "normalized_value": "800.00",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "currency",
+     "value_type": "currency",
+     "label_state": "PRESENT",
+     "value": "MYR",
+     "printed_text": "MYR",
+     "normalized_value": "MYR",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    },
+    {
+     "field_key": "customer_name",
+     "value_type": "text",
+     "label_state": "PRESENT",
+     "value": "SAMPLE Pelanggan Dua",
+     "printed_text": "SAMPLE Pelanggan Dua",
+     "normalized_value": "SAMPLE Pelanggan Dua",
+     "evidence": [],
+     "candidates": [],
+     "annotation": {
+      "source_kind": "SYNTHETIC_FIXTURE",
+      "source_reference": "data01-handcount",
+      "revision": "1",
+      "verification_state": "SCHEMA_TEST_ONLY",
+      "annotator_id": null,
+      "verifier_id": null,
+      "verified_at": null
+     }
+    }
+   ],
+   "line_items": {
+    "status": "NOT_LABELLED",
+    "row_coverage": "UNKNOWN",
+    "annotation": {
+     "source_kind": "SYNTHETIC_FIXTURE",
+     "source_reference": "data01-handcount",
+     "revision": "1",
+     "verification_state": "SCHEMA_TEST_ONLY",
+     "annotator_id": null,
+     "verifier_id": null,
+     "verified_at": null
+    },
+    "rows": []
+   },
+   "repeated_groups": [],
+   "bank_line": null,
+   "supplier": null,
+   "customer": "co1-cus-002",
+   "account": "4000",
+   "routes": [
+    {
+     "lane": "reminder.friendly",
+     "passes": false,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bank-005"
+   ],
+   "note": "The customer paid the day before the reminder was due"
+  },
+  {
+   "item_id": "co1-bank-001",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-20",
+    "amount": "-96.00",
+    "currency": "MYR",
+    "description": "IBG PEK CAWAN SUPPLIES",
+    "reference": "PC-1188"
+   },
+   "supplier": "co1-sup-003",
+   "customer": null,
+   "account": null,
+   "routes": [
+    {
+     "lane": "bank.match.reference",
+     "passes": true,
+     "failing_facts": []
+    },
+    {
+     "lane": "bank.payment",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bill-005"
+   ],
+   "note": "Pays bill 005 with its exact reference"
+  },
+  {
+   "item_id": "co1-bank-002",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-31",
+    "amount": "-12.00",
+    "currency": "MYR",
+    "description": "MONTHLY SERVICE FEE",
+    "reference": "SVC-FEE-01"
+   },
+   "supplier": null,
+   "customer": null,
+   "account": "6900",
+   "routes": [
+    {
+     "lane": "bank.charge",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Bank charge"
+  },
+  {
+   "item_id": "co1-bank-003",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-21",
+    "amount": "-420.00",
+    "currency": "MYR",
+    "description": "DUITNOW SAYUR CONTOH",
+    "reference": null
+   },
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "account": null,
+   "routes": [
+    {
+     "lane": "bank.match.reference",
+     "passes": false,
+     "failing_facts": []
+    },
+    {
+     "lane": "bank.match.unique",
+     "passes": true,
+     "failing_facts": []
+    },
+    {
+     "lane": "bank.payment",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bill-001"
+   ],
+   "note": "Statement with no reference column"
+  },
+  {
+   "item_id": "co1-bank-004",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-25",
+    "amount": "-5000.00",
+    "currency": "MYR",
+    "description": "IBG RENOVASI BINA",
+    "reference": "RB-7781"
+   },
+   "supplier": "co1-sup-004",
+   "customer": null,
+   "account": null,
+   "routes": [
+    {
+     "lane": "bank.match.reference",
+     "passes": false,
+     "failing_facts": []
+    },
+    {
+     "lane": "bank.payment",
+     "passes": false,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-bill-007"
+   ],
+   "note": "A payment that covers part of a bill"
+  },
+  {
+   "item_id": "co1-bank-005",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-14",
+    "amount": "800.00",
+    "currency": "MYR",
+    "description": "DUITNOW PELANGGAN DUA",
+    "reference": "CO1-INV-0102"
+   },
+   "supplier": null,
+   "customer": "co1-cus-002",
+   "account": null,
+   "routes": [
+    {
+     "lane": "bank.match.reference",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-inv-002"
+   ],
+   "note": "The customer pays invoice 002"
+  },
+  {
+   "item_id": "co1-bank-006",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-12",
+    "amount": "-45.00",
+    "currency": "MYR",
+    "description": "CARD KEDAI ALAT TULIS",
+    "reference": "CARD-7310"
+   },
+   "supplier": "co1-mer-001",
+   "customer": null,
+   "account": null,
+   "routes": [
+    {
+     "lane": "bank.match.unique",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [
+    "co1-rcpt-003"
+   ],
+   "note": "Card payment behind receipt 003"
+  },
+  {
+   "item_id": "co1-bank-007",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-31",
+    "amount": "3.15",
+    "currency": "MYR",
+    "description": "INTEREST CREDIT",
+    "reference": "INT-2601"
+   },
+   "supplier": null,
+   "customer": null,
+   "account": "4900",
+   "routes": [
+    {
+     "lane": "bank.charge",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Interest line, money in"
+  },
+  {
+   "item_id": "co1-bank-008",
+   "item_kind": "bank_line",
+   "company": "co1",
+   "document_type": null,
+   "fields": [],
+   "line_items": null,
+   "repeated_groups": [],
+   "bank_line": {
+    "posted_date": "2026-01-28",
+    "amount": "-250.00",
+    "currency": "MYR",
+    "description": "TRANSFER TO 1234XXXX",
+    "reference": "TRF-88"
+   },
+   "supplier": null,
+   "customer": null,
+   "account": null,
+   "routes": [
+    {
+     "lane": "request.document",
+     "passes": true,
+     "failing_facts": []
+    }
+   ],
+   "flags": [],
+   "matches": [],
+   "note": "Money out with no document: ask for it"
+  }
+ ]
+}

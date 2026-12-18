@@ -42,3 +42,8 @@ models/
 
 # Generated synthetic documents (the generator ai/synthetic/generate.py is committed)
 ai/synthetic/output/
+
+# Claude Code: the shared project settings (.claude/settings.json) are committed; personal settings and
+# app-made worktrees are not.
+.claude/settings.local.json
+.claude/worktrees/
