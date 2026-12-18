@@ -38,7 +38,7 @@ fingerprint baseline; the Dependabot lock step. Approved extra touches: `render.
 | `.github/workflows/ci-cd.yml` | Jobs `Dependency audit` (both locks, advisory expiry), `Secret scan` (new commits), `Build image and Render script`, `Test backend` (dev lock, lock checks, whole suite with exact deselection), and, weekly or by hand, `Secret scan (full history)` and `Recheck known test failures`; actions pinned by SHA; images pinned by digest; deploy job in the `production` environment with a fail-closed approver check |
 | `tests/ci_known_failures.py` (new) | Pipeline-only pytest plugin: deselects the known failures by exact node ID, stops when a listed ID is not collected, and in recheck mode runs only them and fails when one passes |
 | `tests/unit/ci/test_known_failures_plugin.py` (new) | Eight tests of the plugin |
-| `.github/known-test-failures.txt` (new) | The 152 tests that already fail on `features`, one exact node ID and one reason each |
+| `.github/known-test-failures.txt` (new) | The 117 tests that already fail on `features`, one exact node ID and one reason each (152 until PR #113 fixed SEC-01's 35) |
 | `.github/pip-audit-known.txt` (new) | The 72 advisories already in production's versions, by ID, each with `expires=` |
 | `.github/gitleaks-history-baseline.txt` (new) | 238 gitleaks fingerprints of the findings already in history; no values |
 | `.github/dependabot.yml` (new) | Weekly updates for actions and pip into `features`, with `cooldown` |
@@ -122,7 +122,7 @@ beside the workflow that reads it.
     plugin, `tests/ci_known_failures.py`, with `-p tests.ci_known_failures`. It deselects only items whose node
     ID equals a listed ID, and stops before any test runs (exit code 4, `KNOWN_FAILURE_NOT_COLLECTED`) if a
     listed ID is not collected or the matched count differs from the list. The five parameters of
-    `test_document_preview_uses_file_signature`, one prefix line before, are now five lines; the file has 152.
+    `test_document_preview_uses_file_signature`, one prefix line before, are now five lines; the file had 152, and has 117 since the SEC-01 lines went (below).
     The plugin is a separate module, not a hook in `tests/conftest.py`, so a local run is unchanged and the
     shared conftest, which other packages edit, is not touched.
 12. **Something forces people back to the deselected tests (added in review).** `Recheck known test
@@ -210,9 +210,10 @@ button. Today, with no hook set, approving it only prints that nothing was deplo
 | 50198246576 | With the 147-line known list: 151 deselected, 3163 passed, 1 failed: `test_spot_check_is_stable_per_revision_and_about_one_in_twenty`, which passed in the run before. It is flaky by design (40 random draws at 1 in 20 must hit at least once; all miss in about 13% of runs), so it joined the list |
 | 50200043162, 50200110313 | Head `f2e7ab5` before the review: all jobs green, 3163 passed, 29 skipped, 152 deselected |
 | 50204480641 (manual run, head `b07b8ee`) | After the review fixes. `Recheck known test failures`: "152 of 152 listed IDs matched exactly", "152 listed, 151 still fail, 0 skipped, 1 now pass", the one being the flaky test, reported as informational; job green. `Build image and Render script`: image built, `import main: ok`, `pytest: not installed`; the Render script in a clean container passed its model preflight, installed 53 packages, refused Docling with `UNHASHED_DOCLING_REFUSED`. `Secret scan (full history)` failed with 228 findings: the first baseline had been made from a local clone that lacked most branches. The baseline was remade from a fresh clone (238 fingerprints, decision 9) |
-| (head of the pull request) | All jobs green; see the pull request |
+| 50206731994, 50206735007, 50206752747 (manual) | Head `7eb68d8`: all jobs green; full-history scan "no leaks found" over 414 commits; recheck 151 of 152 still fail, the flaky one passed |
+| (head of the pull request) | After merging `features` with PR #113 and deleting the 35 SEC-01 lines: see the pull request |
 
-### Known test failures (152), by cause
+### Known test failures (117), by cause
 
 All are in `.github/known-test-failures.txt` with one reason each. No package in the agreed plan repairs old
 tests, so for most groups the owner is Jonathan to assign and the proposed next package is a new one,
@@ -221,7 +222,7 @@ The weekly recheck shows its progress.
 
 | Tests | Cause | Owner | Next package |
 |---|---|---|---|
-| 35 | `tests/unit/security/test_signin_hardening.py`: `setUp` runs `TRUNCATE` on `audit_logs`, which AG-01's append-only trigger refuses. SEC-01 and AG-01 merged in the same round | SEC-01 builder | The SEC-01 fix pull request, in flight. When it merges into `features`, this branch takes `features` and deletes these 35 lines |
+| 0 (was 35) | `tests/unit/security/test_signin_hardening.py`: `setUp` ran `TRUNCATE` on `audit_logs`, which AG-01's append-only trigger refuses. Fixed by PR #113 (rebuilds the test schema per test); this branch merged `features` with it and deleted the 35 lines. Locally against a throwaway PostgreSQL 18: 45 passed | SEC-01 builder | Done |
 | 30 | Read `DATABASE_URL`, which the pipeline leaves empty on purpose (`test_upload_kind_auto*`, `test_exports`, `test_api_hardening`, including the five file-signature parameters, `test_bank_preview_contract`); they should use `TEST_DATABASE_URL` or a stub | Jonathan to assign | TEST-01 |
 | 30 | The route answers 503 ("Account service is unavailable") under the test's fixture (`test_field_corrections`, `test_mutation_guards`, `test_accounting_contract`, `test_review_timestamp` and others) | Jonathan to assign | TEST-01, with SEC-04 consulted (it owns the fail-closed paths in `main.py`) |
 | 24 | Single assertions, each with its own message in the file | Jonathan to assign | TEST-01, to triage one by one |
@@ -260,7 +261,10 @@ is on this branch.
   a listed ID still runs, that a missing ID and the old prefix form both stop the run with exit code 4, that
   the recheck fails on a passing listed test but not on one whose only failure is a subtest, and that a
   `flaky:` pass is informational.
-- The plugin over a local collection of the whole suite: "152 of 152 listed IDs matched exactly".
+- The plugin over a local collection of the whole suite: "152 of 152 listed IDs matched exactly"; after the
+  SEC-01 lines went, "117 of 117 listed IDs matched exactly", 3235 of 3352 collected.
+- `tests/unit/security/test_signin_hardening.py` after merging PR #113, against a throwaway PostgreSQL 18
+  cluster on 127.0.0.1 (`TEST_DATABASE_URL` set): 45 passed; without a database: 10 passed, 35 skipped.
 - The lock comparison step: "Locks agree: 54 runtime packages; the dev lock adds 35"; with one hash changed in
   a copy of the dev lock, `LOCKS_DIFFER` and exit code 1. The dev lock equals the single lock it replaced.
 - The expiry check, with three seeded lines: `ADVISORY_EXPIRED`, `ADVISORY_EXPIRY_TOO_FAR` and
