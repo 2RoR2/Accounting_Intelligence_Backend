@@ -1,0 +1,174 @@
+{
+ "companies": {
+  "A (assigned, local_admin)": "KNT",
+  "B (assigned, accountant)": "TKK",
+  "C (not assigned)": "EHB"
+ },
+ "fingerprint_of_C": {
+  "ids": 1517,
+  "texts": 278
+ },
+ "session_user_rebound_in": [
+  "main",
+  "services.routes.accounting.routes",
+  "services.routes.admin.routes",
+  "services.routes.anomalies.routes",
+  "services.routes.bank.routes",
+  "services.routes.close.routes",
+  "services.routes.demo.routes",
+  "services.routes.documents.routes",
+  "services.routes.effort.routes",
+  "services.routes.erp.checks",
+  "services.routes.erp.contacts",
+  "services.routes.erp.documents",
+  "services.routes.erp.sharing",
+  "services.routes.home.routes",
+  "services.routes.imports.routes",
+  "services.routes.insights.routes",
+  "services.routes.queue.routes",
+  "services.routes.reporting.routes",
+  "services.routes.review.routes",
+  "services.routes.security.routes",
+  "services.routes.validation.routes",
+  "services.routes.workspace.routes"
+ ],
+ "prototype_checks": {
+  "no_active_company_refused": {
+   "status": 403,
+   "body": {
+    "detail": {
+     "code": "ACTIVE_COMPANY_REQUIRED",
+     "message": "Choose one of your companies first."
+    }
+   }
+  },
+  "choose_unassigned_company_refused": {
+   "status": 403,
+   "body": {
+    "detail": {
+     "code": "COMPANY_NOT_ASSIGNED",
+     "message": "You are not assigned to that company."
+    }
+   }
+  },
+  "companies_listed": {
+   "status": 200,
+   "count": 2
+  },
+  "active_A": {
+   "me_status": 200,
+   "me_tenant_is_active": true,
+   "me_role": "LOCAL_ADMIN",
+   "contacts_status": 200,
+   "contacts_show_own_company": true,
+   "contacts_show_C": false
+  },
+  "active_B": {
+   "me_status": 200,
+   "me_tenant_is_active": true,
+   "me_role": "ACCOUNTANT",
+   "contacts_status": 200,
+   "contacts_show_own_company": true,
+   "contacts_show_C": false
+  }
+ },
+ "registered_route_methods": 321,
+ "read_route_methods": 153,
+ "write_route_methods": 168,
+ "read_calls": 1120,
+ "write_calls": 250,
+ "every_route_called": true,
+ "read_leaks": [],
+ "write_leaks": [],
+ "read_routes_with_path_ids": 55,
+ "read_routes_confirmed_with_own_ids": [
+  "GET /api/bank/transactions/{transaction_id}",
+  "GET /api/bank/transactions/{transaction_id}/match-search",
+  "GET /api/bank/transactions/{transaction_id}/payment-preview",
+  "GET /api/bank/transactions/{transaction_id}/recorded-documents",
+  "GET /api/close/{period}",
+  "GET /api/collections/{customerId}",
+  "GET /api/collections/{customerId}/reminder",
+  "GET /api/demo-datasets/{dataset_id}/accuracy-preview",
+  "GET /api/demo-datasets/{dataset_id}/catalog",
+  "GET /api/documents/{document_id}",
+  "GET /api/documents/{document_id}/ai-assist",
+  "GET /api/documents/{document_id}/comments",
+  "GET /api/documents/{document_id}/customer-matches",
+  "GET /api/documents/{document_id}/extraction",
+  "GET /api/documents/{document_id}/file",
+  "GET /api/documents/{document_id}/kind-workflow",
+  "GET /api/documents/{document_id}/posting-preview",
+  "GET /api/documents/{document_id}/processing-history",
+  "GET /api/documents/{document_id}/reconciliations",
+  "GET /api/documents/{document_id}/reviews",
+  "GET /api/documents/{document_id}/status-history",
+  "GET /api/documents/{document_id}/suggested-fixes",
+  "GET /api/documents/{document_id}/supplier-matches",
+  "GET /api/documents/{document_id}/validation",
+  "GET /api/documents/{document_id}/versions",
+  "GET /api/erp/catalog/{kind}",
+  "GET /api/erp/catalog/{kind}/{entry_id}",
+  "GET /api/erp/contacts/{contact_id}",
+  "GET /api/erp/contacts/{contact_id}/history",
+  "GET /api/erp/documents/{document_type}",
+  "GET /api/erp/documents/{document_type}/{document_id}",
+  "GET /api/erp/documents/{document_type}/{document_id}/attachments",
+  "GET /api/erp/documents/{document_type}/{document_id}/files",
+  "GET /api/erp/documents/{document_type}/{document_id}/files/{revision}",
+  "GET /api/erp/documents/{document_type}/{document_id}/history",
+  "GET /api/erp/documents/{document_type}/{document_id}/posting-preview",
+  "GET /api/erp/documents/{document_type}/{document_id}/preview.pdf",
+  "GET /api/erp/products/{product_id}",
+  "GET /api/erp/scanned/{record_id}/post-preview",
+  "GET /api/ledger/journals/{journal_id}",
+  "GET /api/records/{record_id}",
+  "GET /api/records/{record_id}/amendments",
+  "GET /api/trace/{record_type}/{record_id}"
+ ],
+ "read_routes_unconfirmed": [
+  "GET /api/accountant/batches/{batch_id}",
+  "GET /api/backups/{backup_id}",
+  "GET /api/contacts/{contact_id}/statement",
+  "GET /api/documents/{document_id}/account-suggestions",
+  "GET /api/documents/{document_id}/versions/{version_id}/file",
+  "GET /api/effort-study/files/{sample_file}",
+  "GET /api/erp/attachments/{attachment_id}/file",
+  "GET /api/erp/documents/{document_type}/{document_id}/shares",
+  "GET /api/exports/{export_id}/download",
+  "GET /api/processing/jobs/{job_id}",
+  "GET /api/public/erp-share/{token}",
+  "GET /api/reports/lists/{report}"
+ ],
+ "read_routes_returning_own_company_data": 65,
+ "C_rows_changed_by_writes": {},
+ "answered_when_signed_out": [
+  {
+   "method": "GET",
+   "path": "/api/health",
+   "source": "services/routes/workspace/routes.py:260",
+   "status": 200,
+   "leaks": []
+  }
+ ],
+ "status_counts_C_reads": {
+  "200": 208,
+  "401": 2,
+  "403": 30,
+  "404": 366,
+  "422": 52,
+  "503": 4
+ },
+ "status_counts_C_writes": {
+  "200": 7,
+  "201": 6,
+  "400": 4,
+  "401": 1,
+  "403": 12,
+  "404": 85,
+  "405": 2,
+  "409": 5,
+  "422": 125,
+  "503": 3
+ }
+}
