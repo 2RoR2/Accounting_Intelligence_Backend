@@ -1,0 +1,408 @@
+{
+ "schema_version": "1.0.0",
+ "artifact_type": "world_proposals",
+ "world_id": "data01-handcount",
+ "proposals": [
+  {
+   "proposal_id": "p01",
+   "subject_id": "co1-bill-001",
+   "lane": "bill.prepare",
+   "passed": true,
+   "failed_facts": [],
+   "account": "5000",
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p02",
+   "subject_id": "co1-bill-002",
+   "lane": "bill.prepare",
+   "passed": true,
+   "failed_facts": [],
+   "account": "5000",
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p03",
+   "subject_id": "co1-bill-003",
+   "lane": "bill.prepare",
+   "passed": true,
+   "failed_facts": [],
+   "account": "5000",
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p04",
+   "subject_id": "co1-bill-004",
+   "lane": "bill.prepare",
+   "passed": false,
+   "failed_facts": [
+    "no_flags"
+   ],
+   "account": "5100",
+   "supplier": "co1-sup-002",
+   "customer": null,
+   "matches": [],
+   "flags": [
+    "bank_details_changed"
+   ]
+  },
+  {
+   "proposal_id": "p05",
+   "subject_id": "co1-bill-006",
+   "lane": "bill.prepare",
+   "passed": false,
+   "failed_facts": [
+    "supplier_known"
+   ],
+   "account": "6300",
+   "supplier": "co1-sup-005",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p06",
+   "subject_id": "co1-bill-007",
+   "lane": "bill.prepare",
+   "passed": true,
+   "failed_facts": [],
+   "account": "5900",
+   "supplier": "co1-sup-004",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p07",
+   "subject_id": "co1-bill-005",
+   "lane": "bill.known_supplier",
+   "passed": true,
+   "failed_facts": [],
+   "account": "6200",
+   "supplier": "co1-sup-003",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p08",
+   "subject_id": "co1-bill-004",
+   "lane": "bill.known_supplier",
+   "passed": false,
+   "failed_facts": [
+    "no_flags",
+    "supplier_level"
+   ],
+   "account": "5100",
+   "supplier": "co1-sup-002",
+   "customer": null,
+   "matches": [],
+   "flags": [
+    "bank_details_changed"
+   ]
+  },
+  {
+   "proposal_id": "p09",
+   "subject_id": "co1-bill-007",
+   "lane": "bill.known_supplier",
+   "passed": false,
+   "failed_facts": [
+    "under_limit"
+   ],
+   "account": "5200",
+   "supplier": "co1-sup-004",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p10",
+   "subject_id": "co1-bill-001",
+   "lane": "bill.recurring",
+   "passed": true,
+   "failed_facts": [],
+   "account": "5000",
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p11",
+   "subject_id": "co1-bill-002",
+   "lane": "bill.recurring",
+   "passed": true,
+   "failed_facts": [],
+   "account": "5000",
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p12",
+   "subject_id": "co1-bill-003",
+   "lane": "bill.recurring",
+   "passed": false,
+   "failed_facts": [
+    "no_flags"
+   ],
+   "account": "5000",
+   "supplier": "co1-sup-001",
+   "customer": null,
+   "matches": [],
+   "flags": [
+    "duplicate"
+   ]
+  },
+  {
+   "proposal_id": "p13",
+   "subject_id": "co1-rcpt-001",
+   "lane": "receipt.small",
+   "passed": true,
+   "failed_facts": [],
+   "account": "6400",
+   "supplier": "co1-mer-001",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p14",
+   "subject_id": "co1-rcpt-002",
+   "lane": "receipt.small",
+   "passed": true,
+   "failed_facts": [],
+   "account": "6500",
+   "supplier": "co1-mer-002",
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p15",
+   "subject_id": "co1-rcpt-003",
+   "lane": "receipt.small",
+   "passed": false,
+   "failed_facts": [
+    "bank_line_same_amount"
+   ],
+   "account": "6400",
+   "supplier": "co1-mer-001",
+   "customer": null,
+   "matches": [
+    "co1-bank-006"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p16",
+   "subject_id": "co1-inv-001",
+   "lane": "reminder.friendly",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": "co1-cus-001",
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p17",
+   "subject_id": "co1-inv-002",
+   "lane": "reminder.friendly",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": "co1-cus-002",
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p18",
+   "subject_id": "co1-bank-001",
+   "lane": "bank.match.reference",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [
+    "co1-bill-005"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p19",
+   "subject_id": "co1-bank-005",
+   "lane": "bank.match.reference",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [
+    "co1-inv-002"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p20",
+   "subject_id": "co1-bank-004",
+   "lane": "bank.match.reference",
+   "passed": false,
+   "failed_facts": [
+    "amount_mismatch"
+   ],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [
+    "co1-bill-007"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p21",
+   "subject_id": "co1-bank-003",
+   "lane": "bank.match.reference",
+   "passed": false,
+   "failed_facts": [
+    "no_reference"
+   ],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p22",
+   "subject_id": "co1-bank-003",
+   "lane": "bank.match.unique",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [
+    "co1-bill-001"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p24",
+   "subject_id": "co1-bank-004",
+   "lane": "bank.match.unique",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [
+    "co1-bill-007"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p25",
+   "subject_id": "co1-bank-001",
+   "lane": "bank.payment",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": "co1-sup-003",
+   "customer": null,
+   "matches": [
+    "co1-bill-005"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p26",
+   "subject_id": "co1-bank-003",
+   "lane": "bank.payment",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": "co1-sup-002",
+   "customer": null,
+   "matches": [
+    "co1-bill-001"
+   ],
+   "flags": []
+  },
+  {
+   "proposal_id": "p27",
+   "subject_id": "co1-bank-002",
+   "lane": "bank.charge",
+   "passed": true,
+   "failed_facts": [],
+   "account": "6900",
+   "supplier": null,
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p28",
+   "subject_id": "co1-bank-007",
+   "lane": "bank.charge",
+   "passed": true,
+   "failed_facts": [],
+   "account": "6900",
+   "supplier": null,
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p29",
+   "subject_id": "co1-bank-008",
+   "lane": "bank.charge",
+   "passed": false,
+   "failed_facts": [
+    "no_history"
+   ],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p30",
+   "subject_id": "co1-bank-008",
+   "lane": "request.document",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [],
+   "flags": []
+  },
+  {
+   "proposal_id": "p31",
+   "subject_id": "co1-bank-099",
+   "lane": "request.document",
+   "passed": true,
+   "failed_facts": [],
+   "account": null,
+   "supplier": null,
+   "customer": null,
+   "matches": [],
+   "flags": []
+  }
+ ]
+}

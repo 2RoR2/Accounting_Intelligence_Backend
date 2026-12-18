@@ -224,36 +224,8 @@ Acceptance is complete only when one supplier document can be traced end to end 
 
 ## Architecture and request flow
 
-```text
-Browser frontend
-    │ same-origin /api requests with session cookies
-    ▼
-FastAPI backend
-    ├── validates file, tenant, role, size, MIME type, and duplicate hash
-    ├── stores the original file in the configured S3-compatible object store
-    │   (or DOCUMENT_STORAGE_PATH when object storage is unavailable)
-    ├── creates PostgreSQL document + pending job + audit event
-    └── enqueues an opaque document UUID in Redis/RQ
-             │
-             ▼
-        Windows RQ worker
-             │ resolves UUID through PostgreSQL
-             ▼
-        Extraction service
-             ├── Docling/parser extraction
-             ├── deterministic field mapping and route decision
-             ├── optional selective Ollama/Qwen candidate extraction
-             ├── strict schema and safety checks
-             └── transactional PostgreSQL persistence
-             │
-             ▼
-        Validation and review APIs
-             ├── required fields, totals, dates, duplicates, confidence
-             ├── exceptions and accountant corrections
-             ├── revalidation and review submission
-             ├── local-admin approval
-             └── standardised record and Excel export
-```
+The current architecture and the path of one request are on one page: [ARCHITECTURE.md](ARCHITECTURE.md). The
+diagram that stood here showed the replaced Redis/RQ worker and Docling path.
 
 ## AI extraction: upload to final result
 
@@ -486,22 +458,9 @@ Document and record APIs enforce authentication, role checks, and tenant scope. 
 
 ## Repository structure
 
-```text
-Accounting_Intelligence_Backend/
-├── main.py                         FastAPI routes and workflow processing
-├── database/                       connection, schema, migrations
-├── security/                       password, session, OTP, TOTP helpers
-├── services/queue/                      Redis/RQ configuration and worker jobs
-├── services/extraction/            Docling, mapping, routing, Qwen, persistence
-├── validation/                     validation rules and matching
-│   ├── documents/                  invoice, bill, receipt, and profile rules
-│   ├── matching/                   bank, vendor, and purchase-order matching
-│   ├── transactions/               bank transaction anomaly rules
-│   └── anomaly_evaluation/         anomaly datasets and evaluation
-├── services/notifications/                  SMTP OTP and reset mail
-├── database/object_storage/                        uploaded originals; do not commit files
-└── tests/                          unit, contract, extraction, queue, API tests
-```
+Where each module lives: [ARCHITECTURE.md](ARCHITECTURE.md#where-each-part-lives). Routes are in
+`services/routes/` and registered in `services/routes/registry.py`; `main.py` holds the app, middleware and
+session helpers.
 
 The frontend is in `../Accounting_Intelligence_Frontend` and uses same-origin `/api` requests through the Next.js proxy during local development.
 
@@ -612,7 +571,8 @@ The backend `.env` must define `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, `OLLA
 
 Development demo data is provided as SQL, not as a `seed_demo_accounts.py` script. Run the schema first, then load the seed once. The SQL file is intentionally not idempotent because it uses fixed UUIDs.
 
-For an existing database, add the AP control tables and approval-policy columns with `database/ap_controls_migration.sql`.
+For an existing database, apply pending schema changes with `services/admin/manage.py migrate` (see
+[AGENTS.md](../AGENTS.md#commands)); the migrations are in `database/migrations/`.
 
 ```powershell
 cd C:\Users\User\Downloads\www\Accounting_Intelligence_Backend
@@ -629,20 +589,8 @@ To reconcile old jobs whose source files no longer exist, without deleting docum
 
 ## Verification
 
-```powershell
-# Frontend
-cd ..\Accounting_Intelligence_Frontend
-npm.cmd run typecheck
-npm.cmd test
-
-# Backend
-cd ..\Accounting_Intelligence_Backend
-python -m pytest tests/test_upload.py tests/infrastructure/test_queue_infrastructure.py -q
-python -m pytest tests/unit/accounting/test_field_corrections.py tests/unit/validation/test_document_validation.py tests/unit/validation/test_bill_receipt_validation.py -q
-python -m pytest tests/test_accounting_contract.py tests/unit/security/test_security.py -q
-```
-
-Live verification should confirm a real authenticated upload, PostgreSQL document row, Redis/RQ job, succeeded worker result, persisted extraction fields, validation results, review/correction history, and a downloadable Excel workbook.
+The test, lint and type-check commands, and what "done" means, are in [AGENTS.md](../AGENTS.md#commands). The
+list that stood here named test files that no longer exist.
 
 ## Future implementation priorities
 

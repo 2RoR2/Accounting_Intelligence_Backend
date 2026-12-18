@@ -69,7 +69,8 @@ python -m venv .venv
 .venv\Scripts\python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Full laptop setup: [`docs/LOCALHOST.md`](docs/LOCALHOST.md). Tests: `pip install -r requirements-dev.txt`, then `python -m pytest tests -q`.
+Full laptop setup: [`docs/LOCALHOST.md`](docs/LOCALHOST.md). Test, lint and type-check commands: [`AGENTS.md`](AGENTS.md#commands).
+The system on one page: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Known limitations
 
