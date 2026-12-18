@@ -458,6 +458,23 @@ PROTECTED_FINANCIAL_PREFIXES = (
     "/api/search",
     "/api/trace",
     "/api/record-amendments",
+    # SEC-03: lists of one company's activity. A Super Admin with no support session read every company's here.
+    "/api/exceptions",
+    "/api/audit",
+    "/api/ai-audit",
+    "/api/processing/jobs",
+    "/api/processing/metrics",
+    "/api/processing/trends",
+    # SEC-03: a company's user list. Outside a support session a Super Admin read every company's users.
+    "/api/users",
+)
+# SEC-03: Super Admin routes refused with or without a support session (method, path pattern).
+SUPER_ADMIN_REFUSED_ROUTES = (
+    ("PATCH", re.compile(r"^/api/users/[^/]+/permissions$")),  # stored permissions belong to the company (15.9)
+)
+# SEC-03: platform writes under a protected prefix. A Super Admin makes them without a support session.
+SUPER_ADMIN_PLATFORM_WRITES = (
+    ("POST", re.compile(r"^/api/users/[^/]+/resend-invitation$")),  # a company admin's first invitation
 )
 
 
@@ -468,26 +485,34 @@ def is_protected_financial_request(request: Request):
     # Super Admin, including when a support session is active.
     if path.endswith("/support-view") and request.method == "POST":
         return True
+    if any(request.method == method and pattern.match(path) for method, pattern in SUPER_ADMIN_PLATFORM_WRITES):
+        return False
     return any(path == prefix or path.startswith(prefix + "/") for prefix in PROTECTED_FINANCIAL_PREFIXES)
+
+
+def is_refused_for_super_admin(request: Request):
+    path = request.url.path.rstrip("/") or "/"
+    return any(request.method == method and pattern.match(path) for method, pattern in SUPER_ADMIN_REFUSED_ROUTES)
 
 
 def _support_session_for_request(db, request: Request, user_id, tenant_id=None):
     session_id = request.headers.get(SUPPORT_SESSION_HEADER, "").strip()
     if not session_id:
-        raise HTTPException(403, {"code": "SUPPORT_SESSION_REQUIRED",
-                                  "message": "A valid tenant-bound support session is required."})
+        raise refuse(request, 403, "SUPPORT_SESSION_REQUIRED", "A valid tenant-bound support session is required.",
+                     why="no_support_session_header")
     try:
         parsed = uuid.UUID(session_id)
     except ValueError:
-        raise HTTPException(403, {"code": "SUPPORT_SESSION_INVALID",
-                                  "message": "The support session is invalid or expired."}) from None
+        raise refuse(request, 403, "SUPPORT_SESSION_INVALID", "The support session is invalid or expired.",
+                     why="malformed_support_session_id") from None
     row = db.execute("""SELECT * FROM support_sessions
         WHERE id=%s AND admin_id=%s AND status='active' AND expires_at>now()
           AND (%s::uuid IS NULL OR tenant_id=%s::uuid)""",
                      (parsed, user_id, tenant_id, tenant_id)).fetchone()
     if not row:
-        raise HTTPException(403, {"code": "SUPPORT_SESSION_INVALID",
-                                  "message": "The support session is invalid, expired, revoked, or for another tenant."})
+        raise refuse(request, 403, "SUPPORT_SESSION_INVALID",
+                     "The support session is invalid, expired, revoked, or for another tenant.",
+                     why="support_session_not_active")
     return row
 
 
@@ -552,7 +577,8 @@ async def protect_requests(request: Request, call_next):
             why = "origin_not_allowed" if origin and origin.rstrip("/") not in allowed_origins else "missing_marker"
             return _refusal_response(refuse(request, 403, "ORIGIN_NOT_ALLOWED", "Request origin is not allowed.",
                                             why=why))
-    if is_protected_financial_request(request):
+    protected, refused = is_protected_financial_request(request), is_refused_for_super_admin(request)
+    if protected or refused:
         with connect() as db:
             try:
                 user = session_user(db, request)
@@ -564,18 +590,26 @@ async def protect_requests(request: Request, call_next):
                 user = None
             if user and user["role"] == "super_admin":
                 try:
+                    if refused:
+                        raise refuse(request, 403, "SUPER_ADMIN_NOT_ALLOWED",
+                                     "A Super Admin cannot change this for a company.", why="super_admin_refused_route")
                     # Support sessions are read-only. The only POST exception
                     # is the legacy support-view endpoint, which returns a
                     # snapshot and cannot mutate accounting state.
                     if request.method not in {"GET", "HEAD"} and not request.url.path.rstrip("/").endswith("/support-view"):
-                        return JSONResponse({"detail": {"code": "SUPPORT_READ_ONLY",
-                                                          "message": "Super Admin support mode is read-only."}}, status_code=403)
+                        raise refuse(request, 403, "SUPPORT_READ_ONLY", "Super Admin support mode is read-only.",
+                                     why="write_in_support_mode")
                     support = _support_session_for_request(db, request, user["id"])
+                    # A support session reads one company. A request that names another company is refused (SEC-03).
+                    named = request.query_params.get("tenant_id", "").strip()
+                    if named and named.lower() != str(support["tenant_id"]).lower():
+                        raise refuse(request, 403, "SUPPORT_SESSION_OTHER_COMPANY",
+                                     "The support session is for another company.", why="tenant_id_query_mismatch")
                     request.state.support_tenant_id = support["tenant_id"]
                     request.state.support_session_id = support["id"]
                     _audit_support_read(db, user, support, request)
                 except HTTPException as exc:
-                    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+                    return _refusal_response(exc)
     response = await call_next(request)
     _nudge_queue_after(request, response)
     response.headers["Cache-Control"] = "no-store"
@@ -1064,6 +1098,11 @@ def api_user(row):
 def tenant_scope(user):
     if user["role"] == "super_admin":
         return user.get("tenant_id") if user.get("support_session_id") else None
+    if not user.get("tenant_id"):
+        # Only a Super Admin outside a support session may have no company; for anyone else None would match
+        # every company in the `%s IS NULL OR tenant_id = %s` filters, so it is refused (SEC-03; SPK-05).
+        raise refuse(current_request(), 403, "COMPANY_REQUIRED", "This account has no active company.",
+                     why="no_tenant_for_company_role")
     return user["tenant_id"]
 
 

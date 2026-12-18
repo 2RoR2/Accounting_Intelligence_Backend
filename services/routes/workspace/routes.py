@@ -161,10 +161,10 @@ def list_audit(request: Request):
                 ORDER BY a.created_at DESC LIMIT 500""",
                 {"tenant": user["tenant_id"], "me": user["id"], "resources": resources}).fetchall()
         elif resources:
-            rows = db.execute("SELECT * FROM audit_logs WHERE (%s::uuid IS NULL OR tenant_id=%s::uuid) AND resource = ANY(%s) ORDER BY created_at DESC LIMIT 500",
-                              (scope, scope, resources)).fetchall()
+            rows = db.execute("SELECT * FROM audit_logs WHERE tenant_id=%s::uuid AND resource = ANY(%s) ORDER BY created_at DESC LIMIT 500",
+                              (scope, resources)).fetchall()
         else:
-            rows = db.execute("SELECT * FROM audit_logs WHERE (%s::uuid IS NULL OR tenant_id=%s::uuid) ORDER BY created_at DESC LIMIT 500", (scope, scope)).fetchall()
+            rows = db.execute("SELECT * FROM audit_logs WHERE tenant_id=%s::uuid ORDER BY created_at DESC LIMIT 500", (scope,)).fetchall()
     return [{"id": str(r["id"]), "tenantId": str(r["tenant_id"]) if r["tenant_id"] else None, "user": r["user_name"], "role": r["role"].upper(), "action": r["action"], "resource": r["resource"], "details": r["details"], "timestamp": str(r["created_at"])} for r in rows]
 
 
@@ -178,11 +178,11 @@ def list_ai_audit(request: Request):
                    re.raw_json->'provenance'->'ai' AS ai
             FROM raw_extractions re
             JOIN documents d ON d.id=re.document_id
-            WHERE (%s::uuid IS NULL OR d.tenant_id=%s::uuid)
+            WHERE d.tenant_id=%s::uuid
               AND re.raw_json ? 'provenance'
               AND re.raw_json->'provenance' ? 'ai'
             ORDER BY re.created_at DESC LIMIT 500
-        """, (scope, scope)).fetchall()
+        """, (scope,)).fetchall()
     output = []
     for row in rows:
         ai = row["ai"] if isinstance(row["ai"], dict) else {}
