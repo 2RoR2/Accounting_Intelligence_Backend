@@ -7,6 +7,11 @@ run or persist anything.
 
 A supervisor thread, started from the API lifespan, repeats what the separate
 queue-supervisor service did: close expired leases and dispatch waiting jobs.
+It polls every QUEUE_SUPERVISOR_INTERVAL_SECONDS only while there is work: an open
+job in pending_jobs or a document running here. With none it stops querying, so an
+idle API leaves the database alone and Neon can scale it to zero. It wakes when a job
+starts in this process, after a signed-in user's API request (the database is awake for
+that request anyway), or after QUEUE_SUPERVISOR_IDLE_SECONDS as a safety net.
 
 Extraction here is OCR on a few CPU threads plus one outbound model request, so a
 small pool is enough. INLINE_WORKERS (default 2, 1-8) bounds concurrent documents
@@ -17,6 +22,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 log = logging.getLogger(__name__)
@@ -26,6 +32,11 @@ _inflight: set[str] = set()
 _executor: ThreadPoolExecutor | None = None
 _supervisor: threading.Thread | None = None
 _stop = threading.Event()
+# Set to make the supervisor run a cycle now instead of finishing its wait.
+_wake = threading.Event()
+# monotonic time the last cycle ended, and whether the supervisor is waiting with no work.
+_last_cycle = 0.0
+_idle = False
 
 
 class InlineQueueFull(RuntimeError):
@@ -73,6 +84,8 @@ def submit(delivery) -> None:
         with _lock:
             _inflight.discard(delivery.dispatch_token)
         raise
+    # A running document needs its lease watched: bring an idle supervisor back to polling.
+    _wake.set()
 
 
 def _run(delivery) -> None:
@@ -136,6 +149,36 @@ def release_orphaned_leases() -> int:
     return len(rows)
 
 
+def idle_seconds() -> int:
+    """Longest wait with no work before one safety-net cycle; 0 waits only for a wake-up.
+
+    A wake-up covers every job this process creates. The safety net covers a job another
+    process left behind (a stopped `manage.py reread-documents`, a teammate's API on the
+    same database) while nobody uses the app. Each one costs Neon about 5 minutes awake.
+    """
+    text = os.getenv('QUEUE_SUPERVISOR_IDLE_SECONDS', '21600').strip()
+    if not text.isdecimal() or not (int(text) == 0 or 60 <= int(text) <= 86400):
+        raise RuntimeError('QUEUE_SUPERVISOR_IDLE_SECONDS must be 0 or an integer from 60 to 86400')
+    return int(text)
+
+
+def has_open_jobs() -> bool:
+    """Whether any job in the queue scope still needs dispatch or lease recovery.
+
+    pending (due now or later), dispatched and processing jobs all do; succeeded, failed
+    and cancelled jobs never change again. With none, a cycle can find nothing to do
+    until a new job is scheduled.
+    """
+    from database.connection import connect
+    from services.queue.scope import scope_bindings, scope_clause
+    with connect() as db:
+        row = db.execute("""SELECT EXISTS (SELECT 1 FROM pending_jobs j
+            JOIN documents d ON d.id=j.document_id AND d.tenant_id=j.tenant_id
+            WHERE j.status IN ('pending','dispatched','processing')""" + scope_clause() + ") AS open",
+            scope_bindings()).fetchone()
+    return bool(row['open'])
+
+
 def run_cycle() -> tuple[int, int]:
     from services.queue.durable import dispatch_due_jobs, recover_expired_jobs
     if os.getenv('INLINE_RECOVER_ON_START', 'true').strip().lower() == 'true':
@@ -147,17 +190,39 @@ def run_cycle() -> tuple[int, int]:
     return recovered, dispatched
 
 
-def _supervise(interval: float) -> None:
+def _supervise(interval: float, idle: int) -> None:
     # Each cycle first releases leases nobody is heartbeating (see release_orphaned_leases),
     # so a job left by a restarted process is retried within about INLINE_STALE_LEASE_SECONDS.
+    global _last_cycle, _idle
     while not _stop.is_set():
+        busy = True
         try:
             recovered, dispatched = run_cycle()
             if recovered or dispatched:
                 log.info('queue cycle: recovered=%s dispatched=%s', recovered, dispatched)
+            busy = bool(recovered or dispatched or inflight() or has_open_jobs())
         except Exception:
+            # Keep polling: the database may be waking up, and a job may be waiting.
             log.exception('Inline queue cycle failed')
-        _stop.wait(interval)
+        if not busy and not _idle:
+            log.info('Queue idle: no open jobs; the supervisor stops polling until there is work')
+        _idle, _last_cycle = not busy, time.monotonic()
+        _wake.wait(interval if busy else (idle or None))
+        _wake.clear()
+
+
+def nudge() -> None:
+    """A signed-in user's API request just used the database (main._nudge_queue_after): let an idle
+    supervisor run one cycle while the database is awake.
+
+    Catches jobs this process did not start itself. At most one cycle per minute, and none
+    while the supervisor is already polling.
+    """
+    if not _idle or _supervisor is None:
+        return
+    gap = max(60.0, float(os.getenv('QUEUE_SUPERVISOR_INTERVAL_SECONDS', '5') or 5))
+    if time.monotonic() - _last_cycle >= gap:
+        _wake.set()
 
 
 def start_supervisor() -> bool:
@@ -170,23 +235,27 @@ def start_supervisor() -> bool:
             return False
         _stop.clear()
         interval = max(1.0, float(os.getenv('QUEUE_SUPERVISOR_INTERVAL_SECONDS', '5')))
-        _supervisor = threading.Thread(target=_supervise, args=(interval,), name='queue-supervisor', daemon=True)
+        _supervisor = threading.Thread(target=_supervise, args=(interval, idle_seconds()),
+                                       name='queue-supervisor', daemon=True)
         _supervisor.start()
     return True
 
 
 def stop_supervisor(timeout: float = 5.0) -> None:
     """Stop dispatching. Running documents finish or are recovered by their lease."""
-    global _supervisor, _executor
+    global _supervisor, _executor, _idle
     _stop.set()
+    _wake.set()
     thread, _supervisor = _supervisor, None
     if thread is not None:
         thread.join(timeout=timeout)
     pool, _executor = _executor, None
     if pool is not None:
         pool.shutdown(wait=False, cancel_futures=True)
+    _idle = False
+    _wake.clear()
 
 
 def status() -> dict:
     return {'backend': 'inline', 'workers': max_workers(), 'busy': inflight(),
-            'supervisor': bool(_supervisor is not None and _supervisor.is_alive())}
+            'supervisor': bool(_supervisor is not None and _supervisor.is_alive()), 'idle': _idle}
