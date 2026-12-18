@@ -67,7 +67,7 @@ jobs:
             --require-hashes \
             --disable-pip \
             --progress-spinner off \
-            --desc on \
+            --desc off \
             "${ignore_args[@]}"
 
   secret-scan:
@@ -98,7 +98,8 @@ jobs:
       - name: Scan the new commits for secrets
         # Scans only the commits this event adds, so history from before the gate (which has
         # known findings, listed in docs/specs/SEC-02.md) does not fail every run.
-        # --redact keeps any finding's value out of the log.
+        # --verbose prints each finding's rule, file, line and commit; --redact keeps its value out
+        # of the log.
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -123,6 +124,7 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git . \
             --log-opts="$range" \
             --redact \
+            --verbose \
             --no-banner \
             --exit-code 1
 
