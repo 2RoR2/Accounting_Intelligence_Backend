@@ -8,9 +8,13 @@
 # Format: <pytest node ID>  # <reason>
 #
 # Recorded from the pipeline run of 18 Dec 2026 (run 50195444256, Linux, Python 3.12, the locked versions):
-# 174 failed (145 tests, plus 29 failed subtests inside other tests), 3170 passed. 147 lines: the five
-# parameters of test_document_preview_uses_file_signature share one line (pytest matches --deselect as a prefix).
+# 174 failed (145 tests, plus 29 failed subtests inside other tests), 3170 passed.
 # Added after the second run (50198246576): one flaky test, which passed in the first.
+#
+# Matching is exact (tests/ci_known_failures.py): every parameter of a parametrized test has its own line, a
+# test whose name merely starts with a listed ID still runs, and the run stops (exit code 4) if a listed ID
+# is no longer collected. A reason starting with "flaky:" marks a test that fails only sometimes. A weekly
+# job runs only these tests and fails when one of them passes, so its line can be deleted.
 
 tests/extraction/test_image_parser.py::ImageBoundaryTests::test_rejects_same_python_environment  # fails on features: AssertionError: 'INVALID_OR_UNSAFE_IMAGE' != 'IMAGE_OCR_ENVIRONMENT_NOT_CONFIGURED'
 tests/extraction/test_real_document_recovery.py::ConverterReuseTests::test_conversion_failure_invalidates_model_session  # needs the optional Docling reader, which is not installed (out of scope, see SEC-02 spec)
@@ -117,7 +121,11 @@ tests/unit/accounting/test_review_history.py::ReviewHistoryTests::test_required_
 tests/unit/accounting/test_review_history.py::ReviewHistoryTests::test_sql_and_fixture_match_real_schema_timestamp  # patches or calls a name that main.py no longer has
 tests/unit/accounting/test_review_timestamp.py::ReviewTimestampTests::test_history_uses_actual_decision_timestamp_newest_first  # the route answers 503 (its database call fails) under this test fixture
 tests/unit/review/test_risk_order.py::test_spot_check_is_stable_per_revision_and_about_one_in_twenty  # flaky: draws 40 random uuid4 at 1 in 20 and needs one hit; all miss in about 13% of runs (0.95**40). Seed the sample
-tests/unit/security/test_api_hardening.py::test_document_preview_uses_file_signature  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
+tests/unit/security/test_api_hardening.py::test_document_preview_uses_file_signature[%PDF-1.7\n-application/pdf-inline-False]  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
+tests/unit/security/test_api_hardening.py::test_document_preview_uses_file_signature[<html>fixture</html>-application/octet-stream-attachment-False]  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
+tests/unit/security/test_api_hardening.py::test_document_preview_uses_file_signature[RIFF\x00\x00\x00\x00WEBPVP8 -image/webp-inline-True]  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
+tests/unit/security/test_api_hardening.py::test_document_preview_uses_file_signature[\x89PNG\r\n\x1a\n-image/png-inline-False]  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
+tests/unit/security/test_api_hardening.py::test_document_preview_uses_file_signature[\xff\xd8\xff-image/jpeg-inline-False]  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
 tests/unit/security/test_integration_safety.py::IntegrationRouteTests::test_bank_route_compares_only_and_never_writes_canonical_records  # fails on features: AssertionError: 404 != 200
 tests/unit/security/test_integration_safety.py::IntegrationRouteTests::test_bank_route_requires_workspace_authorization  # fails on features: AssertionError: 404 != 403
 tests/unit/security/test_integration_safety.py::IntegrationRouteTests::test_lost_authenticator_stays_closed_without_approved_policy  # fails on features: AssertionError: 400 != 403

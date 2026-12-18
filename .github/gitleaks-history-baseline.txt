@@ -1,0 +1,22 @@
+# Findings already in the repository's history when SEC-02 added the weekly full-history secret scan.
+# Read by the "Secret scan (full history)" job in .github/workflows/ci-cd.yml through
+# gitleaks --gitleaks-ignore-path, so that job fails only on a finding that is not listed here.
+#
+# Each line is a gitleaks fingerprint, <commit>:<file>:<rule>:<line>. It holds no secret value: the
+# baseline was made with --redact, and only the fingerprints were kept (no author, email or match text).
+# Made on 18 Dec 2026 with gitleaks 8.30.1 over every branch on GitHub and every tag (342 commits).
+#
+# All are false positives (hashes, documentation, test fixtures) except kaggle.json in commit 344e487, an
+# apparent Kaggle API key on the public tags v1.0.1, v1.0-final-demo and archive/sprint1-2. It is listed
+# because revoking the key on Kaggle is the remedy, not rewriting history (docs/specs/SEC-02.md,
+# "Found while building"). Never add a line for a new finding: remove the secret and revoke it.
+095637bd86488d2cc1e4a1b89abb050a71df8b85:tests/test_auth.py:generic-api-key:48
+2c4d7981fa48a8639e0ebe7142f9ae05b13a0285:ai/SHA256SUMS.json:generic-api-key:76
+2c4d7981fa48a8639e0ebe7142f9ae05b13a0285:ai/SHA256SUMS.json:generic-api-key:77
+2c4d7981fa48a8639e0ebe7142f9ae05b13a0285:tests/unit/security/test_security.py:generic-api-key:49
+3096683824eb025719c9e7f946811592b6ab8c44:tests/test_auth.py:generic-api-key:48
+344e487cf914c1f3518da6e9d49ffbe232c5d153:kaggle.json:generic-api-key:1
+34f4f50c71d8839fb52818ac33148b6d7f7b88db:docs/ACCURACY_LOG.md:generic-api-key:139
+b5ca18c2d0b3ec7c15c998717685e515e8d2fc3f:tests/unit/assistant/test_assistant_text_llm_chat.py:generic-api-key:11
+c34505258b70d9d7b5bedd7310dfc3af0d12c471:tests/test_auth.py:generic-api-key:48
+f1345e038c0fa3f421694c6f4c20b8fe85ff0f4a:docs/ACCURACY_LOG.md:generic-api-key:139

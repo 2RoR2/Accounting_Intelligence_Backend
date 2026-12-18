@@ -9,6 +9,12 @@ services:
     # document was OOM-killed and 0.1 CPU would miss the 20 s p95 (docs/DEPLOY_UAT.md section 5).
     # Starter keeps 512 MB, so OCR runs with LITE_OCR_REC_BATCH=1 and LITE_OCR_DET_SIDE=736 below.
     plan: starter
+    # No automatic deploys (SEC-02): a push or merge never deploys by itself, and a Blueprint sync
+    # sets this back if someone switches it on in the dashboard. Deploys go through the pipeline's
+    # deploy job (approved in the GitHub environment "production") or by hand in the dashboard.
+    # Applies only when this service is managed by a Blueprint; see docs/CI_CD.md, "Deployment".
+    # Quoted, because YAML 1.1 reads a bare off as false.
+    autoDeployTrigger: "off"
     buildCommand: bash scripts/render_build.sh
     preDeployCommand: python services/admin/manage.py migrate
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT

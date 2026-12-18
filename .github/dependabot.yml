@@ -3,10 +3,13 @@
 # cooldown: a new release waits before Dependabot proposes it, so a poisoned or broken release has
 # time to be found and pulled first. GitHub applies cooldown to version updates only; security updates
 # (a release that fixes a published advisory) are proposed at once. The weekly audit in
-# .github/workflows/ci-cd.yml reports advisories against the pins in requirements.lock.
+# .github/workflows/ci-cd.yml reports advisories against the pins in requirements.lock and
+# requirements-dev.lock.
 #
-# Dependabot reads requirements*.txt, not requirements.lock. A pull request that moves a range fails the
-# pipeline's lock check until someone regenerates the lock as docs/CI_CD.md says.
+# Dependabot reads requirements*.txt, not the .lock files. Its pull requests (version and security updates
+# alike) fail the pipeline's lock check until someone regenerates both locks on that branch, as
+# docs/CI_CD.md says under "Dependabot pull requests need the locks regenerated". target-branch applies to
+# version updates only: security update pull requests go to main and are redone against features.
 version: 2
 updates:
   - package-ecosystem: github-actions

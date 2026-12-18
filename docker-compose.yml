@@ -46,8 +46,8 @@ services:
       - .:/app
     working_dir: /app
     # Scope: Development container. Installs dependencies at runtime to match host
-    # and ensures RQ uses JSON serialization.
-    command: bash -c "pip install -r requirements-rq.txt && rq worker cpu_tasks --url redis://redis:6379/0 --serializer rq.serializers.JSONSerializer --worker-class rq.worker.SimpleWorker"
+    # and ensures RQ uses JSON serialization. requirements-dev.lock holds rq and redis, hash-checked (SEC-02).
+    command: bash -c "pip install --require-hashes -r requirements-dev.lock && rq worker cpu_tasks --url redis://redis:6379/0 --serializer rq.serializers.JSONSerializer --worker-class rq.worker.SimpleWorker"
     environment:
       - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:?Set DB_PASSWORD in your untracked .env file}@db:5432/${DB_NAME:-accounting_db}
       - REDIS_URL=redis://redis:6379/0
