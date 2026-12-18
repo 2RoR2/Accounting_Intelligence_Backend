@@ -31,6 +31,8 @@ class Catalog:
         if 'FROM pg_attribute' in q:return Rows(self.columns)
         if 'FROM pg_index' in q:return Rows(self.indexes)
         if 'pg_get_function_result' in q:return Rows([self.functions])
+        # SEC-04: one read of the timeout settings, logged once at start (main.log_statement_timeout).
+        if 'FROM pg_settings' in q:return Rows([{'effective':'1min','role_default':'0ms'}])
         raise AssertionError('Unexpected catalog SQL')
 
 
@@ -39,9 +41,14 @@ class StartupTests(unittest.TestCase):
         db=Catalog()
         async def run():
             async with api.lifespan(api.app):pass
-        with patch.object(api,'connect',return_value=db):asyncio.run(run())
-        self.assertEqual(len(db.calls),3)
+        with patch.object(api,'connect',return_value=db),self.assertLogs('main','INFO') as logs:asyncio.run(run())
         self.assertTrue(all(q.lstrip().startswith('SELECT') for q,_ in db.calls))
+        # The three compatibility queries, plus SEC-04's read of the statement_timeout settings for the start-up log.
+        settings=[q for q,_ in db.calls if 'FROM pg_settings' in q]
+        self.assertEqual((len(db.calls)-len(settings),len(settings)),(3,1))
+        # The settings read succeeded: its log line is there, not the warning its error handler would write.
+        self.assertTrue(any('Database statement_timeout: 1min' in line for line in logs.output))
+        self.assertFalse(any('Could not read' in line for line in logs.output))
 
     def test_missing_review_revision_fails_clearly_before_serving(self):
         db=Catalog()
@@ -115,7 +122,8 @@ class MigrationTests(unittest.TestCase):
         root,folder=self.paths();db=self.DB(exists=False,occupied=True)
         with self.assertRaisesRegex(schema.SchemaCompatibilityError,'nonempty'):
             schema.apply_migrations(db,root/'schema.sql',folder)
-        self.assertEqual(db.executed,[])
+        # SEC-04 lifts the statement timeout for the migration transaction; that is no DDL or DML.
+        self.assertEqual([q for q in db.executed if q!='SET LOCAL statement_timeout = 0'],[])
 
     def test_incomplete_upgrade_raises_and_never_claims_compatibility(self):
         root,folder=self.paths();db=self.DB()
