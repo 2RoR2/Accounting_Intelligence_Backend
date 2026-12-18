@@ -6,6 +6,10 @@ demo cases in services/, can draw realistic pages without importing from docs/. 
 A `Canvas` holds text, lines and boxes in PDF points (y from the top) and renders either to a one-page PDF with a
 real text layer (Helvetica / Courier) or to a PIL image. Everything drawn with it is deterministic: the scan and photo
 effects take a seed, so the same document always produces the same bytes on the same machine.
+
+DATA-03 adds three effects for any PIL picture, used by the document styles in ai/synthetic/world/styles/: `fade`
+(thermal paper losing its ink unevenly and yellowing), `skew` (a page fed or held crooked: keystone, shear and
+rotation) and `photo` (a phone photo of a page on a surface, with shadow, uneven light and blur). Each takes a seed.
 """
 from __future__ import annotations
 
@@ -169,6 +173,126 @@ def photo_of_receipt(page, seed, scale=4.0, angle=-1.8, paper=(250, 249, 244)):
     array = array * np.linspace(1.0, 0.82, array.shape[0])[:, None, None]  # light falls off down the frame
     array += rng.normal(0, 6, array.shape)
     return Image.fromarray(np.clip(array, 0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(0.9))
+
+
+def _smooth_noise(rng, height, width, cells=6):
+    """Low-frequency noise in [0, 1]: a small random grid scaled up smoothly (blotches, uneven light)."""
+    import numpy as np
+    from PIL import Image
+
+    across = max(2, round(cells * width / max(height, 1)))
+    small = (rng.random((cells, across)) * 255).astype('uint8')
+    return np.asarray(Image.fromarray(small).resize((width, height), Image.BICUBIC)).astype('float32') / 255
+
+
+def fade(picture, seed, strength=0.55, paper=(246, 241, 222), ink=(58, 52, 66)):
+    """Aged thermal paper (DATA-03): the print lightens unevenly and the paper yellows.
+
+    The ink fades more towards one end of the slip, in streaks along the print head's columns and in soft
+    blotches, but never disappears completely (at most 85% of it goes), so the slip stays readable in places.
+    ``strength`` 0 leaves the ink as it is; 1 is a slip left in a hot car for a month.
+    """
+    import numpy as np
+    from PIL import Image
+
+    rng = np.random.default_rng(seed)
+    array = np.asarray(picture.convert('RGB')).astype('float32')
+    height, width = array.shape[:2]
+    amount = 1 - array.mean(axis=2) / 255  # 0 is bare paper, 1 is solid ink
+    start, end = sorted(rng.uniform(0.1, 0.9, 2))
+    ramp = np.linspace(start, end, height) if rng.random() < 0.5 else np.linspace(end, start, height)
+    streaks = np.repeat(rng.random(max(2, width // 6 + 1)), 6)[:width][None, :]
+    blotches = _smooth_noise(rng, height, width)
+    loss = np.clip(strength * (0.55 * ramp[:, None] + 0.2 * streaks + 0.45 * blotches), 0, 0.85)
+    amount = amount * (1 - loss)
+    tint = _smooth_noise(rng, height, width, cells=4)[:, :, None] * 8 - 4  # mottled yellowing
+    base = np.array(paper, dtype='float32')[None, None, :] + tint
+    out = base * (1 - amount[:, :, None]) + np.array(ink, dtype='float32')[None, None, :] * amount[:, :, None]
+    return Image.fromarray(np.clip(out, 0, 255).astype('uint8'))
+
+
+def _perspective(source, target):
+    """PIL PERSPECTIVE coefficients that map each point of ``target`` (output) back to ``source`` (input)."""
+    import numpy as np
+
+    rows, values = [], []
+    for (x, y), (u, v) in zip(target, source):
+        rows.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
+        rows.append([0, 0, 0, x, y, 1, -v * x, -v * y])
+        values += [u, v]
+    return tuple(np.linalg.solve(np.array(rows, dtype='float64'), np.array(values, dtype='float64')))
+
+
+def skew(picture, seed, angle=None, shear=None, keystone=None, background=(205, 205, 200)):
+    """A page fed or held crooked (DATA-03): a keystone (one edge narrower, as when photographed at an
+    angle), a sideways shear and a tilt. Values not given are drawn from ``seed``: the tilt up to 7 degrees,
+    the shear up to 8% and the keystone up to 9% of the width."""
+    from PIL import Image
+
+    rng = random.Random(seed)
+    angle = rng.uniform(-7, 7) if angle is None else angle
+    shear = rng.uniform(-0.08, 0.08) if shear is None else shear
+    keystone = rng.uniform(0.02, 0.09) if keystone is None else keystone
+    margin = round(0.12 * max(picture.size))
+    framed = Image.new('RGB', (picture.width + 2 * margin, picture.height + 2 * margin), background)
+    framed.paste(picture.convert('RGB'), (margin, margin))
+    w, h = picture.size
+    corners = [(margin, margin), (margin + w, margin), (margin + w, margin + h), (margin, margin + h)]
+    inset, lean = keystone * w, shear * h
+    far_top = rng.random() < 0.5  # which edge is further from the camera, and so narrower
+    top, bottom = (inset, 0) if far_top else (0, inset)
+    moved = [(margin + lean + top, margin), (margin + w + lean - top, margin),
+             (margin + w - bottom, margin + h), (margin + bottom, margin + h)]
+    warped = framed.transform(framed.size, Image.PERSPECTIVE, _perspective(corners, moved), Image.BICUBIC,
+                              fillcolor=background)
+    return warped.rotate(angle, resample=Image.BICUBIC, expand=True, fillcolor=background)
+
+
+# Surfaces a phone photo is taken on: (base colour, grain colour).
+SURFACES = {'wood': ((96, 78, 62), (88, 72, 56)), 'desk': ((168, 164, 156), (158, 154, 146)),
+            'dark': ((46, 44, 48), (40, 38, 42)), 'cloth': ((120, 132, 150), (112, 124, 142))}
+
+
+def photo(picture, seed, surface=None, scale=1.0):
+    """A phone photo of any page lying on a surface (DATA-03): a slight perspective, a soft shadow, a warm
+    colour cast, light falling off across the frame, sensor noise and a little blur. ``photo_of_receipt``
+    keeps its own look for the older demo cases; this one takes an image of any size."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    rng = random.Random(seed)
+    np_rng = np.random.default_rng(seed)
+    surface = surface or rng.choice(sorted(SURFACES))
+    base, grain = SURFACES[surface]
+    page = picture.convert('RGB')
+    if scale != 1.0:
+        page = page.resize((round(page.width * scale), round(page.height * scale)), Image.LANCZOS)
+    pad = round(0.12 * max(page.size))
+    canvas = Image.new('RGB', (page.width + 2 * pad, page.height + 2 * pad), base)
+    draw = ImageDraw.Draw(canvas)
+    for stripe in range(0, canvas.height, 7):  # the grain of the surface
+        shade = rng.randint(-6, 6)
+        draw.line((0, stripe, canvas.width, stripe + rng.randint(-2, 2)),
+                  fill=tuple(max(0, min(255, c + shade)) for c in grain), width=2)
+    shadow = Image.new('L', canvas.size, 0)
+    offset = max(2, round(0.015 * max(page.size)))
+    ImageDraw.Draw(shadow).rectangle((pad + offset, pad + offset, pad + page.width + offset,
+                                      pad + page.height + offset), fill=130)
+    canvas.paste((12, 10, 8), (0, 0), shadow.filter(ImageFilter.GaussianBlur(offset * 1.5)))
+    canvas.paste(page, (pad, pad))
+    canvas = skew(canvas, rng.randrange(1 << 30), angle=rng.uniform(-4, 4), shear=rng.uniform(-0.03, 0.03),
+                  keystone=rng.uniform(0.01, 0.05), background=base)
+    array = np.asarray(canvas).astype('float32')
+    height, width = array.shape[:2]
+    light = 1.0 - 0.22 * _smooth_noise(np_rng, height, width, cells=3)  # uneven room light
+    falloff = rng.uniform(0.78, 0.92)
+    if rng.random() < 0.5:
+        light *= np.linspace(1.0, falloff, width)[None, :]
+    else:
+        light *= np.linspace(1.0, falloff, height)[:, None]
+    array = array * light[:, :, None] * np.array([1.03, 1.0, 0.93], dtype='float32')[None, None, :]  # warm cast
+    array += np_rng.normal(0, 5, array.shape)
+    return Image.fromarray(np.clip(array, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(0.8))
 
 
 def jpeg(picture, quality=85) -> bytes:
