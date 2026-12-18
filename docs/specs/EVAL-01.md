@@ -62,9 +62,9 @@ make it guard more, both outside this package:
    DATA-03, `ai/synthetic/world/styles/measure.py`), which needs no model and moves with OCR quality.
 2. Replay recorded model answers in the pipeline, so the mapping after the model is checked with no call.
 
-**Time.** Both sets together take about 3.5 minutes here (the self-checks re-score, they do not re-read),
-so the job runs on every push and pull request, beside `test`. If the job's reader step takes more than a
-few minutes in the pipeline, move `eval-gate` to a nightly schedule (the package's limit).
+**Time.** The gate step takes 69 s in the pipeline (about 3.5 minutes on a loaded laptop; the self-checks
+re-score, they do not re-read), within the package's "a few minutes", so the job runs on every push and pull
+request, beside `test`, rather than nightly.
 
 **Recording a new baseline.** Run `python scripts/eval_gate.py --write` with `TEST_DATABASE_URL` set to a
 loopback PostgreSQL, commit `evaluation/baselines.json` in the same pull request as the change, and say why
@@ -85,7 +85,6 @@ Run on 18 December 2026 on a Windows laptop (Python 3.13), PostgreSQL 16 in a th
 | Reader self-check | `eval_gate.py --only reader --self-check` | the copy with one bill's currency EUR changed to SGD is refused (1/292; bill 0/112); exit 0 |
 | Measure, reader | `eval_gate.py --only reader --manifest <copy>`, the copy's REC00001 total 193.00 changed to 194.00 | `EVAL_GATE_FAILED`: fields read correctly 1/292, baseline 2; receipt 0/40, baseline 1; exit 1 |
 | Lint and types | `ruff check scripts/eval_gate.py`; `mypy scripts/eval_gate.py --ignore-missing-imports --follow-imports=silent` | clean |
-| Pipeline | the `eval-gate` job on this pull request | see the pull request's checks |
+| Pipeline | the `eval-gate` job on pull request #118 (GitHub's Ubuntu runner, Python 3.12) | passed; the gate step took 69 s; the results equal the baselines (117/117 and 2/292) and both self-checks were refused |
 
-Not tested: the job's time and results on the pipeline's Linux machine until it runs on this pull request;
-the runs with a model (manual, unchanged).
+Not tested: the runs with a model (manual, unchanged).
