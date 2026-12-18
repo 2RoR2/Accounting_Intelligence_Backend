@@ -407,7 +407,7 @@ def _query_values(db, route, tenant):
     for field in route.dependant.query_params:
         if field.name in QUERY_SOURCES:
             params[field.name] = _value(db, QUERY_SOURCES[field.name], tenant) or PLACEHOLDER
-        elif field.required:
+        elif field.field_info.is_required():  # pydantic's public API; FastAPI 0.136 dropped ModelField.required
             params[field.name] = "2026-08-31" if "date" in str(field.field_info.annotation).lower() else "sec03"
     return params
 
