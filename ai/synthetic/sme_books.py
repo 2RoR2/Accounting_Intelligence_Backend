@@ -551,22 +551,28 @@ _CACHE = {}
 
 
 def books_for(code: str):
-    """The books object for a company code.
-
-    KNT, TKK, EHB and CDA are the team packs (``COMPANY_CODES``), which the company seed loads. co1 to co10
-    are the synthetic world of DATA-02: their books are ``ai.synthetic.world.books.CompanyBooks`` (all six
-    months, default seed), a different shape that the world's own seed (DATA-05) loads, so they are kept out
-    of ``COMPANY_CODES`` and the ``seed-company`` commands. ``ai.synthetic.world.build_world`` gives the sizes.
-    """
-    if code.strip().lower() in WORLD_CODES:
-        from ai.synthetic.world.books import company_books
-        return company_books(code.strip().lower())
+    """The books object for a company code (KNT, TKK, EHB or CDA)."""
     code = code.strip().upper()
     if code not in COMPANY_CODES:
         raise KeyError(f"Unknown company {code!r}; choose one of {', '.join(COMPANY_CODES)}.")
     if code not in _CACHE:
         _CACHE[code] = KntBooks() if code == "KNT" else SmeBooks(PROFILES[code], _LOCKS[code])
     return _CACHE[code]
+
+
+def world_books_for(code: str):
+    """The books of a company in the synthetic world of DATA-02 (co1 to co10).
+
+    They are ``ai.synthetic.world.books.CompanyBooks`` (all six months, default seed), a different shape from
+    the team packs that ``books_for`` returns and the company seed loads. So they have their own accessor and
+    stay out of ``COMPANY_CODES``: a caller of ``books_for`` still gets a ``KeyError`` for a world code. The
+    world's own seed (DATA-05) loads them; ``ai.synthetic.world.build_world`` gives the three sizes.
+    """
+    code = code.strip().lower()
+    if code not in WORLD_CODES:
+        raise KeyError(f"Unknown world company {code!r}; choose one of {', '.join(WORLD_CODES)}.")
+    from ai.synthetic.world.books import company_books
+    return company_books(code)
 
 
 if __name__ == "__main__":

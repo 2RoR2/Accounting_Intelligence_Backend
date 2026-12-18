@@ -5,7 +5,7 @@ Nothing in the world carries an address. Suppliers, customers and sign-ins are n
 (5.14, the address plan):
 
 - with a roster, a list of team inboxes kept outside the repository, the slot becomes a plus-address on
-  one of them: ``name+co3-sup-012@...``. The inbox is chosen from a hash of the owner, so the same roster
+  one of them: ``name+co3-sup-012@...``. The inbox is chosen by rendezvous hashing on the owner, so the same roster
   always gives the same address whatever order it is listed in, and every login of one person (the
   accounting firm's staff hold a login in several client companies) lands in that person's one inbox;
 - with no roster, as in tests and dry runs, the slot becomes an address on a reserved test domain
@@ -35,8 +35,12 @@ RESERVED_DOMAIN = 'world.test'
 RESERVED_DOMAINS = frozenset({'example.com', 'example.net', 'example.org'})
 RESERVED_TLDS = ('.test', '.example', '.invalid', '.localhost')
 
-SLOT = re.compile(r'^[a-z0-9]+(?:[-_.][a-z0-9]+)*$')  # the same pattern as world_truth.SLOT_PATTERN
-INBOX = re.compile(r'^([A-Za-z0-9._+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$')
+# Both are used with ``fullmatch``: with ``match``, ``$`` also matches before a final newline.
+SLOT = re.compile(r'[a-z0-9]+(?:[-_.][a-z0-9]+)*')  # the same pattern as world_truth.SLOT_PATTERN
+# A plain inbox: dot-separated words before the @ (no leading, trailing or doubled dot), and two or more
+# domain labels that neither start nor end with "-".
+_LABEL = r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?'
+INBOX = re.compile(rf'([A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*)@({_LABEL}(?:\.{_LABEL})+)')
 LOCAL_PART_LIMIT = 64  # RFC 5321
 
 ROLES = ('local_admin', 'accountant')
@@ -66,7 +70,7 @@ def is_reserved(address: str) -> bool:
 
 
 def _check_slot(slot: str) -> None:
-    if not isinstance(slot, str) or not SLOT.match(slot) or len(slot) > 80:
+    if not isinstance(slot, str) or not SLOT.fullmatch(slot) or len(slot) > 80:
         raise ValueError('A slot is lower-case words joined by "-", "_" or ".", such as co3-sup-012')
 
 
@@ -76,7 +80,7 @@ def _inboxes(roster: Iterable[str]) -> list[str]:
         raise TypeError('The roster is a list of inboxes, not one string')
     inboxes = set()
     for position, entry in enumerate(roster, 1):
-        match = INBOX.match(entry.strip()) if isinstance(entry, str) else None
+        match = INBOX.fullmatch(entry.strip()) if isinstance(entry, str) else None
         if not match:
             raise ValueError(f'Roster entry {position} is not an email address')
         local, domain = match.groups()
@@ -88,9 +92,12 @@ def _inboxes(roster: Iterable[str]) -> list[str]:
     return sorted(inboxes)
 
 
-def _pick(owner: str, count: int) -> int:
-    digest = hashlib.sha256(owner.encode('utf-8')).digest()
-    return int.from_bytes(digest[:8], 'big') % count
+def _pick(owner: str, inboxes: Sequence[str]) -> str:
+    """Rendezvous hashing: the inbox with the highest hash of ``owner:inbox``. Adding or removing one inbox
+    moves only the owners that it wins or held (about 1/N of them), not almost everyone as ``hash % N`` would."""
+    def weight(inbox: str) -> bytes:
+        return hashlib.sha256(f'{owner}:{inbox}'.encode()).digest()
+    return max(inboxes, key=weight)
 
 
 def address_for(slot: str, roster: Sequence[str] | None = None, *, owner: str | None = None) -> str:
@@ -106,7 +113,7 @@ def address_for(slot: str, roster: Sequence[str] | None = None, *, owner: str | 
     if roster is None:
         return f'{slot}@{RESERVED_DOMAIN}'
     inboxes = _inboxes(roster)
-    local, domain = inboxes[_pick(owner, len(inboxes))].split('@')
+    local, domain = _pick(owner, inboxes).split('@')
     if len(local) + 1 + len(slot) > LOCAL_PART_LIMIT:
         raise ValueError(f'The plus-address for {slot} would pass the 64-character limit; use a shorter inbox')
     return f'{local}+{slot}@{domain}'

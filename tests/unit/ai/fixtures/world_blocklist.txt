@@ -16,6 +16,7 @@ Affin Bank
 Affin Hwang
 Bank Islam
 Bank Rakyat
+Bank Kerjasama Rakyat
 Bank Muamalat
 Bank Simpanan Nasional
 BSN
@@ -42,6 +43,22 @@ KAF Digital
 Ryt Bank
 Touch n Go
 Kenanga
+Public Islamic Bank
+Co-opbank Pertama
+MUFG
+Mizuho
+SMBC
+Sumitomo Mitsui
+Deutsche Bank
+J.P. Morgan
+JP Morgan
+BNP Paribas
+ICBC
+Industrial and Commercial Bank of China
+China Construction Bank
+Bangkok Bank
+Bank of America
+India International Bank
 Bursa Malaysia
 
 # Utilities, telecoms and transport
@@ -118,6 +135,9 @@ BOH Plantations
 
 # Groups, builders, manufacturers and healthcare
 Genting
+Kuala Lumpur Kepong
+KLK
+Kulim
 Sime Darby
 IOI Corporation
 YTL

@@ -388,6 +388,9 @@ class _Builder:
         return f'Counter sales, {p.postcode} {p.city}, {p.state}'
 
     def _registration(self, number: int, role: str, tax_code: str) -> tuple[str, str, str | None]:
+        # The registration number keeps two digits for the contact's number; a 100th contact of one role
+        # would make it a digit longer than the real format.
+        assert 0 < number < 100, f'{self.profile.code} has too many {role}s for the registration number format'
         digit = 1 if role == 'supplier' else 2
         year = 2010 + self.rng.randint(0, 15)
         ssm = f'{year}{"01" if role == "supplier" else "03"}{99}{self.profile.number:02d}{number:02d}'
@@ -664,7 +667,10 @@ class _Builder:
         debits = [(BANK, p.opening_bank, 0), (CASH, p.opening_cash, 0)] + [(a, v, 0) for a, v in p.fixed_assets]
         total = sum((d for _a, d, _c in debits), ZERO)
         retained = total - p.share_capital
-        postings = debits + [(CAPITAL, 0, p.share_capital), (RETAINED, 0, retained)]
+        # Retained earnings balance the opening entry. Below zero they are accumulated losses, posted as a
+        # debit: a journal line never carries a negative amount (journal_lines checks debit, credit >= 0).
+        retained_line = (RETAINED, 0, retained) if retained >= 0 else (RETAINED, -retained, 0)
+        postings = debits + [(CAPITAL, 0, p.share_capital), retained_line]
         return {'date': self.first.isoformat(), 'kind': 'opening', 'memo': 'Opening balances',
                 'postings': tuple(Posting(a, cents(d), cents(c)) for a, d, c in postings),
                 'documents': (), 'contact': None, 'bank_text': None, 'bank_ref': None}

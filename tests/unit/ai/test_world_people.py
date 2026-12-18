@@ -53,6 +53,18 @@ def test_slots_spread_over_every_inbox():
     assert len(set(addresses)) == len(slots)  # one address per contact
 
 
+def test_adding_an_inbox_moves_only_about_one_in_n_addresses():
+    slots = [f'co{c}-sup-{n:03d}' for c in range(1, 11) for n in range(1, 41)]
+    before = [address_for(slot, ROSTER) for slot in slots]
+    after = [address_for(slot, [*ROSTER, 'foxtrot@example.com']) for slot in slots]
+    moved = [old for old, new in zip(before, after, strict=True) if old != new]
+    assert all(new.startswith('foxtrot+') for old, new in zip(before, after, strict=True) if old != new)
+    share = len(moved) / len(slots)
+    assert 0.5 / 6 < share < 2 / 6, share  # about 1 in 6; ``hash % N`` would move about 5 in 6
+    # and removing it again puts every address back where it was
+    assert [address_for(slot, ROSTER) for slot in slots] == before
+
+
 def test_a_persons_logins_share_their_inbox():
     world = build_world('full')
     for login in world.logins:
@@ -65,10 +77,13 @@ def test_a_persons_logins_share_their_inbox():
     assert len({address_for(login.slot, ROSTER, owner=login.person) for login in firm}) == len(firm)
 
 
-@pytest.mark.parametrize('slot', ['', 'Co3-sup-012', 'co3 sup', 'co3--sup', 'name@example.com', '-co3', 'co3_'])
+@pytest.mark.parametrize('slot', ['', 'Co3-sup-012', 'co3 sup', 'co3--sup', 'name@example.com', '-co3', 'co3_',
+                                  'co3\n', 'co3-sup-012\n'])
 def test_a_bad_slot_is_refused(slot):
     with pytest.raises(ValueError):
         address_for(slot)
+    with pytest.raises(ValueError):
+        address_for('co1-sup-001', owner=slot)
 
 
 @pytest.mark.parametrize('roster, message', [
@@ -76,6 +91,13 @@ def test_a_bad_slot_is_refused(slot):
     (['not-an-address'], 'entry 1 is not an email address'),
     (['alpha@example.com', 'bravo+tag@example.com'], 'entry 2 already has a plus tag'),
     (['alpha@localhost'], 'entry 1 is not an email address'),
+    (['.alpha@example.com'], 'entry 1 is not an email address'),
+    (['alpha.@example.com'], 'entry 1 is not an email address'),
+    (['al..pha@example.com'], 'entry 1 is not an email address'),
+    (['alpha@-mail.example.com'], 'entry 1 is not an email address'),
+    (['alpha@mail-.example.com'], 'entry 1 is not an email address'),
+    (['alpha@example..com'], 'entry 1 is not an email address'),
+    (['alpha@example.com\nbravo@example.com'], 'entry 1 is not an email address'),
     ([None], 'entry 1 is not an email address'),
     ('alpha@example.com', 'a list of inboxes'),
 ])

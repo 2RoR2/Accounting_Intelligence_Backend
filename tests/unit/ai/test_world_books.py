@@ -11,18 +11,23 @@ from pathlib import Path
 import pytest
 
 from ai.evaluation import world_truth
-from ai.synthetic.sme_books import COMPANY_CODES, books_for
+from ai.synthetic.sme_books import COMPANY_CODES, books_for, world_books_for
 from ai.synthetic.world import books as world_books
 from ai.synthetic.world.books import ZERO, build_world, cents, company_books
 from ai.synthetic.world.people import is_reserved
 from ai.synthetic.world.profiles import (
     BANKS,
+    CHINESE_WORDS,
     DEFAULT_SEED,
+    FAMILY_NAMES,
     FEATURES,
+    GIVEN_NAMES,
+    NAME_WORDS,
     PAYMENT_HABITS,
     PROFILES,
     SIZES,
     STATEMENT_LAYOUTS,
+    STREET_WORDS,
     TAX_CODES,
     WORLD_CODES,
 )
@@ -139,6 +144,20 @@ def test_the_features_of_each_row_of_5_14_are_in_the_books(full):
     assert len(zh) >= 3 and all(re.search(r'[一-鿿]', c.name) for c in zh)
 
 
+# A headline phrase, and the event the same month's books must record for it.
+HEADLINE_EVENTS = (('30% higher', '30% above its usual amount'), ('director advances', 'director advances'),
+                   ('new bank details', 'new bank details'), ('stop paying', 'stops paying'))
+
+
+def test_headlines_state_only_what_the_books_hold(full):
+    for books in full.companies:
+        for story in books.story:
+            for phrase, event in HEADLINE_EVENTS:
+                in_headline = phrase in story.headline.lower()
+                in_books = any(event in e.lower() for e in story.events)
+                assert in_headline == in_books, (books.code, story.month, phrase)
+
+
 def test_firm_staff_hold_logins_in_several_client_companies(full):
     staff = [login for login in full.logins if login.company == 'co10' and login.role == 'accountant']
     for member in staff:
@@ -191,6 +210,15 @@ def test_every_entry_balances(full):
         for entry in books.entries:
             assert entry.debit == entry.credit and entry.debit > 0, entry.entry_id
             assert all((p.debit == 0) != (p.credit == 0) for p in entry.postings), entry.entry_id
+            # journal_lines checks debit >= 0 and credit >= 0, so DATA-05 could not load a negative amount
+            assert all(p.debit >= 0 and p.credit >= 0 for p in entry.postings), entry.entry_id
+
+
+def test_an_opening_loss_is_a_debit_to_retained_earnings(full):
+    opening = full.company('co7').entries[0]
+    assert opening.entry_id == 'co7-je-0000'
+    retained = [p for p in opening.postings if p.account == world_books.RETAINED]
+    assert len(retained) == 1 and retained[0].debit > 0 and retained[0].credit == 0
 
 
 def test_each_company_balances_per_month_and_in_total(full):
@@ -255,6 +283,24 @@ def test_full_world_contains_no_blocked_name(full):
 def test_the_block_list_check_would_catch_a_real_name(full):
     text = _words('\n'.join(_strings(full.to_dict())) + '\nIBG DEBIT TENAGA NASIONAL BERHAD')
     assert [name for name in _blocklist() if _words(name) in text] == ['Tenaga Nasional']
+
+
+def test_no_name_pool_or_profile_holds_a_blocked_name():
+    """Every word any seed could draw, so a new seed cannot bring a blocked name in."""
+    pools = {
+        'NAME_WORDS': NAME_WORDS,
+        'CHINESE_WORDS': tuple(word for pair in CHINESE_WORDS for word in pair),
+        'STREET_WORDS': STREET_WORDS,
+        'GIVEN_NAMES': GIVEN_NAMES,
+        'FAMILY_NAMES': FAMILY_NAMES,
+        'BANKS': BANKS,
+        'profiles': tuple(text for p in PROFILES for text in (p.name, p.trade)),
+        'kinds': tuple(text for p in PROFILES for kind in (*p.suppliers, *p.customers)
+                       for text in (kind.trade, *kind.items)),
+    }
+    found = [(pool, entry, name) for pool, entries in pools.items() for entry in entries
+             for name in _blocklist() if _words(name) in _words(entry)]
+    assert found == []
 
 
 def test_banks_are_invented(full):
@@ -326,15 +372,20 @@ def test_a_bank_line_and_its_bill_load_as_world_truth_labels(full):
     world_truth.WorldTruth.model_validate(truth)
 
 
-# --------------------------------------------------------------------------- the registration in books_for
-def test_books_for_serves_world_codes_and_leaves_the_team_packs_alone():
+# --------------------------------------------------------------------------- the registration in sme_books
+def test_world_books_for_serves_world_codes_and_books_for_is_unchanged():
     assert COMPANY_CODES == ('KNT', 'TKK', 'EHB', 'CDA')
     for code in ('co1', 'CO3', ' co10 '):
-        books = books_for(code)
+        books = world_books_for(code)
         assert books is company_books(code.strip().lower())
         assert books.code == code.strip().lower()
-    with pytest.raises(KeyError):
-        books_for('co11')
+    for code in ('co11', 'KNT'):
+        with pytest.raises(KeyError):
+            world_books_for(code)
+    # books_for keeps its callers' behaviour: a world code is an unknown company, not another type of books
+    for code in ('co3', 'CO3'):
+        with pytest.raises(KeyError, match='Unknown company'):
+            books_for(code)
 
 
 def test_world_json_round_trips(full):
