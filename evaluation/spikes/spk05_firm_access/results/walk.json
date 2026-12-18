@@ -1,0 +1,6714 @@
+{
+ "reads": [
+  {
+   "method": "GET",
+   "path": "/api/ledger/accounts",
+   "source": "services/routes/accounting/routes.py:93",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/periods",
+   "source": "services/routes/accounting/routes.py:111",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/settlements",
+   "source": "services/routes/accounting/routes.py:1035",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/trial-balance",
+   "source": "services/routes/accounting/routes.py:729",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/profit-and-loss",
+   "source": "services/routes/accounting/routes.py:735",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/journals",
+   "source": "services/routes/accounting/routes.py:949",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/journals/{journal_id}",
+   "source": "services/routes/accounting/routes.py:988",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/allocations",
+   "source": "services/routes/accounting/routes.py:1024",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/chart-of-accounts",
+   "source": "services/routes/accounting/routes.py:1121",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/coa/accounts",
+   "source": "services/routes/accounting/routes.py:1121",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/cost-centres",
+   "source": "services/routes/accounting/routes.py:1159",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/tenants",
+   "source": "services/routes/admin/routes.py:82",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/account-limit-requests",
+   "source": "services/routes/admin/routes.py:107",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/users",
+   "source": "services/routes/admin/routes.py:134",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/company-requests",
+   "source": "services/routes/admin/routes.py:229",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/permissions",
+   "source": "services/routes/admin/routes.py:258",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/platform/notifications",
+   "source": "services/routes/admin/routes.py:275",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions",
+   "source": "services/routes/bank/routes.py:395",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/imports",
+   "source": "services/routes/bank/routes.py:417",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}/match-search",
+   "source": "services/routes/bank/routes.py:675",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}/recorded-documents",
+   "source": "services/routes/bank/routes.py:1187",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/reconciliation/suggestions",
+   "source": "services/routes/bank/routes.py:840",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}",
+   "source": "services/routes/bank/routes.py:1046",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}/payment-preview",
+   "source": "services/routes/bank/routes.py:1003",
+   "active": "A",
+   "calls": 4,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/reconciliation/periods",
+   "source": "services/routes/bank/routes.py:141",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents",
+   "source": "services/routes/documents/routes.py:198",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/excluded",
+   "source": "services/routes/documents/routes.py:537",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}",
+   "source": "services/routes/documents/routes.py:371",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/file",
+   "source": "services/routes/documents/routes.py:416",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records",
+   "source": "services/routes/documents/routes.py:584",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records/metadata",
+   "source": "services/routes/documents/routes.py:641",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records/{record_id}",
+   "source": "services/routes/documents/routes.py:647",
+   "active": "A",
+   "calls": 12,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records/{record_id}/amendments",
+   "source": "services/routes/documents/routes.py:672",
+   "active": "A",
+   "calls": 12,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    503,
+    503,
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/extraction",
+   "source": "services/routes/documents/routes.py:899",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/reviews",
+   "source": "services/routes/documents/routes.py:946",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/validation",
+   "source": "services/routes/documents/routes.py:953",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/processing-history",
+   "source": "services/routes/documents/routes.py:990",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/ai-assist",
+   "source": "services/routes/documents/routes.py:1165",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/suggested-fixes",
+   "source": "services/routes/documents/routes.py:1593",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/comments",
+   "source": "services/routes/documents/routes.py:1603",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/reconciliations",
+   "source": "services/routes/documents/routes.py:1616",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/status-history",
+   "source": "services/routes/documents/routes.py:1651",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/supplier-matches",
+   "source": "services/routes/documents/routes.py:1740",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/customer-matches",
+   "source": "services/routes/documents/routes.py:1746",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/versions",
+   "source": "services/routes/documents/routes.py:1769",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/versions/{version_id}/file",
+   "source": "services/routes/documents/routes.py:1775",
+   "active": "A",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/kind-workflow",
+   "source": "services/routes/documents/routes.py:1795",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/products",
+   "source": "services/routes/erp/catalog.py:125",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/products/{product_id}",
+   "source": "services/routes/erp/catalog.py:147",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/catalog",
+   "source": "services/routes/erp/catalog.py:218",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/catalog/{kind}",
+   "source": "services/routes/erp/catalog.py:271",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/catalog/{kind}/{entry_id}",
+   "source": "services/routes/erp/catalog.py:279",
+   "active": "A",
+   "calls": 6,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts",
+   "source": "services/routes/erp/contacts.py:136",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts/balances",
+   "source": "services/routes/erp/contacts.py:203",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts/{contact_id}",
+   "source": "services/routes/erp/contacts.py:251",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts/{contact_id}/history",
+   "source": "services/routes/erp/contacts.py:315",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/posting-preview",
+   "source": "services/routes/erp/documents.py:1430",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/preview.pdf",
+   "source": "services/routes/erp/documents.py:1345",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    404,
+    404,
+    404,
+    404,
+    422,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/files",
+   "source": "services/routes/erp/documents.py:1466",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/files/{revision}",
+   "source": "services/routes/erp/documents.py:1474",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/posting-accounts",
+   "source": "services/routes/erp/documents.py:1310",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/scanned/{record_id}/post-preview",
+   "source": "services/routes/erp/documents.py:1265",
+   "active": "A",
+   "calls": 12,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    422,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}",
+   "source": "services/routes/erp/documents.py:788",
+   "active": "A",
+   "calls": 6,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}",
+   "source": "services/routes/erp/documents.py:945",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/history",
+   "source": "services/routes/erp/documents.py:1147",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/sharing-status",
+   "source": "services/routes/erp/sharing.py:56",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/shares",
+   "source": "services/routes/erp/sharing.py:95",
+   "active": "A",
+   "calls": 20,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/erp-share/{token}",
+   "source": "services/routes/erp/sharing.py:120",
+   "active": "A",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/myinvois/consolidated",
+   "source": "services/routes/erp/sharing.py:193",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/attachments",
+   "source": "services/routes/erp/attachments.py:156",
+   "active": "A",
+   "calls": 20,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/attachments/{attachment_id}/file",
+   "source": "services/routes/erp/attachments.py:268",
+   "active": "A",
+   "calls": 4,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/jobs",
+   "source": "services/routes/queue/routes.py:5",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/jobs/{job_id}",
+   "source": "services/routes/queue/routes.py:12",
+   "active": "A",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/health",
+   "source": "services/routes/queue/routes.py:21",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/workers",
+   "source": "services/routes/queue/routes.py:54",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/metrics",
+   "source": "services/routes/queue/routes.py:59",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/trends",
+   "source": "services/routes/queue/routes.py:93",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/accounting",
+   "source": "services/routes/reporting/routes.py:7",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/backups",
+   "source": "services/routes/reporting/routes.py:44",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/backups/{backup_id}",
+   "source": "services/routes/reporting/routes.py:50",
+   "active": "A",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports",
+   "source": "services/routes/reporting/routes.py:96",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports/{export_id}/download",
+   "source": "services/routes/reporting/routes.py:109",
+   "active": "A",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports/xlsx",
+   "source": "services/routes/reporting/routes.py:127",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/profit-and-loss",
+   "source": "services/routes/reporting/financial.py:440",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/balance-sheet",
+   "source": "services/routes/reporting/financial.py:444",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/general-ledger",
+   "source": "services/routes/reporting/financial.py:448",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/ageing",
+   "source": "services/routes/reporting/financial.py:455",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/tax-summary",
+   "source": "services/routes/reporting/financial.py:461",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/month-pack",
+   "source": "services/routes/reporting/financial.py:465",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/business-summary",
+   "source": "services/routes/reporting/business_summary.py:302",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/trial-balance",
+   "source": "services/routes/reporting/report_pack.py:663",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/sales-by-customer",
+   "source": "services/routes/reporting/report_pack.py:667",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/purchases-by-supplier",
+   "source": "services/routes/reporting/report_pack.py:673",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/expenses-by-month",
+   "source": "services/routes/reporting/report_pack.py:679",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/comparative-profit-and-loss",
+   "source": "services/routes/reporting/report_pack.py:683",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/cash-flow",
+   "source": "services/routes/reporting/report_pack.py:689",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/bank-reconciliation",
+   "source": "services/routes/reporting/report_pack.py:693",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/bank-accounts",
+   "source": "services/routes/reporting/report_pack.py:711",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/lists/{report}",
+   "source": "services/routes/reporting/list_reports.py:325",
+   "active": "A",
+   "calls": 6,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    422,
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/overview",
+   "source": "services/routes/insights/reports.py:34",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/commentary",
+   "source": "services/routes/insights/reports.py:42",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/{contact_id}/statement",
+   "source": "services/routes/reporting/statement.py:339",
+   "active": "A",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    422,
+    422,
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/evaluation/latest",
+   "source": "services/routes/reporting/evaluation.py:66",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/workload",
+   "source": "services/routes/reporting/workload.py:247",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/accountant/inbox",
+   "source": "services/routes/review/routes.py:6",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/accountant/batches/{batch_id}",
+   "source": "services/routes/review/routes.py:30",
+   "active": "A",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/notifications",
+   "source": "services/routes/review/routes.py:53",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/workload",
+   "source": "services/routes/review/routes.py:67",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/review/lanes",
+   "source": "services/routes/review/lanes.py:84",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/posting-preview",
+   "source": "services/routes/review/posting_preview.py:50",
+   "active": "A",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/account-suggestions",
+   "source": "services/routes/review/account_suggestions.py:64",
+   "active": "A",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    403,
+    403,
+    403,
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/me",
+   "source": "services/routes/security/routes.py:249",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/sessions",
+   "source": "services/routes/security/routes.py:345",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/authorize",
+   "source": "services/routes/security/routes.py:495",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/reset-status",
+   "source": "services/routes/security/routes.py:555",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    401
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/mfa-recovery-requests",
+   "source": "services/routes/security/routes.py:638",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exceptions",
+   "source": "services/routes/validation/routes.py:6",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/validation-rules",
+   "source": "services/routes/validation/routes.py:25",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/workspace/navigation",
+   "source": "services/routes/workspace/routes.py:82",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/audit",
+   "source": "services/routes/workspace/routes.py:143",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ai-audit",
+   "source": "services/routes/workspace/routes.py:171",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/settings",
+   "source": "services/routes/workspace/routes.py:217",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/settings/company-profile",
+   "source": "services/routes/workspace/routes.py:28",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/health",
+   "source": "services/routes/workspace/routes.py:260",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/suppliers",
+   "source": "services/routes/workspace/routes.py:265",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/supplier-memory",
+   "source": "services/routes/workspace/routes.py:291",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/document-tags",
+   "source": "services/routes/workspace/routes.py:315",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/saved-filters",
+   "source": "services/routes/workspace/routes.py:335",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/customers",
+   "source": "services/routes/workspace/routes.py:386",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/custom-fields",
+   "source": "services/routes/workspace/routes.py:398",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/demo-datasets/{dataset_id}/catalog",
+   "source": "services/routes/demo/routes.py:29",
+   "active": "A",
+   "calls": 2,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/demo-datasets/{dataset_id}/accuracy-preview",
+   "source": "services/routes/demo/routes.py:48",
+   "active": "A",
+   "calls": 2,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/tasks",
+   "source": "services/routes/effort/routes.py:69",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/files/{sample_file}",
+   "source": "services/routes/effort/routes.py:89",
+   "active": "A",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/results",
+   "source": "services/routes/effort/routes.py:188",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/results.csv",
+   "source": "services/routes/effort/routes.py:194",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/import/template",
+   "source": "services/routes/imports/routes.py:93",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/chart-of-accounts/import/template",
+   "source": "services/routes/imports/routes.py:93",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/opening-balances/import/template",
+   "source": "services/routes/imports/routes.py:93",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/home/summary",
+   "source": "services/routes/home/routes.py:283",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search",
+   "source": "services/routes/search/routes.py:52",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/trace/{record_type}/{record_id}",
+   "source": "services/routes/trace/routes.py:261",
+   "active": "A",
+   "calls": 24,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/assistant/suggestions",
+   "source": "services/routes/assistant/routes.py:76",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/fraud/summary",
+   "source": "services/routes/insights/routes.py:73",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/fraud",
+   "source": "services/routes/insights/routes.py:62",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/inbox",
+   "source": "services/routes/insights/routes.py:102",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/review/anomalies",
+   "source": "services/routes/anomalies/routes.py:31",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/close",
+   "source": "services/routes/close/routes.py:34",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/close/{period}",
+   "source": "services/routes/close/routes.py:41",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections",
+   "source": "services/routes/collections/routes.py:62",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/statements",
+   "source": "services/routes/collections/routes.py:128",
+   "active": "A",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/{customerId}",
+   "source": "services/routes/collections/routes.py:79",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/{customerId}/reminder",
+   "source": "services/routes/collections/routes.py:87",
+   "active": "A",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/accounts",
+   "source": "services/routes/accounting/routes.py:93",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/periods",
+   "source": "services/routes/accounting/routes.py:111",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/settlements",
+   "source": "services/routes/accounting/routes.py:1035",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/trial-balance",
+   "source": "services/routes/accounting/routes.py:729",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/profit-and-loss",
+   "source": "services/routes/accounting/routes.py:735",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/journals",
+   "source": "services/routes/accounting/routes.py:949",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/journals/{journal_id}",
+   "source": "services/routes/accounting/routes.py:988",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ledger/allocations",
+   "source": "services/routes/accounting/routes.py:1024",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/chart-of-accounts",
+   "source": "services/routes/accounting/routes.py:1121",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/coa/accounts",
+   "source": "services/routes/accounting/routes.py:1121",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/cost-centres",
+   "source": "services/routes/accounting/routes.py:1159",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/tenants",
+   "source": "services/routes/admin/routes.py:82",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/account-limit-requests",
+   "source": "services/routes/admin/routes.py:107",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/users",
+   "source": "services/routes/admin/routes.py:134",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/company-requests",
+   "source": "services/routes/admin/routes.py:229",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/permissions",
+   "source": "services/routes/admin/routes.py:258",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/platform/notifications",
+   "source": "services/routes/admin/routes.py:275",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions",
+   "source": "services/routes/bank/routes.py:395",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/imports",
+   "source": "services/routes/bank/routes.py:417",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}/match-search",
+   "source": "services/routes/bank/routes.py:675",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}/recorded-documents",
+   "source": "services/routes/bank/routes.py:1187",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/reconciliation/suggestions",
+   "source": "services/routes/bank/routes.py:840",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}",
+   "source": "services/routes/bank/routes.py:1046",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/transactions/{transaction_id}/payment-preview",
+   "source": "services/routes/bank/routes.py:1003",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/bank/reconciliation/periods",
+   "source": "services/routes/bank/routes.py:141",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents",
+   "source": "services/routes/documents/routes.py:198",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/excluded",
+   "source": "services/routes/documents/routes.py:537",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}",
+   "source": "services/routes/documents/routes.py:371",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/file",
+   "source": "services/routes/documents/routes.py:416",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records",
+   "source": "services/routes/documents/routes.py:584",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records/metadata",
+   "source": "services/routes/documents/routes.py:641",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records/{record_id}",
+   "source": "services/routes/documents/routes.py:647",
+   "active": "B",
+   "calls": 12,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/records/{record_id}/amendments",
+   "source": "services/routes/documents/routes.py:672",
+   "active": "B",
+   "calls": 12,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    503,
+    503,
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/extraction",
+   "source": "services/routes/documents/routes.py:899",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/reviews",
+   "source": "services/routes/documents/routes.py:946",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/validation",
+   "source": "services/routes/documents/routes.py:953",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/processing-history",
+   "source": "services/routes/documents/routes.py:990",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/ai-assist",
+   "source": "services/routes/documents/routes.py:1165",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/suggested-fixes",
+   "source": "services/routes/documents/routes.py:1593",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/comments",
+   "source": "services/routes/documents/routes.py:1603",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/reconciliations",
+   "source": "services/routes/documents/routes.py:1616",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/status-history",
+   "source": "services/routes/documents/routes.py:1651",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/supplier-matches",
+   "source": "services/routes/documents/routes.py:1740",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/customer-matches",
+   "source": "services/routes/documents/routes.py:1746",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/versions",
+   "source": "services/routes/documents/routes.py:1769",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/versions/{version_id}/file",
+   "source": "services/routes/documents/routes.py:1775",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/kind-workflow",
+   "source": "services/routes/documents/routes.py:1795",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/products",
+   "source": "services/routes/erp/catalog.py:125",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/products/{product_id}",
+   "source": "services/routes/erp/catalog.py:147",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/catalog",
+   "source": "services/routes/erp/catalog.py:218",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/catalog/{kind}",
+   "source": "services/routes/erp/catalog.py:271",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/catalog/{kind}/{entry_id}",
+   "source": "services/routes/erp/catalog.py:279",
+   "active": "B",
+   "calls": 6,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts",
+   "source": "services/routes/erp/contacts.py:136",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts/balances",
+   "source": "services/routes/erp/contacts.py:203",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts/{contact_id}",
+   "source": "services/routes/erp/contacts.py:251",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/contacts/{contact_id}/history",
+   "source": "services/routes/erp/contacts.py:315",
+   "active": "B",
+   "calls": 8,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/posting-preview",
+   "source": "services/routes/erp/documents.py:1430",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/preview.pdf",
+   "source": "services/routes/erp/documents.py:1345",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    404,
+    404,
+    404,
+    404,
+    422,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/files",
+   "source": "services/routes/erp/documents.py:1466",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/files/{revision}",
+   "source": "services/routes/erp/documents.py:1474",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/posting-accounts",
+   "source": "services/routes/erp/documents.py:1310",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/scanned/{record_id}/post-preview",
+   "source": "services/routes/erp/documents.py:1265",
+   "active": "B",
+   "calls": 12,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    422,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}",
+   "source": "services/routes/erp/documents.py:788",
+   "active": "B",
+   "calls": 6,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200,
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}",
+   "source": "services/routes/erp/documents.py:945",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/history",
+   "source": "services/routes/erp/documents.py:1147",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/sharing-status",
+   "source": "services/routes/erp/sharing.py:56",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/shares",
+   "source": "services/routes/erp/sharing.py:95",
+   "active": "B",
+   "calls": 19,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/public/erp-share/{token}",
+   "source": "services/routes/erp/sharing.py:120",
+   "active": "B",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/myinvois/consolidated",
+   "source": "services/routes/erp/sharing.py:193",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/documents/{document_type}/{document_id}/attachments",
+   "source": "services/routes/erp/attachments.py:156",
+   "active": "B",
+   "calls": 19,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/erp/attachments/{attachment_id}/file",
+   "source": "services/routes/erp/attachments.py:268",
+   "active": "B",
+   "calls": 4,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/jobs",
+   "source": "services/routes/queue/routes.py:5",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/jobs/{job_id}",
+   "source": "services/routes/queue/routes.py:12",
+   "active": "B",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/health",
+   "source": "services/routes/queue/routes.py:21",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/workers",
+   "source": "services/routes/queue/routes.py:54",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/metrics",
+   "source": "services/routes/queue/routes.py:59",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/processing/trends",
+   "source": "services/routes/queue/routes.py:93",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/accounting",
+   "source": "services/routes/reporting/routes.py:7",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/backups",
+   "source": "services/routes/reporting/routes.py:44",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/backups/{backup_id}",
+   "source": "services/routes/reporting/routes.py:50",
+   "active": "B",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports",
+   "source": "services/routes/reporting/routes.py:96",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports/{export_id}/download",
+   "source": "services/routes/reporting/routes.py:109",
+   "active": "B",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports/xlsx",
+   "source": "services/routes/reporting/routes.py:127",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/profit-and-loss",
+   "source": "services/routes/reporting/financial.py:440",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/balance-sheet",
+   "source": "services/routes/reporting/financial.py:444",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/general-ledger",
+   "source": "services/routes/reporting/financial.py:448",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/ageing",
+   "source": "services/routes/reporting/financial.py:455",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/tax-summary",
+   "source": "services/routes/reporting/financial.py:461",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/month-pack",
+   "source": "services/routes/reporting/financial.py:465",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/business-summary",
+   "source": "services/routes/reporting/business_summary.py:302",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/trial-balance",
+   "source": "services/routes/reporting/report_pack.py:663",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/sales-by-customer",
+   "source": "services/routes/reporting/report_pack.py:667",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/purchases-by-supplier",
+   "source": "services/routes/reporting/report_pack.py:673",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/expenses-by-month",
+   "source": "services/routes/reporting/report_pack.py:679",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/comparative-profit-and-loss",
+   "source": "services/routes/reporting/report_pack.py:683",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/cash-flow",
+   "source": "services/routes/reporting/report_pack.py:689",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/bank-reconciliation",
+   "source": "services/routes/reporting/report_pack.py:693",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/financial/bank-accounts",
+   "source": "services/routes/reporting/report_pack.py:711",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/lists/{report}",
+   "source": "services/routes/reporting/list_reports.py:325",
+   "active": "B",
+   "calls": 6,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    422,
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/overview",
+   "source": "services/routes/insights/reports.py:34",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/commentary",
+   "source": "services/routes/insights/reports.py:42",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/{contact_id}/statement",
+   "source": "services/routes/reporting/statement.py:339",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    422,
+    422,
+    422,
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/evaluation/latest",
+   "source": "services/routes/reporting/evaluation.py:66",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/reports/workload",
+   "source": "services/routes/reporting/workload.py:247",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/accountant/inbox",
+   "source": "services/routes/review/routes.py:6",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/accountant/batches/{batch_id}",
+   "source": "services/routes/review/routes.py:30",
+   "active": "B",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/notifications",
+   "source": "services/routes/review/routes.py:53",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/workload",
+   "source": "services/routes/review/routes.py:67",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/review/lanes",
+   "source": "services/routes/review/lanes.py:84",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/posting-preview",
+   "source": "services/routes/review/posting_preview.py:50",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/documents/{document_id}/account-suggestions",
+   "source": "services/routes/review/account_suggestions.py:64",
+   "active": "B",
+   "calls": 8,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    403,
+    403,
+    403,
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/me",
+   "source": "services/routes/security/routes.py:249",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/sessions",
+   "source": "services/routes/security/routes.py:345",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/authorize",
+   "source": "services/routes/security/routes.py:495",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/auth/reset-status",
+   "source": "services/routes/security/routes.py:555",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    401
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/mfa-recovery-requests",
+   "source": "services/routes/security/routes.py:638",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/exceptions",
+   "source": "services/routes/validation/routes.py:6",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/validation-rules",
+   "source": "services/routes/validation/routes.py:25",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/workspace/navigation",
+   "source": "services/routes/workspace/routes.py:82",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/audit",
+   "source": "services/routes/workspace/routes.py:143",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/ai-audit",
+   "source": "services/routes/workspace/routes.py:171",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/settings",
+   "source": "services/routes/workspace/routes.py:217",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/settings/company-profile",
+   "source": "services/routes/workspace/routes.py:28",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/health",
+   "source": "services/routes/workspace/routes.py:260",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/suppliers",
+   "source": "services/routes/workspace/routes.py:265",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/supplier-memory",
+   "source": "services/routes/workspace/routes.py:291",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/document-tags",
+   "source": "services/routes/workspace/routes.py:315",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/saved-filters",
+   "source": "services/routes/workspace/routes.py:335",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/customers",
+   "source": "services/routes/workspace/routes.py:386",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/custom-fields",
+   "source": "services/routes/workspace/routes.py:398",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/demo-datasets/{dataset_id}/catalog",
+   "source": "services/routes/demo/routes.py:29",
+   "active": "B",
+   "calls": 2,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/demo-datasets/{dataset_id}/accuracy-preview",
+   "source": "services/routes/demo/routes.py:48",
+   "active": "B",
+   "calls": 2,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/tasks",
+   "source": "services/routes/effort/routes.py:69",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/files/{sample_file}",
+   "source": "services/routes/effort/routes.py:89",
+   "active": "B",
+   "calls": 2,
+   "confirmed": false,
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/results",
+   "source": "services/routes/effort/routes.py:188",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/effort-study/results.csv",
+   "source": "services/routes/effort/routes.py:194",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/contacts/import/template",
+   "source": "services/routes/imports/routes.py:93",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/chart-of-accounts/import/template",
+   "source": "services/routes/imports/routes.py:93",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/opening-balances/import/template",
+   "source": "services/routes/imports/routes.py:93",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/home/summary",
+   "source": "services/routes/home/routes.py:283",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search",
+   "source": "services/routes/search/routes.py:52",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/trace/{record_type}/{record_id}",
+   "source": "services/routes/trace/routes.py:261",
+   "active": "B",
+   "calls": 24,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/assistant/suggestions",
+   "source": "services/routes/assistant/routes.py:76",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    403
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/fraud/summary",
+   "source": "services/routes/insights/routes.py:73",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/insights/fraud",
+   "source": "services/routes/insights/routes.py:62",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/inbox",
+   "source": "services/routes/insights/routes.py:102",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/review/anomalies",
+   "source": "services/routes/anomalies/routes.py:31",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    404
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/close",
+   "source": "services/routes/close/routes.py:34",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/close/{period}",
+   "source": "services/routes/close/routes.py:41",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    200,
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections",
+   "source": "services/routes/collections/routes.py:62",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    200
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/statements",
+   "source": "services/routes/collections/routes.py:128",
+   "active": "B",
+   "calls": 1,
+   "confirmed": "no path ids",
+   "verdict": "no C data",
+   "statuses": [
+    422
+   ],
+   "own_data": false,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/{customerId}",
+   "source": "services/routes/collections/routes.py:79",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/collections/{customerId}/reminder",
+   "source": "services/routes/collections/routes.py:87",
+   "active": "B",
+   "calls": 4,
+   "confirmed": true,
+   "verdict": "no C data",
+   "statuses": [
+    404,
+    404
+   ],
+   "own_data": true,
+   "leaks": [],
+   "echoes": []
+  }
+ ],
+ "writes": [
+  {
+   "method": "POST",
+   "path": "/api/ledger/accounts",
+   "source": "services/routes/accounting/routes.py:99",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/periods",
+   "source": "services/routes/accounting/routes.py:117",
+   "statuses": [
+    201
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/periods/{id}/close",
+   "source": "services/routes/accounting/routes.py:153",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/periods/{id}/reopen",
+   "source": "services/routes/accounting/routes.py:159",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/journals",
+   "source": "services/routes/accounting/routes.py:168",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/journals/from-supplier-bill/{record_id}",
+   "source": "services/routes/accounting/routes.py:244",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/journals/from-customer-invoice/{record_id}",
+   "source": "services/routes/accounting/routes.py:588",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/journals/from-adjustment/{record_id}",
+   "source": "services/routes/accounting/routes.py:616",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/journals/{journal_id}/reverse",
+   "source": "services/routes/accounting/routes.py:641",
+   "statuses": [
+    409,
+    409
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/settlements",
+   "source": "services/routes/accounting/routes.py:668",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/settlements/from-bank/{transaction_id}",
+   "source": "services/routes/accounting/routes.py:683",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/allocations",
+   "source": "services/routes/accounting/routes.py:1045",
+   "statuses": [
+    409
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/allocations/{allocation_id}/reverse",
+   "source": "services/routes/accounting/routes.py:1080",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/ledger/journals/from-supplier-payment/{transaction_id}",
+   "source": "services/routes/accounting/routes.py:427",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/chart-of-accounts",
+   "source": "services/routes/accounting/routes.py:1129",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/chart-of-accounts/{account_id}",
+   "source": "services/routes/accounting/routes.py:1138",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/chart-of-accounts/{account_id}",
+   "source": "services/routes/accounting/routes.py:1150",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/cost-centres",
+   "source": "services/routes/accounting/routes.py:1165",
+   "statuses": [
+    201
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/cost-centres/{cost_centre_id}",
+   "source": "services/routes/accounting/routes.py:1172",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/cost-centres/{cost_centre_id}",
+   "source": "services/routes/accounting/routes.py:1181",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/tenants/{tenant_id}/status",
+   "source": "services/routes/admin/routes.py:88",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/tenants/{tenant_id}/limit",
+   "source": "services/routes/admin/routes.py:96",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/account-limit-requests",
+   "source": "services/routes/admin/routes.py:114",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/account-limit-requests/{request_id}/review",
+   "source": "services/routes/admin/routes.py:123",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/users/invitations",
+   "source": "services/routes/admin/routes.py:141",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/users/{user_id}/status",
+   "source": "services/routes/admin/routes.py:159",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/users/{user_id}/credentials",
+   "source": "services/routes/admin/routes.py:173",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/users/{user_id}/resend-invitation",
+   "source": "services/routes/admin/routes.py:190",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/tenants/{tenant_id}/users",
+   "source": "services/routes/admin/routes.py:149",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/company-requests",
+   "source": "services/routes/admin/routes.py:213",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/company-requests/{request_id}/approve",
+   "source": "services/routes/admin/routes.py:235",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/company-requests/{request_id}/reject",
+   "source": "services/routes/admin/routes.py:248",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/users/{user_id}/permissions",
+   "source": "services/routes/admin/routes.py:264",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/platform/notifications",
+   "source": "services/routes/admin/routes.py:281",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/imports",
+   "source": "services/routes/bank/routes.py:524",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank-imports/{import_id}/confirm",
+   "source": "services/routes/bank/routes.py:564",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank-imports/{import_id}/discard",
+   "source": "services/routes/bank/routes.py:593",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/reconciliation/candidates",
+   "source": "services/routes/bank/routes.py:659",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/transactions/{transaction_id}/match-many",
+   "source": "services/routes/bank/routes.py:789",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/transactions/{transaction_id}/match-document",
+   "source": "services/routes/bank/routes.py:1217",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/transactions/{transaction_id}/unmatch-document",
+   "source": "services/routes/bank/routes.py:1256",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/reconciliation/decisions",
+   "source": "services/routes/bank/routes.py:876",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/reconciliation/candidates/{candidate_id}/decision",
+   "source": "services/routes/bank/routes.py:998",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/bank/transactions/{transaction_id}",
+   "source": "services/routes/bank/routes.py:1067",
+   "statuses": [
+    409,
+    409
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/transactions/{transaction_id}/coding",
+   "source": "services/routes/bank/routes.py:1083",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/transactions/{transaction_id}/record-expense",
+   "source": "services/routes/bank/routes.py:738",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/transactions/{transaction_id}/post-payment",
+   "source": "services/routes/bank/routes.py:777",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank-transactions/{transaction_id}/coding",
+   "source": "services/routes/bank/routes.py:1083",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/bank/transactions/{transaction_id}/coding",
+   "source": "services/routes/bank/routes.py:1128",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/bank-transactions/{transaction_id}/coding",
+   "source": "services/routes/bank/routes.py:1128",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/reconciliation/periods",
+   "source": "services/routes/bank/routes.py:129",
+   "statuses": [
+    201
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/reconciliation/periods/{period_id}/complete",
+   "source": "services/routes/bank/routes.py:148",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/bank/reconciliation/periods/{period_id}/reopen",
+   "source": "services/routes/bank/routes.py:162",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/documents/{document_id}/status",
+   "source": "services/routes/documents/routes.py:462",
+   "statuses": [
+    405,
+    405
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/retry",
+   "source": "services/routes/documents/routes.py:466",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/documents/{document_id}",
+   "source": "services/routes/documents/routes.py:557",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/exclude",
+   "source": "services/routes/idempotency.py:497",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/restore",
+   "source": "services/routes/documents/routes.py:520",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/records/{record_id}/support-view",
+   "source": "services/routes/documents/routes.py:682",
+   "statuses": [
+    403,
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents",
+   "source": "services/routes/documents/routes.py:695",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/records/from-document/{document_id}",
+   "source": "services/routes/idempotency.py:779",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/ai-assist",
+   "source": "services/routes/documents/routes.py:1120",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/ai-assist/decision",
+   "source": "services/routes/documents/routes.py:1190",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/documents/{document_id}/extraction/{field_key}",
+   "source": "services/routes/documents/routes.py:1030",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/documents/{document_id}/line-items/{line_item_id}/{field_key}",
+   "source": "services/routes/documents/routes.py:1261",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/line-items",
+   "source": "services/routes/documents/routes.py:1211",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/records/{record_id}/amendments",
+   "source": "services/routes/documents/routes.py:1308",
+   "statuses": [
+    503,
+    503
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/revalidate",
+   "source": "services/routes/documents/routes.py:1358",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/documents/{document_id}/kind",
+   "source": "services/routes/documents/routes.py:1369",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/validation-review",
+   "source": "services/routes/documents/routes.py:1324",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/draft",
+   "source": "services/routes/documents/routes.py:1397",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/review/bulk-submit",
+   "source": "services/routes/idempotency.py:1583",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/review/bulk-decision",
+   "source": "services/routes/idempotency.py:1588",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/review",
+   "source": "services/routes/idempotency.py:1437",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/review/decision",
+   "source": "services/routes/idempotency.py:1463",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/comments",
+   "source": "services/routes/documents/routes.py:1609",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/reconciliations",
+   "source": "services/routes/documents/routes.py:1627",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/tags/{tag_id}",
+   "source": "services/routes/documents/routes.py:1642",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/workload",
+   "source": "services/routes/documents/routes.py:1720",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/documents/{document_id}/workload",
+   "source": "services/routes/documents/routes.py:1733",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/versions",
+   "source": "services/routes/documents/routes.py:1752",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/bulk-action",
+   "source": "services/routes/documents/routes.py:1815",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/products",
+   "source": "services/routes/erp/catalog.py:190",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/erp/products/{product_id}",
+   "source": "services/routes/erp/catalog.py:196",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/erp/products/{product_id}",
+   "source": "services/routes/erp/catalog.py:203",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/catalog/{kind}",
+   "source": "services/routes/erp/catalog.py:510",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/erp/catalog/{kind}/{entry_id}",
+   "source": "services/routes/erp/catalog.py:517",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/erp/catalog/{kind}/{entry_id}",
+   "source": "services/routes/erp/catalog.py:525",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/contacts",
+   "source": "services/routes/erp/contacts.py:159",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/erp/contacts/{contact_id}",
+   "source": "services/routes/erp/contacts.py:261",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/erp/contacts/{contact_id}",
+   "source": "services/routes/erp/contacts.py:306",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/contacts/{contact_id}/reactivate",
+   "source": "services/routes/erp/contacts.py:311",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/checks",
+   "source": "services/routes/erp/checks.py:494",
+   "statuses": [
+    422,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/delivery-order/{document_id}/delivered",
+   "source": "services/routes/idempotency.py:1401",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/preview.pdf",
+   "source": "services/routes/erp/documents.py:1366",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/erp/posting-accounts",
+   "source": "services/routes/erp/documents.py:1323",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/scanned/post-bulk",
+   "source": "services/routes/idempotency.py:1245",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/scanned/{record_id}/post",
+   "source": "services/routes/idempotency.py:1237",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}",
+   "source": "services/routes/idempotency.py:879",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/erp/documents/{document_type}/{document_id}",
+   "source": "services/routes/erp/documents.py:952",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/erp/documents/{document_type}/{document_id}",
+   "source": "services/routes/erp/documents.py:996",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/{document_id}/transition",
+   "source": "services/routes/idempotency.py:1011",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/{document_id}/duplicate",
+   "source": "services/routes/idempotency.py:1110",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/{document_id}/transfer",
+   "source": "services/routes/idempotency.py:1118",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/{document_id}/shares",
+   "source": "services/routes/erp/sharing.py:73",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/shares/{share_id}/revoke",
+   "source": "services/routes/erp/sharing.py:107",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/myinvois/consolidated",
+   "source": "services/routes/erp/sharing.py:148",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/{document_id}/attachments",
+   "source": "services/routes/erp/attachments.py:195",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/erp/documents/{document_type}/{document_id}/attachments/link",
+   "source": "services/routes/erp/attachments.py:239",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/erp/attachments/{attachment_id}",
+   "source": "services/routes/erp/attachments.py:300",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/backups",
+   "source": "services/routes/reporting/routes.py:38",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/exports",
+   "source": "services/routes/reporting/routes.py:89",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/workload/review-sessions",
+   "source": "services/routes/reporting/workload.py:260",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/read-again",
+   "source": "services/routes/review/routes.py:77",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/accountant/batches",
+   "source": "services/routes/review/routes.py:17",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/accountant/batches/{batch_id}/cancel",
+   "source": "services/routes/review/routes.py:38",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/review-reminders",
+   "source": "services/routes/review/routes.py:46",
+   "statuses": [
+    503
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/notifications/{notification_id}/read",
+   "source": "services/routes/review/routes.py:59",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/review/bulk-submit",
+   "source": "services/routes/idempotency.py:240",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/review/bulk-approve",
+   "source": "services/routes/idempotency.py:244",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/documents/{document_id}/account-suggestions/apply",
+   "source": "services/routes/review/account_suggestions.py:72",
+   "statuses": [
+    403,
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/auth/profile",
+   "source": "services/routes/security/routes.py:158",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/login",
+   "source": "services/routes/security/routes.py:168",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/resend-mfa",
+   "source": "services/routes/security/routes.py:351",
+   "statuses": [
+    400
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/verify-mfa",
+   "source": "services/routes/security/routes.py:385",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/backup-codes",
+   "source": "services/routes/security/routes.py:253",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/recover-authenticator",
+   "source": "services/routes/security/routes.py:263",
+   "statuses": [
+    400
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/refresh",
+   "source": "services/routes/security/routes.py:469",
+   "statuses": [
+    401
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/logout",
+   "source": "services/routes/security/routes.py:487",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/forgot-password",
+   "source": "services/routes/security/routes.py:511",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/verify-reset-code",
+   "source": "services/routes/security/routes.py:534",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/reset-password",
+   "source": "services/routes/security/routes.py:563",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/change-password",
+   "source": "services/routes/security/routes.py:578",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/mfa-recovery-requests",
+   "source": "services/routes/security/routes.py:593",
+   "statuses": [
+    400
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/mfa-recovery-requests/lost-authenticator",
+   "source": "services/routes/security/routes.py:614",
+   "statuses": [
+    400
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/admin/mfa-recovery-requests/{request_id}/approve",
+   "source": "services/routes/security/routes.py:648",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/activate",
+   "source": "services/routes/security/routes.py:664",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/validation-rules",
+   "source": "services/routes/validation/routes.py:35",
+   "statuses": [
+    200
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/exceptions/{exception_id}/assign",
+   "source": "services/routes/validation/routes.py:48",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/exceptions/{exception_id}/resolve",
+   "source": "services/routes/validation/routes.py:60",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/support-sessions",
+   "source": "services/routes/workspace/routes.py:102",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/support-sessions/{session_id}",
+   "source": "services/routes/workspace/routes.py:129",
+   "statuses": [
+    403
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PUT",
+   "path": "/api/settings",
+   "source": "services/routes/workspace/routes.py:236",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/settings/company-profile",
+   "source": "services/routes/workspace/routes.py:48",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/suppliers",
+   "source": "services/routes/workspace/routes.py:284",
+   "statuses": [
+    201
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/supplier-memory/{memory_id}",
+   "source": "services/routes/workspace/routes.py:303",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/document-tags",
+   "source": "services/routes/workspace/routes.py:321",
+   "statuses": [
+    201
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/document-tags/{tag_id}",
+   "source": "services/routes/workspace/routes.py:327",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/saved-filters",
+   "source": "services/routes/workspace/routes.py:341",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/saved-filters/{filter_id}",
+   "source": "services/routes/workspace/routes.py:347",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/supplier-matches/{match_id}",
+   "source": "services/routes/workspace/routes.py:355",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/customer-matches/{match_id}",
+   "source": "services/routes/workspace/routes.py:363",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/record-amendments/{amendment_id}/decision",
+   "source": "services/routes/workspace/routes.py:371",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/customers",
+   "source": "services/routes/workspace/routes.py:379",
+   "statuses": [
+    201
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/custom-fields",
+   "source": "services/routes/workspace/routes.py:392",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/effort-study/sessions",
+   "source": "services/routes/effort/routes.py:115",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/import",
+   "source": "services/routes/imports/routes.py:103",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/contacts/import/confirm",
+   "source": "services/routes/imports/routes.py:111",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/chart-of-accounts/import",
+   "source": "services/routes/imports/routes.py:103",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/chart-of-accounts/import/confirm",
+   "source": "services/routes/imports/routes.py:111",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/opening-balances/import",
+   "source": "services/routes/imports/routes.py:103",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/opening-balances/import/confirm",
+   "source": "services/routes/imports/routes.py:111",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/assistant/ask",
+   "source": "services/routes/assistant/routes.py:67",
+   "statuses": [
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/insights/fraud/{documentId}/acknowledge",
+   "source": "services/routes/insights/routes.py:80",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/inbox/{item_id}/dismiss",
+   "source": "services/routes/insights/routes.py:109",
+   "statuses": [
+    404,
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/review/anomalies/{finding_id}/decision",
+   "source": "services/routes/anomalies/routes.py:41",
+   "statuses": [
+    404
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/close/{period}/sign-off",
+   "source": "services/routes/close/routes.py:48",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  },
+  {
+   "method": "POST",
+   "path": "/api/collections/{customerId}/notes",
+   "source": "services/routes/collections/routes.py:115",
+   "statuses": [
+    422,
+    422
+   ],
+   "leaks": [],
+   "verdict": "no C data"
+  }
+ ]
+}

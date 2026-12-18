@@ -1,0 +1,823 @@
+{
+ "registered_route_methods": 321,
+ "request_field": [
+  {
+   "route": "PATCH /api/tenants/{tenant_id}/status",
+   "source": "services/routes/admin/routes.py:88",
+   "fields": [
+    [
+     "path",
+     "tenant_id"
+    ]
+   ]
+  },
+  {
+   "route": "PATCH /api/tenants/{tenant_id}/limit",
+   "source": "services/routes/admin/routes.py:96",
+   "fields": [
+    [
+     "path",
+     "tenant_id"
+    ]
+   ]
+  },
+  {
+   "route": "GET /api/users",
+   "source": "services/routes/admin/routes.py:134",
+   "fields": [
+    [
+     "query",
+     "tenant_id"
+    ]
+   ]
+  },
+  {
+   "route": "POST /api/tenants/{tenant_id}/users",
+   "source": "services/routes/admin/routes.py:149",
+   "fields": [
+    [
+     "path",
+     "tenant_id"
+    ]
+   ]
+  },
+  {
+   "route": "POST /api/company-requests",
+   "source": "services/routes/admin/routes.py:213",
+   "fields": [
+    [
+     "body",
+     "CompanyInput.company"
+    ]
+   ]
+  },
+  {
+   "route": "GET /api/records/metadata",
+   "source": "services/routes/documents/routes.py:641",
+   "fields": [
+    [
+     "query",
+     "tenant_id"
+    ]
+   ]
+  },
+  {
+   "route": "POST /api/support-sessions",
+   "source": "services/routes/workspace/routes.py:102",
+   "fields": [
+    [
+     "body",
+     "SupportSessionInput.tenantId"
+    ]
+   ]
+  }
+ ],
+ "no_session_lookup": [
+  {
+   "route": "POST /api/company-requests",
+   "source": "services/routes/admin/routes.py:213",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/bank/reconciliation/candidates/{candidate_id}/decision",
+   "source": "services/routes/bank/routes.py:998",
+   "delegates_to": [
+    "decide_reconciliation"
+   ]
+  },
+  {
+   "route": "DELETE /api/bank/transactions/{transaction_id}/coding",
+   "source": "services/routes/bank/routes.py:1128",
+   "delegates_to": [
+    "code_bank_transaction"
+   ]
+  },
+  {
+   "route": "DELETE /api/bank-transactions/{transaction_id}/coding",
+   "source": "services/routes/bank/routes.py:1128",
+   "delegates_to": [
+    "code_bank_transaction"
+   ]
+  },
+  {
+   "route": "GET /api/documents/{document_id}/reviews",
+   "source": "services/routes/documents/routes.py:946",
+   "delegates_to": [
+    "_authorised_document"
+   ]
+  },
+  {
+   "route": "GET /api/documents/{document_id}/validation",
+   "source": "services/routes/documents/routes.py:953",
+   "delegates_to": [
+    "_authorised_document"
+   ]
+  },
+  {
+   "route": "GET /api/documents/{document_id}/processing-history",
+   "source": "services/routes/documents/routes.py:990",
+   "delegates_to": [
+    "_authorised_document"
+   ]
+  },
+  {
+   "route": "DELETE /api/erp/contacts/{contact_id}",
+   "source": "services/routes/erp/contacts.py:306",
+   "delegates_to": [
+    "_set_active"
+   ]
+  },
+  {
+   "route": "POST /api/erp/contacts/{contact_id}/reactivate",
+   "source": "services/routes/erp/contacts.py:311",
+   "delegates_to": [
+    "_set_active"
+   ]
+  },
+  {
+   "route": "GET /api/public/erp-share/{token}",
+   "source": "services/routes/erp/sharing.py:120",
+   "delegates_to": []
+  },
+  {
+   "route": "GET /api/reports/financial/profit-and-loss",
+   "source": "services/routes/reporting/financial.py:440",
+   "delegates_to": [
+    "_report"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/balance-sheet",
+   "source": "services/routes/reporting/financial.py:444",
+   "delegates_to": [
+    "_report"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/general-ledger",
+   "source": "services/routes/reporting/financial.py:448",
+   "delegates_to": [
+    "_report"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/ageing",
+   "source": "services/routes/reporting/financial.py:455",
+   "delegates_to": [
+    "_report"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/tax-summary",
+   "source": "services/routes/reporting/financial.py:461",
+   "delegates_to": [
+    "_report"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/trial-balance",
+   "source": "services/routes/reporting/report_pack.py:663",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/sales-by-customer",
+   "source": "services/routes/reporting/report_pack.py:667",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/purchases-by-supplier",
+   "source": "services/routes/reporting/report_pack.py:673",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/expenses-by-month",
+   "source": "services/routes/reporting/report_pack.py:679",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/comparative-profit-and-loss",
+   "source": "services/routes/reporting/report_pack.py:683",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/cash-flow",
+   "source": "services/routes/reporting/report_pack.py:689",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/financial/bank-reconciliation",
+   "source": "services/routes/reporting/report_pack.py:693",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "GET /api/reports/lists/{report}",
+   "source": "services/routes/reporting/list_reports.py:325",
+   "delegates_to": [
+    "_respond"
+   ]
+  },
+  {
+   "route": "POST /api/auth/resend-mfa",
+   "source": "services/routes/security/routes.py:351",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/recover-authenticator",
+   "source": "services/routes/security/routes.py:263",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/refresh",
+   "source": "services/routes/security/routes.py:469",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/logout",
+   "source": "services/routes/security/routes.py:487",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/forgot-password",
+   "source": "services/routes/security/routes.py:511",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/verify-reset-code",
+   "source": "services/routes/security/routes.py:534",
+   "delegates_to": []
+  },
+  {
+   "route": "GET /api/auth/reset-status",
+   "source": "services/routes/security/routes.py:555",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/reset-password",
+   "source": "services/routes/security/routes.py:563",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/mfa-recovery-requests/lost-authenticator",
+   "source": "services/routes/security/routes.py:614",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/auth/activate",
+   "source": "services/routes/security/routes.py:664",
+   "delegates_to": []
+  },
+  {
+   "route": "GET /api/health",
+   "source": "services/routes/workspace/routes.py:260",
+   "delegates_to": []
+  },
+  {
+   "route": "POST /api/contacts/import",
+   "source": "services/routes/imports/routes.py:103",
+   "delegates_to": [
+    "_upload"
+   ]
+  },
+  {
+   "route": "POST /api/contacts/import/confirm",
+   "source": "services/routes/imports/routes.py:111",
+   "delegates_to": [
+    "_upload"
+   ]
+  },
+  {
+   "route": "POST /api/chart-of-accounts/import",
+   "source": "services/routes/imports/routes.py:103",
+   "delegates_to": [
+    "_upload"
+   ]
+  },
+  {
+   "route": "POST /api/chart-of-accounts/import/confirm",
+   "source": "services/routes/imports/routes.py:111",
+   "delegates_to": [
+    "_upload"
+   ]
+  },
+  {
+   "route": "POST /api/opening-balances/import",
+   "source": "services/routes/imports/routes.py:103",
+   "delegates_to": [
+    "_upload"
+   ]
+  },
+  {
+   "route": "POST /api/opening-balances/import/confirm",
+   "source": "services/routes/imports/routes.py:111",
+   "delegates_to": [
+    "_upload"
+   ]
+  }
+ ],
+ "fail_open_queries": [
+  {
+   "source": "main.py:290",
+   "function": "_support_session_for_request",
+   "routes": []
+  },
+  {
+   "source": "main.py:977",
+   "function": "_authorised_document",
+   "routes": []
+  },
+  {
+   "source": "services/routes/admin/routes.py:111",
+   "function": "list_account_limit_requests",
+   "routes": [
+    "GET /api/account-limit-requests"
+   ]
+  },
+  {
+   "source": "services/routes/admin/routes.py:138",
+   "function": "list_users",
+   "routes": [
+    "GET /api/users"
+   ]
+  },
+  {
+   "source": "services/routes/bank/routes.py:407",
+   "function": "list_bank_transactions",
+   "routes": [
+    "GET /api/bank/transactions"
+   ]
+  },
+  {
+   "source": "services/routes/bank/routes.py:422",
+   "function": "list_bank_imports",
+   "routes": [
+    "GET /api/bank/imports"
+   ]
+  },
+  {
+   "source": "services/routes/bank/routes.py:848",
+   "function": "list_reconciliation_suggestions",
+   "routes": [
+    "GET /api/bank/reconciliation/suggestions"
+   ]
+  },
+  {
+   "source": "services/routes/bank/routes.py:1051",
+   "function": "get_bank_transaction",
+   "routes": [
+    "GET /api/bank/transactions/{transaction_id}"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:212",
+   "function": "list_documents",
+   "routes": [
+    "GET /api/documents"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:380",
+   "function": "get_document_detail",
+   "routes": [
+    "GET /api/documents/{document_id}"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:406",
+   "function": "_readable_detail",
+   "routes": []
+  },
+  {
+   "source": "services/routes/documents/routes.py:424",
+   "function": "get_document_file",
+   "routes": [
+    "GET /api/documents/{document_id}/file"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:596",
+   "function": "list_records",
+   "routes": [
+    "GET /api/records"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:608",
+   "function": "list_records",
+   "routes": [
+    "GET /api/records"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:644",
+   "function": "record_metadata",
+   "routes": [
+    "GET /api/records/metadata"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:651",
+   "function": "get_record",
+   "routes": [
+    "GET /api/records/{record_id}"
+   ]
+  },
+  {
+   "source": "services/routes/documents/routes.py:678",
+   "function": "get_record_amendments",
+   "routes": [
+    "GET /api/records/{record_id}/amendments"
+   ]
+  },
+  {
+   "source": "services/routes/queue/routes.py:9",
+   "function": "list_processing_jobs",
+   "routes": [
+    "GET /api/processing/jobs"
+   ]
+  },
+  {
+   "source": "services/routes/queue/routes.py:30",
+   "function": "processing_health",
+   "routes": [
+    "GET /api/processing/health"
+   ]
+  },
+  {
+   "source": "services/routes/queue/routes.py:51",
+   "function": "processing_health",
+   "routes": [
+    "GET /api/processing/health"
+   ]
+  },
+  {
+   "source": "services/routes/queue/routes.py:68",
+   "function": "processing_metrics",
+   "routes": [
+    "GET /api/processing/metrics"
+   ]
+  },
+  {
+   "source": "services/routes/queue/routes.py:75",
+   "function": "processing_metrics",
+   "routes": [
+    "GET /api/processing/metrics"
+   ]
+  },
+  {
+   "source": "services/routes/queue/routes.py:105",
+   "function": "processing_trends",
+   "routes": [
+    "GET /api/processing/trends"
+   ]
+  },
+  {
+   "source": "services/routes/validation/routes.py:22",
+   "function": "list_exceptions",
+   "routes": [
+    "GET /api/exceptions"
+   ]
+  },
+  {
+   "source": "services/routes/workspace/routes.py:164",
+   "function": "list_audit",
+   "routes": [
+    "GET /api/audit"
+   ]
+  },
+  {
+   "source": "services/routes/workspace/routes.py:167",
+   "function": "list_audit",
+   "routes": [
+    "GET /api/audit"
+   ]
+  },
+  {
+   "source": "services/routes/workspace/routes.py:181",
+   "function": "list_ai_audit",
+   "routes": [
+    "GET /api/ai-audit"
+   ]
+  }
+ ],
+ "company_from_row": [
+  {
+   "source": "main.py:303",
+   "function": "_audit_support_read",
+   "row": "support_session"
+  },
+  {
+   "source": "main.py:823",
+   "function": "api_user",
+   "row": "row"
+  },
+  {
+   "source": "main.py:823",
+   "function": "api_user",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/accounting/routes.py:723",
+   "function": "mark_bank_line_matched",
+   "row": "bank"
+  },
+  {
+   "source": "services/routes/accounting/routes.py:1059",
+   "function": "create_allocation",
+   "row": "bank"
+  },
+  {
+   "source": "services/routes/admin/routes.py:112",
+   "function": "list_account_limit_requests",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/admin/routes.py:121",
+   "function": "create_account_limit_request",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/admin/routes.py:130",
+   "function": "review_account_limit_request",
+   "row": "item"
+  },
+  {
+   "source": "services/routes/admin/routes.py:199",
+   "function": "resend_invitation",
+   "row": "target"
+  },
+  {
+   "source": "services/routes/admin/routes.py:207",
+   "function": "resend_invitation",
+   "row": "target"
+  },
+  {
+   "source": "services/routes/admin/routes.py:210",
+   "function": "resend_invitation",
+   "row": "target"
+  },
+  {
+   "source": "services/routes/admin/routes.py:271",
+   "function": "set_user_permission",
+   "row": "target"
+  },
+  {
+   "source": "services/routes/bank/routes.py:113",
+   "function": "_period_result",
+   "row": "period"
+  },
+  {
+   "source": "services/routes/bank/routes.py:202",
+   "function": "_calculate_bank_transaction_anomaly",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:259",
+   "function": "_save_bank_transaction_anomaly",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:275",
+   "function": "_bank_transaction_anomaly",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:307",
+   "function": "_bank_candidates",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:347",
+   "function": "_bank_transaction_response",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:363",
+   "function": "_bank_transaction_response",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:700",
+   "function": "_existing_bank_settlement",
+   "row": "bank"
+  },
+  {
+   "source": "services/routes/bank/routes.py:721",
+   "function": "_statement_catalog_account",
+   "row": "bank"
+  },
+  {
+   "source": "services/routes/bank/routes.py:1063",
+   "function": "get_bank_transaction",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/bank/routes.py:1181",
+   "function": "_recorded_document_problem",
+   "row": "bank"
+  },
+  {
+   "source": "services/routes/documents/routes.py:328",
+   "function": "list_documents",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/documents/routes.py:383",
+   "function": "get_document_detail",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/documents/routes.py:410",
+   "function": "_readable_detail",
+   "row": "named"
+  },
+  {
+   "source": "services/routes/documents/routes.py:627",
+   "function": "list_records",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/documents/routes.py:645",
+   "function": "record_metadata",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/documents/routes.py:670",
+   "function": "get_record",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/documents/routes.py:692",
+   "function": "support_view",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/documents/routes.py:693",
+   "function": "support_view",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/documents/routes.py:776",
+   "function": "upload_document",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/documents/routes.py:897",
+   "function": "standardise_document",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/documents/routes.py:1426",
+   "function": "_require_approvable_document",
+   "row": "document"
+  },
+  {
+   "source": "services/routes/documents/routes.py:1432",
+   "function": "_require_approvable_document",
+   "row": "document"
+  },
+  {
+   "source": "services/routes/erp/documents.py:327",
+   "function": "_dto",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:334",
+   "function": "_dto",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:351",
+   "function": "_contact_code",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:353",
+   "function": "_contact_code",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:386",
+   "function": "_possible_duplicates",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:401",
+   "function": "_detail",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:404",
+   "function": "_detail",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:406",
+   "function": "_detail",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:410",
+   "function": "_detail",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:430",
+   "function": "_contact_for_print",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:433",
+   "function": "_contact_for_print",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:460",
+   "function": "_print_data",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:463",
+   "function": "_print_data",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:482",
+   "function": "_print_data",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:509",
+   "function": "_render",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:523",
+   "function": "_store_copy",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:525",
+   "function": "_store_copy",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:527",
+   "function": "_store_copy",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/erp/documents.py:536",
+   "function": "_store_copy",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/queue/routes.py:10",
+   "function": "list_processing_jobs",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/queue/routes.py:19",
+   "function": "get_processing_job",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/validation/routes.py:23",
+   "function": "list_exceptions",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/workspace/routes.py:122",
+   "function": "create_support_session",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/workspace/routes.py:139",
+   "function": "revoke_support_session",
+   "row": "row"
+  },
+  {
+   "source": "services/routes/workspace/routes.py:168",
+   "function": "list_audit",
+   "row": "r"
+  },
+  {
+   "source": "services/routes/workspace/routes.py:168",
+   "function": "list_audit",
+   "row": "r"
+  }
+ ]
+}
