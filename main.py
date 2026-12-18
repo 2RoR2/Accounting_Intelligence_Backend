@@ -145,6 +145,8 @@ class RequestGuard:
         scope.setdefault("state", {})["request_id"] = request_id
         token = _request_scope.set(scope)
         started = False
+        over_cap: list[HTTPException] = []  # the 413 raised when a streamed body passes the cap
+        replaced = False
 
         async def send_with_id(message):
             nonlocal started
@@ -153,15 +155,27 @@ class RequestGuard:
                 MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
             await send(message)
 
+        async def send_or_refuse(message):
+            # Starlette 1.x reads the body for BaseHTTPMiddleware inside an anyio task group, which wraps the 413
+            # raised in receive() in an ExceptionGroup; FastAPI then answers a plain 400. Send the refusal instead.
+            nonlocal replaced
+            if replaced:
+                return
+            if over_cap and not started and message["type"] == "http.response.start":
+                replaced = True
+                await _refusal_response(over_cap[0])(scope, receive, send_with_id)
+                return
+            await send_with_id(message)
+
         try:
             limit = max_request_bytes()
             if limit:
                 declared = Headers(scope=scope).get("content-length", "")
                 if declared.isdigit() and int(declared) > limit:
                     return await self._too_large(scope, receive, send_with_id, limit, "declared_length")
-                receive = self._capped(scope, receive, limit)
+                receive = self._capped(scope, receive, limit, over_cap)
             try:
-                await self.app(scope, receive, send_with_id)
+                await self.app(scope, receive, send_or_refuse)
             except HTTPException as exc:
                 if started or exc.status_code != 413:
                     raise
@@ -170,7 +184,7 @@ class RequestGuard:
             _request_scope.reset(token)
 
     @staticmethod
-    def _capped(scope, receive, limit):
+    def _capped(scope, receive, limit, over_cap):
         seen = 0
 
         async def capped_receive():
@@ -179,8 +193,10 @@ class RequestGuard:
             if message["type"] == "http.request":
                 seen += len(message.get("body", b""))
                 if seen > limit:
-                    # An HTTPException, so FastAPI's body parsing passes it on as a 413 rather than a 400.
-                    raise _too_large_refusal(Request(scope), limit, "streamed_length")
+                    # Raised to stop the handler reading; send_or_refuse makes sure the answer is this 413.
+                    if not over_cap:
+                        over_cap.append(_too_large_refusal(Request(scope), limit, "streamed_length"))
+                    raise over_cap[0]
             return message
         return capped_receive
 
