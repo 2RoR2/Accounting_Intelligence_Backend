@@ -2,6 +2,7 @@ import os
 import queue
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import psycopg
 from psycopg.rows import dict_row
@@ -9,14 +10,67 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
+DEFAULT_STATEMENT_TIMEOUT_MS = 60_000
+ENCRYPTED_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
+UNENCRYPTED_DATABASE_ERROR = ("In production DATABASE_URL must use an encrypted connection: "
+                              "sslmode=require, verify-ca or verify-full.")
+
+
+def statement_timeout_ms(environ=None):
+    """DB_STATEMENT_TIMEOUT_MS: longest a statement may run (default 60 s). 0 switches it off; production refuses
+    to start with 0 (main.py). An unreadable value keeps the default."""
+    raw = ((os.environ if environ is None else environ).get("DB_STATEMENT_TIMEOUT_MS") or "").strip()
+    try:
+        return max(0, int(raw)) if raw else DEFAULT_STATEMENT_TIMEOUT_MS
+    except ValueError:
+        return DEFAULT_STATEMENT_TIMEOUT_MS
+
+
+def encryption_options(url, environ=None):
+    """In production the database connection must be encrypted (SEC-04).
+
+    A URL that names no sslmode gets sslmode=require; one that names a weaker mode (disable, allow, prefer) is
+    refused, so a typo cannot send the books in clear text. Outside production nothing changes."""
+    env = os.environ if environ is None else environ
+    if (env.get("APP_ENV") or "").strip().lower() != "production":
+        return {}
+    named = parse_qs(urlsplit(url).query).get("sslmode", [""])[-1] or env.get("PGSSLMODE", "")
+    mode = named.strip().lower()
+    if mode in ENCRYPTED_SSLMODES:
+        return {}
+    if mode:
+        raise RuntimeError(UNENCRYPTED_DATABASE_ERROR)
+    return {"sslmode": "require"}
+
+
+def _apply_statement_timeout(conn):
+    """A session setting, made before the caller's first transaction so `SET TRANSACTION ...` still works.
+
+    A session SET, not a startup parameter: PgBouncer (Neon's pooled endpoint) refuses startup parameters it does
+    not track. Through a transaction pooler the setting stays on the server connection; every client of this
+    app sets the same value, so that is harmless (see docs/security/debug/SEC-04.md)."""
+    timeout = statement_timeout_ms()
+    if not timeout or not isinstance(conn, psycopg.Connection):
+        return conn
+    try:
+        conn.autocommit = True
+        conn.execute("SELECT set_config('statement_timeout', %s, false)", (f"{timeout}ms",))
+        conn.autocommit = False
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
 
 def _open(url):
+    options = encryption_options(url)
     try:
-        return psycopg.connect(url, row_factory=dict_row, connect_timeout=5)
+        conn = psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
     except psycopg.errors.ConnectionTimeout:
         # A stall while establishing a connection is transient under OCR load, and
         # no statement has run, so one retry is safe. A second timeout still surfaces.
-        return psycopg.connect(url, row_factory=dict_row, connect_timeout=5)
+        conn = psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
+    return _apply_statement_timeout(conn)
 
 
 # Optional reuse of idle connections. A new TLS connection to a remote database costs

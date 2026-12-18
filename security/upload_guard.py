@@ -53,8 +53,17 @@ def _image_safety(data: bytes) -> None:
         raise UploadSecurityError("UPLOAD_IMAGE_INVALID") from exc
 
 
+# The scanner, not the file, is at fault: the upload is refused with 503 and can be tried again later.
+SCANNER_ERROR_CODES = frozenset({"UPLOAD_MALWARE_SCAN_FAILED", "UPLOAD_MALWARE_SCANNER_UNAVAILABLE",
+                                 "UPLOAD_MALWARE_SCAN_MODE_INVALID"})
+
+
 def scan_for_malware(data: bytes) -> str:
-    """Optional ClamAV integration; production can fail closed with `required`."""
+    """Optional ClamAV integration. `off` skips the scan; `clamd` and `required` both fail closed (SEC-04).
+
+    With scanning on, a scanner that cannot be reached or gives no clear answer refuses the upload. Before SEC-04,
+    `clamd` let the file through on a scanner error.
+    """
     mode = os.getenv("UPLOAD_MALWARE_SCAN", "off").strip().lower() or "off"
     if mode not in {"off", "clamd", "required"}:
         raise UploadSecurityError("UPLOAD_MALWARE_SCAN_MODE_INVALID")
@@ -73,9 +82,7 @@ def scan_for_malware(data: bytes) -> str:
     except UploadSecurityError:
         raise
     except Exception as exc:
-        if mode == "required":
-            raise UploadSecurityError("UPLOAD_MALWARE_SCANNER_UNAVAILABLE") from exc
-        return "unavailable_optional"
+        raise UploadSecurityError("UPLOAD_MALWARE_SCANNER_UNAVAILABLE") from exc
 
 
 def validate_upload_payload(filename: str, data: bytes, content_type: str | None = None) -> dict[str, str]:
