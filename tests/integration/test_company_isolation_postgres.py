@@ -50,7 +50,7 @@ PLACEHOLDER = str(uuid.UUID(int=7))
 
 # The lists SEC-03 closes. A Super Admin with no support session read every company's rows here.
 CLOSED_LISTS = ("/api/exceptions", "/api/audit", "/api/ai-audit", "/api/processing/jobs",
-                "/api/processing/metrics", "/api/processing/trends")
+                "/api/processing/metrics", "/api/processing/trends", "/api/users")
 
 # Super Admin platform administration: routes that take a company by design. The Super Admin walk does not call
 # them with A's ids (they would change A on purpose). This list is reviewed like code. Source: SPK-05, "Routes that
@@ -70,7 +70,6 @@ PLATFORM_WRITES = {
 PLATFORM_READS = {
     ("GET", "/api/tenants"): "the company list is platform administration",
     ("GET", "/api/account-limit-requests"): "seat requests are reviewed by the platform",
-    ("GET", "/api/users"): "account management; closed in the next commit of SEC-03 (see the spec)",
 }
 
 # Path parameter -> queries for one company's identifier of that kind (%(t)s is the company).
@@ -542,16 +541,38 @@ def test_the_closed_lists_refuse_a_super_admin_without_a_session_with_a_code_and
 def test_a_support_session_reads_its_own_company_and_no_other(world):
     a, b = world["a"], world["b"]
     inside_a = Actor(world, world["super_admin"], world["support"]["a"])
-    for path in ("/api/audit", "/api/exceptions", "/api/ai-audit", "/api/processing/jobs"):
+    for path in ("/api/audit", "/api/exceptions", "/api/ai-audit", "/api/processing/jobs", "/api/users"):
         response = inside_a.call("GET", path)
         assert response.status_code == 200, (path, response.text)
         assert _leaks(response, a, set()), f"{path} shows the session's company"
         assert not _leaks(response, b, set()), f"{path} shows no other company"
     # Naming another company in the request is refused, with a code and the request ID.
-    response = inside_a.call("GET", "/api/records/metadata", params={"tenant_id": str(b["id"])})
-    assert response.status_code == 403
-    assert response.json()["detail"]["code"] == "SUPPORT_SESSION_OTHER_COMPANY"
-    assert response.json()["detail"]["requestId"] == response.headers["X-Request-ID"]
+    for path in ("/api/records/metadata", "/api/users"):
+        response = inside_a.call("GET", path, params={"tenant_id": str(b["id"])})
+        assert response.status_code == 403, path
+        assert response.json()["detail"]["code"] == "SUPPORT_SESSION_OTHER_COMPANY"
+        assert response.json()["detail"]["requestId"] == response.headers["X-Request-ID"]
+
+
+def test_a_super_admin_still_resends_a_company_admins_invitation_without_a_session(world, monkeypatch):
+    """The one platform write under /api/users. It must not need a support session (SPK-05 platform list)."""
+    from services.routes.admin import routes as admin_routes
+
+    sent = []
+    monkeypatch.setattr(admin_routes, "send_invitation_email", lambda recipient, **_: sent.append(recipient))
+    with world["connect"]() as db:
+        invited = db.execute("""INSERT INTO users(tenant_id,name,email,role,status,must_change_password)
+            VALUES (%s,'SEC-03 invited admin','invited.sec03@example.test','local_admin','invited',true)
+            RETURNING id""", (world["b"]["id"],)).fetchone()["id"]
+    try:
+        response = Actor(world, world["super_admin"]).call("POST", f"/api/users/{invited}/resend-invitation",
+                                                           fresh=True)
+        assert response.status_code == 200, response.text
+        assert sent == ["invited.sec03@example.test"]
+    finally:
+        with world["connect"]() as db:
+            db.execute("DELETE FROM auth_tokens WHERE user_id=%s", (invited,))
+            db.execute("DELETE FROM users WHERE id=%s", (invited,))
 
 
 def test_support_mode_stays_read_only_with_a_code_and_the_request_id(world):

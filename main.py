@@ -448,10 +448,16 @@ PROTECTED_FINANCIAL_PREFIXES = (
     "/api/processing/jobs",
     "/api/processing/metrics",
     "/api/processing/trends",
+    # SEC-03: a company's user list. Outside a support session a Super Admin read every company's users.
+    "/api/users",
 )
 # SEC-03: Super Admin routes refused with or without a support session (method, path pattern).
 SUPER_ADMIN_REFUSED_ROUTES = (
     ("PATCH", re.compile(r"^/api/users/[^/]+/permissions$")),  # stored permissions belong to the company (15.9)
+)
+# SEC-03: platform writes under a protected prefix. A Super Admin makes them without a support session.
+SUPER_ADMIN_PLATFORM_WRITES = (
+    ("POST", re.compile(r"^/api/users/[^/]+/resend-invitation$")),  # a company admin's first invitation
 )
 
 
@@ -462,6 +468,8 @@ def is_protected_financial_request(request: Request):
     # Super Admin, including when a support session is active.
     if path.endswith("/support-view") and request.method == "POST":
         return True
+    if any(request.method == method and pattern.match(path) for method, pattern in SUPER_ADMIN_PLATFORM_WRITES):
+        return False
     return any(path == prefix or path.startswith(prefix + "/") for prefix in PROTECTED_FINANCIAL_PREFIXES)
 
 
