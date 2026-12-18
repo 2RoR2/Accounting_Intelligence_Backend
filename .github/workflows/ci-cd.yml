@@ -180,9 +180,12 @@ jobs:
         run: python -m mypy services/extraction/ai/text_llm.py --ignore-missing-imports
 
       - name: Run the whole test suite
-        # Every test under tests/ runs. Tests that already failed on features when this gate was
-        # added are deselected through .github/known-test-failures.txt, one reason each; any other
-        # failure fails the job. Fix a listed test, then delete its line.
+        # The whole suite, as AGENTS.md defines it: every test under tests/ except tests/acceptance
+        # (harness scripts for dedicated Docker targets, Redis, Docling and a browser; importing them
+        # installs a global connection guard that breaks every other database test) and tests/live
+        # (opt-in runs against a live API and worker). Tests that already failed on features when
+        # this gate was added are deselected through .github/known-test-failures.txt, one reason
+        # each; any other failure fails the job. Fix a listed test, then delete its line.
         env:
           AUTH_SECRET: ci-only-secret-that-is-at-least-32-characters-long
           # Keep the shared application URL unset. PostgreSQL integration tests
@@ -198,7 +201,7 @@ jobs:
             deselect_args+=("--deselect=$test_id")
           done < <(sed -e 's/[[:space:]]#.*//' -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' .github/known-test-failures.txt)
           echo "Known failures deselected: ${#deselect_args[@]}"
-          python -m pytest tests -q -p no:cacheprovider -rfE "${deselect_args[@]}"
+          python -m pytest tests -q -p no:cacheprovider -rfE             --ignore=tests/acceptance --ignore=tests/live             "${deselect_args[@]}"
 
   deploy:
     name: Trigger Render deployment

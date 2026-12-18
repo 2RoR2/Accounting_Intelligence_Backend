@@ -6,7 +6,7 @@
 # .github/workflows/ci-cd.yml reports advisories against the pins in requirements.lock.
 #
 # Dependabot reads requirements*.txt, not requirements.lock. A pull request that moves a range fails the
-# pipeline's lock check until someone regenerates the lock as docs/DEPENDENCIES.md says.
+# pipeline's lock check until someone regenerates the lock as docs/CI_CD.md says.
 version: 2
 updates:
   - package-ecosystem: github-actions
