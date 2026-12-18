@@ -53,6 +53,7 @@ from security.refusals import REQUEST_ID_HEADER, refuse
 from starlette.datastructures import Headers, MutableHeaders
 from services.notifications.mailer import send_login_code, send_reset_code
 from services.routes import router
+from services.queue import inline as queue_inline
 
 
 PRODUCTION_STORAGE_ERROR = "Production uploads require object storage. Configure S3_BUCKET and install boto3."
@@ -503,6 +504,9 @@ def _prepare_support_scope(request: Request, user):
 
 @app.middleware("http")
 async def protect_requests(request: Request, call_next):
+    if request.url.path != "/api/health" and request.method != "OPTIONS":
+        # A request wakes the database anyway: an idle queue supervisor may check for work now.
+        queue_inline.nudge()
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         allowed_origins = set(_configured_frontend_origins("http://localhost:3000"))

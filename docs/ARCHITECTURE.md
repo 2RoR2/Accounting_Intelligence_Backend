@@ -41,7 +41,8 @@ retried writes safe.
 
 **The queue** is the `pending_jobs` table, run inside the API process (`services/queue/inline.py`): worker
 threads claim jobs under a lease, and a supervisor thread dispatches them and recovers stale ones after a
-restart. Redis and RQ remain behind `QUEUE_BACKEND=rq` ([ADR 0001](adr/0001-inline-postgres-queue.md)).
+restart. The supervisor polls only while a job is open; an idle API sends the database no query, so Neon can
+scale it to zero, and `/api/health` never touches the database ([OPS-01](specs/OPS-01.md)). Redis and RQ remain behind `QUEUE_BACKEND=rq` ([ADR 0001](adr/0001-inline-postgres-queue.md)).
 
 **Reading a document** (`services/extraction/lite/`, [ADR 0002](adr/0002-lite-reading-engine.md)). The
 upload is checked and stored, and a job is queued. The job takes a digital PDF's own text layer, or reads a

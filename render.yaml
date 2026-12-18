@@ -98,6 +98,10 @@ services:
         value: "50"
       - key: QUEUE_SUPERVISOR_INTERVAL_SECONDS
         value: "5"
+      # With no open job the supervisor stops polling so Neon can scale to zero (OPS-01). It wakes on an
+      # upload or any API request, and after this many seconds as a safety net (0 = only on a wake-up).
+      - key: QUEUE_SUPERVISOR_IDLE_SECONDS
+        value: "21600"
       - key: QUEUE_TENANT_ID
         value: ""
       - key: QUEUE_OWNER_ID

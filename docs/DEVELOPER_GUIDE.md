@@ -79,7 +79,8 @@ The default runtime is one FastAPI process with PostgreSQL. No Redis, no separat
 | `INLINE_SUPERVISOR` | `true` | Run the dispatch/recovery loop in the API process |
 | `INLINE_RECOVER_ON_START` | `true` | At startup and every supervisor cycle, release leases nobody has heartbeated for `INLINE_STALE_LEASE_SECONDS`, within the queue scope, so a job left by a restart is retried. Safe with several processes on one database |
 | `INLINE_STALE_LEASE_SECONDS` | `90` | Lease age without a heartbeat (workers beat every 30 s) after which it is released, 60-3600 |
-| `QUEUE_SUPERVISOR_INTERVAL_SECONDS` | `5` | Supervisor loop interval |
+| `QUEUE_SUPERVISOR_INTERVAL_SECONDS` | `5` | Supervisor loop interval while a job is open (pending, dispatched or processing) or running here |
+| `QUEUE_SUPERVISOR_IDLE_SECONDS` | `21600` | With no open job the supervisor stops querying the database, so Neon can scale to zero. It wakes when a document starts in this process or an API request arrives (at most once a minute), and after this many seconds as a safety net for jobs another process left. `0` = only on a wake-up; otherwise 60-86400 |
 | `EXTRACTION_ENGINE` | `lite` | `lite` = text layer + CPU OCR; `docling` = legacy parser |
 | `LITE_OCR_MAX_SIDE` | `1280` | Longest image side sent to OCR, 800-4096; lower uses less memory (`1024` in `render.yaml`) |
 | `LITE_MAX_PAGES` | `10` | Pages read per document, 1-50 |
