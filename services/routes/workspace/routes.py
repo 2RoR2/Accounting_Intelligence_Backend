@@ -258,8 +258,9 @@ def save_workspace_settings(data: SettingsInput, request: Request):
     return data.model_dump()
 
 def health():
-    with connect() as db:
-        db.execute("SELECT 1 FROM web_sessions LIMIT 1")
+    """Liveness only. Render calls this every few seconds; a database query here kept the
+    Neon compute awake around the clock (it never reached its 5-minute idle suspend).
+    Start-up already checks the schema before the service is marked live."""
     return {"status": "ok"}
 
 def list_suppliers(request: Request):
