@@ -11,6 +11,7 @@ never their values:
 
 ```
 RuntimeError: Refusing to start: APP_ENV must be production, development or test (on Render an unset APP_ENV counts as production). See docs/security/debug/SEC-04.md.
+RuntimeError: Refusing to start: on Render APP_ENV must be production (development and test switch off the production checks). See docs/security/debug/SEC-04.md.
 RuntimeError: Refusing to start in production: AI_DAILY_LIMIT must be above 0; AI_INJECTION_GUARD must not be off. See docs/security/debug/SEC-04.md.
 ```
 
@@ -20,7 +21,7 @@ for SEC-04. Check every row on the backend service's **Environment** page before
 
 | Variable | What SEC-04 refuses | Safe value | Default when unset |
 |---|---|---|---|
-| `APP_ENV` | anything but `production`, `development` or `test` (any case, spaces trimmed), everywhere. A misspelt value such as `prod` also gets the production rules until it is fixed | exactly `production` on Render (already in `render.yaml`) | on Render (which sets `RENDER` itself): `production`. Anywhere else: refused |
+| `APP_ENV` | anything but `production`, `development` or `test` (any case, spaces trimmed), everywhere; on Render (which sets `RENDER` itself) anything but `production`. Render always gets the production rules, and a misspelt value such as `prod` gets them anywhere, until the start refuses it | exactly `production` on Render (already in `render.yaml`) | on Render: `production`. Anywhere else: refused |
 | `DATABASE_URL` | an `sslmode` of `disable`, `allow` or `prefer` | Neon's URL as given, with `sslmode=require` (or no `sslmode`: the app then asks for `require`) | none |
 | `PGSSLMODE` | `disable`, `allow` or `prefer` when the URL names no `sslmode` | unset (`render.yaml` does not set it) | unset |
 | `AI_DAILY_LIMIT` | 0, below 0, or not a whole number | unset, or a number above 0 | 500 extraction AI calls per company per day |
@@ -68,7 +69,8 @@ Also after the deploy:
 - `manage.py migrate` (Render's pre-deploy step) goes through the same connection code, so an unencrypted
   `DATABASE_URL` stops the migration too, with the same message. The migration itself runs without the
   statement timeout, so a slow backfill does not fail the deploy.
-- A local run now needs `APP_ENV` in `.env` (`development`); an empty `APP_ENV` refuses to start.
+- **For the team:** once this merges, every local `.env` needs `APP_ENV=development` (or `test`); an empty
+  `APP_ENV` refuses to start. `.env.example` already has it.
 
 ### Quick check after the deploy
 
@@ -128,7 +130,7 @@ Not refusals, but changed answers:
 
 `DB_STATEMENT_TIMEOUT_MS` (default 60 s) is set at the start of every transaction: each cursor of `connect()`
 (`TimedCursor` in `database/connection.py`) sends `SET LOCAL statement_timeout = <ms>` before the first statement
-after a commit or rollback. That costs one extra round trip per transaction. A statement that runs longer is
+after a commit or rollback, whether that statement is `execute`, `executemany`, `stream` or `copy`. That costs one extra round trip per transaction. A statement that runs longer is
 cancelled with `QueryCanceled` ("canceling statement due to statement timeout"); a request then gets the
 general 503 and the log line names `QueryCanceled`. Lock waits count too: a request waiting more than 60 s for
 a row lock is cancelled rather than hanging.

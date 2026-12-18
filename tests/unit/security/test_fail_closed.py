@@ -47,6 +47,7 @@ def client():
     ({"APP_ENV": "test"}, "[404, 404, 404]"),
     ({}, "[404, 404, 404]"),  # unset: the API would refuse to start, and the pages are off regardless
     ({"RENDER": "true"}, "[404, 404, 404]"),  # Render with APP_ENV unset counts as production
+    ({"RENDER": "true", "APP_ENV": "development"}, "[404, 404, 404]"),  # never on Render (and refused at start)
     ({"APP_ENV": "development"}, "[200, 200, 200]"),
 ])
 def test_api_docs_are_on_only_in_development(settings, expected):
@@ -69,7 +70,8 @@ def test_api_docs_are_on_only_in_development(settings, expected):
     ({"APP_ENV": "development"}, "development", False),
     ({"APP_ENV": "test"}, "test", False),
     ({"RENDER": "true"}, "production", True),
-    ({"RENDER": "true", "APP_ENV": "development"}, "development", False),
+    ({"RENDER": "true", "APP_ENV": "development"}, "development", True),  # Render is production whatever it says
+    ({"RENDER": "true", "APP_ENV": "test"}, "test", True),
     ({"APP_ENV": "prod"}, "prod", True),  # misspelt: production rules, and refused at start
     ({}, "", False),  # unset off Render: refused at start
 ])
@@ -78,7 +80,21 @@ def test_app_env_is_one_shared_rule(settings, env, production):
     assert connection.is_production_env(settings) is production
 
 
-@pytest.mark.parametrize("settings", [{}, {"APP_ENV": "prod"}, {"APP_ENV": "staging"}])
+@pytest.mark.parametrize("settings,refused", [
+    ({"APP_ENV": "production"}, None), ({"APP_ENV": "development"}, None), ({"APP_ENV": "test"}, None),
+    ({"RENDER": "true"}, None), ({"RENDER": "true", "APP_ENV": "production"}, None),
+    ({}, "APP_ENV must be"), ({"APP_ENV": "prod"}, "APP_ENV must be"),
+    ({"RENDER": "true", "APP_ENV": "development"}, "on Render APP_ENV must be production"),
+    ({"RENDER": "true", "APP_ENV": "test"}, "on Render APP_ENV must be production"),
+])
+def test_app_env_problem(settings, refused):
+    problem = connection.app_env_problem(settings)
+    assert problem is None if refused is None else problem.startswith(refused)
+
+
+@pytest.mark.parametrize("settings", [{}, {"APP_ENV": "prod"}, {"APP_ENV": "staging"},
+                                      {"RENDER": "true", "APP_ENV": "development"},
+                                      {"RENDER": "true", "APP_ENV": "test"}])
 def test_start_is_refused_without_a_known_app_env(monkeypatch, settings):
     monkeypatch.delenv("APP_ENV", raising=False)
     monkeypatch.delenv("RENDER", raising=False)
@@ -88,7 +104,7 @@ def test_start_is_refused_without_a_known_app_env(monkeypatch, settings):
     async def start():
         async with main.lifespan(main.app):
             pass
-    with pytest.raises(RuntimeError, match="APP_ENV must be production, development or test"):
+    with pytest.raises(RuntimeError, match="^Refusing to start: .*APP_ENV must be"):
         asyncio.run(start())
 
 
@@ -97,7 +113,9 @@ def test_production_rules_follow_the_shared_app_env(monkeypatch):
     monkeypatch.setenv("RENDER", "true")
     assert main.is_production()
     assert connection.encryption_options("postgresql://h/db") == {"sslmode": "require"}
-    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("APP_ENV", "development")  # a dashboard value on Render switches nothing off
+    assert main.is_production() and connection.encryption_options("postgresql://h/db") == {"sslmode": "require"}
+    monkeypatch.delenv("RENDER")  # a laptop
     assert not main.is_production() and connection.encryption_options("postgresql://h/db") == {}
 
 
@@ -172,6 +190,10 @@ def test_erp_attachment_scanner_error_is_a_coded_refusal(monkeypatch):
     _fake_clamd(monkeypatch, status="FOUND")
     refused = _erp_upload(monkeypatch)
     assert refused.status_code == 422 and refused.detail["code"] == "UPLOAD_MALWARE_DETECTED"
+    # The frontend shows `detail.message` for an object detail (src/lib/api/client.ts, readError), so the person
+    # reads the same sentence as before SEC-04.
+    assert refused.detail["message"] == "The attached file failed the malware scan."
+    assert refused.detail["requestId"] == "e" * 32
 
 
 @pytest.mark.parametrize("value,refused", [("", False), ("off", False), ("clamd", False), ("required", False),
@@ -295,6 +317,18 @@ def test_statement_timeout_holds_in_every_fresh_transaction(local_database):
         # Nothing is left on the session, so a pooled server connection carries nothing to another client.
         db.autocommit = True
         assert _timeout(db) == "0"
+
+
+def test_stream_and_copy_also_start_their_transaction_with_the_timeout(local_database):
+    with connection.connect() as db:
+        rows = list(db.cursor().stream("SELECT current_setting('statement_timeout') AS t"))
+        assert rows == [{"t": "1min"}]
+        db.commit()
+        with db.cursor().copy("COPY (SELECT current_setting('statement_timeout')) TO STDOUT") as copy:
+            assert b"".join(bytes(block) for block in copy) == b"1min\n"
+        db.commit()
+        db.autocommit = True
+        assert _timeout(db) == "0"  # and, as with execute, nothing is left on the session
 
 
 def test_statement_timeout_cancels_a_slow_statement_in_a_later_transaction(local_database, monkeypatch):

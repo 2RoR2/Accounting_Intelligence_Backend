@@ -218,7 +218,9 @@ async def add_file(document_type: str, document_id: str, request: Request, file:
     try:
         scan_for_malware(data)
     except UploadSecurityError as exc:
-        # A coded refusal with the request ID (SEC-04): 503 when the scanner, not the file, is at fault.
+        # A coded refusal with the request ID (SEC-04): 503 when the scanner, not the file, is at fault. The
+        # frontend's API client shows `detail.message` when `detail` is an object, so the person still reads the
+        # same sentence as before.
         if exc.code in SCANNER_ERROR_CODES:
             raise refuse(request, 503, exc.code, "The attachment could not be checked for malware. Try again later.",
                          why=type(exc.__cause__).__name__ if exc.__cause__ else exc.code) from exc

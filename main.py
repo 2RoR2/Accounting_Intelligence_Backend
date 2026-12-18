@@ -47,7 +47,7 @@ from security.authentication import (
     verify_totp,
 )
 from services.extraction.contracts.reliability import extraction_guidance
-from database.connection import APP_ENVIRONMENTS, app_env, connect, encryption_options, is_production_env
+from database.connection import app_env, app_env_problem, connect, encryption_options, is_production_env
 from database.object_storage import object_store
 from security.refusals import REQUEST_ID_HEADER, refuse
 from starlette.datastructures import Headers, MutableHeaders
@@ -323,9 +323,8 @@ def log_statement_timeout():
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Check storage and schema prerequisites at startup."""
-    if app_env() not in APP_ENVIRONMENTS:
-        raise RuntimeError("Refusing to start: APP_ENV must be production, development or test (on Render an unset "
-                           "APP_ENV counts as production). See docs/security/debug/SEC-04.md.")
+    if problem := app_env_problem():
+        raise RuntimeError(f"Refusing to start: {problem} See docs/security/debug/SEC-04.md.")
     if is_production() and not object_store.enabled():
         raise RuntimeError(PRODUCTION_STORAGE_ERROR)
     if is_production() and (problems := production_setting_problems()):
@@ -354,7 +353,8 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
     # The interactive API pages and schema are for development only (SEC-04).
-    **({} if app_env() == "development" else {"docs_url": None, "redoc_url": None, "openapi_url": None}),
+    **({} if app_env() == "development" and not is_production()
+       else {"docs_url": None, "redoc_url": None, "openapi_url": None}),
 )
 log = logging.getLogger(__name__)
 _frontend_origins = _configured_frontend_origins(

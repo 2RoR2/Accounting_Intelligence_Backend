@@ -56,10 +56,14 @@ log; the pull request ships a "how to debug this" note.
    session; through Neon's pooler (PgBouncer, transaction mode) the next transaction may run on a server
    connection that never had it, and Neon's guide recommends `SET LOCAL` for exactly this. The session setting is
    gone, so nothing is left on a pooled server connection for another client. Cost: one round trip per
-   transaction. Not covered: autocommit connections (`connect()` makes none) and a `with db.transaction():` that
+   transaction. `execute`, `executemany`, `stream` and `copy` are covered (`stream` and `copy` after the
+   re-check). Not covered: autocommit connections (`connect()` makes none) and a `with db.transaction():` that
    is the first thing on an idle connection (psycopg sends that BEGIN itself; all five blocks in the code today
-   follow a query). Covering those would mean overriding psycopg internals; the optional `ALTER ROLE` in the debug
-   note covers them on the server. Not a startup parameter: PgBouncer refuses the ones it does not track. The
+   follow a query). A `psycopg.Connection` subclass would cover `transaction()`, but it has to be opened with
+   its own `TimedConnection.connect()`, which bypasses `psycopg.connect`: the seam the connection-retry tests in
+   `tests/unit/accounting/test_demo_integration_contracts.py` (outside this package's files) patch, so they would
+   break. The other ways in (swapping `__class__` after connecting, overriding psycopg's internal BEGIN) are not
+   clean. Recorded as a follow-up; the optional `ALTER ROLE` in the debug note covers both on the server. Not a startup parameter: PgBouncer refuses the ones it does not track. The
    start-up log prints the timeout a fresh transaction gets and the role's server default.
 7. **Encrypted database connection in production**: a URL that names no `sslmode` gets `sslmode=require`; one
    that names `disable`, `allow` or `prefer` (or a `PGSSLMODE` of those when the URL names none) is refused before
@@ -76,10 +80,13 @@ log; the pull request ships a "how to debug this" note.
    that is not `off`, `clamd` or `required` is refused too.
 8b. **`APP_ENV` is one rule** (added after review): `app_env()` and `is_production_env()` in
    `database/connection.py`, used by `main.is_production()` and by `encryption_options()`. The API refuses to start
-   unless `APP_ENV` is `production`, `development` or `test`. On Render, which sets `RENDER` on every service, an
-   unset `APP_ENV` counts as production. A misspelt value gets the production rules until the start refuses it;
-   only a local run with `APP_ENV` unset counts as not production, and it is refused at start. `/docs`, `/redoc`
-   and `/openapi.json` are served only with `APP_ENV=development`. `.env.example` now says `APP_ENV=development`
+   unless `APP_ENV` is `production`, `development` or `test` (`app_env_problem`). On Render, which sets `RENDER`
+   on every service, an unset `APP_ENV` counts as production, `development` or `test` refuse to start (re-check:
+   a dashboard value of `development` would have switched off the encryption and start checks and brought back
+   `/docs`), and the production rules apply whatever `APP_ENV` says, so `manage.py migrate`, which has no start
+   check, still requires encryption there. A misspelt value gets the production rules until the start refuses
+   it; only a local run with `APP_ENV` unset counts as not production, and it is refused at start. `/docs`,
+   `/redoc` and `/openapi.json` are served only with `APP_ENV=development` off Render. `.env.example` now says `APP_ENV=development`
    (was empty), so a fresh local `.env` still starts; `docs/LOCALHOST.md` already asks for that value.
 9. **Scanner errors fail closed.** `clamd` now behaves like `required`: a scanner that cannot be reached or gives
    no clear answer refuses the upload. In `validate_uploaded_bytes` these errors (`SCANNER_ERROR_CODES`) answer 503
@@ -127,10 +134,21 @@ log; the pull request ships a "how to debug this" note.
 9. Follow-ups recorded below, no code change.
 10. `json` import: already fixed in the first commit; the test was added (decision 13).
 
+## Re-check of PR #110 at c132f32 (merge, after three small fixes): what was done
+
+1. `development` or `test` on Render: fixed, refused at start, and Render always gets the production rules
+   (decision 8b).
+2. ERP attachment 422: no change to the shape needed. The frontend's API client (`src/lib/api/client.ts`,
+   `readError`, on the frontend's `features` at d2c4c47) shows `detail.message` when `detail` is an object, and
+   `uploadAttachment` goes through that client; `detail.message` is the same sentence as before SEC-04 ("The
+   attached file failed the malware scan."), now pinned by a test. No frontend change.
+3. `stream` and `copy`: covered, with a PostgreSQL test. `transaction()` and autocommit: follow-up, reason in
+   decision 6.
+
 ## How it was checked
 
-- After the review fixes: 68 tests in `tests/unit/security/test_fail_closed.py`, all passing on a schema-loaded local
-  database; the security and unit suites show 113 failed / 1755 passed / 2 skipped against 113 failed / 1689
+- After the re-check fixes: 82 tests in `tests/unit/security/test_fail_closed.py`, all passing on a schema-loaded local
+  database; the security and unit suites show 113 failed / 1769 passed / 2 skipped against 113 failed / 1689
   passed on `origin/features` 40a063d, with the same 84 failing names (no new one). The support-session and
   slow-migration checks fail on `features` and pass here.
 - First version: 40 tests, one group per "Done when" item, all passing against a
@@ -150,9 +168,9 @@ log; the pull request ships a "how to debug this" note.
 - The production start refusal was tested through `lifespan` in-process, not by starting uvicorn on Render.
   Whether Render keeps the previous deploy serving when the new one refuses to start was not tested.
 - No real ClamAV daemon; the scanner was replaced by a fake in the tests.
-- The frontend: the origin refusal's `detail` is now an object, so a browser that ever met it would show the
-  frontend's generic message instead of "Request origin is not allowed." The frontend always sends the marker,
-  so it should not meet it.
+- The frontend was not run. Its API client was read (frontend `features`, d2c4c47): it shows `detail.message` for
+  an object `detail`, so the coded refusals (origin, size cap, scanner, ERP attachments) still show their
+  sentence.
 
 ## Follow-ups (not in this diff)
 
@@ -167,6 +185,10 @@ log; the pull request ships a "how to debug this" note.
   `main.py`) get the header but no `requestId` in the body yet: SEC-03 owns them.
 - **`ALTER ROLE ... SET statement_timeout = '60s'`** on the hosted database, to cover the two cases the
   per-transaction setting does not (Jonathan's call: a shared-database change; steps in the debug note).
+- **The timeout for `transaction()` from idle, and autocommit, in code**: a `TimedConnection` subclass opened
+  with its own `connect()`, together with moving the connection-retry tests in
+  `tests/unit/accounting/test_demo_integration_contracts.py` to patch that call (decision 6).
+- **Team note**: once this merges, every local `.env` needs `APP_ENV=development` (or `test`).
 - **`sslmode=verify-full` with `sslrootcert=system`**, which also checks the server's certificate and name. It
   needs libpq 16 or later. `requirements.txt` installs `psycopg[binary]`, which bundles its own libpq; on the
   machine that ran these tests it reports libpq 18.0.4 (`psycopg.pq.version()` = 180004, Windows wheel). Check the

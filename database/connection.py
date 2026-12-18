@@ -17,22 +17,38 @@ UNENCRYPTED_DATABASE_ERROR = ("In production DATABASE_URL must use an encrypted 
 APP_ENVIRONMENTS = ("production", "development", "test")
 
 
+def on_render(environ=None):
+    """Render sets RENDER on every service it runs."""
+    return bool(((os.environ if environ is None else environ).get("RENDER") or "").strip())
+
+
 def app_env(environ=None):
     """Which deployment this is: production, development or test (SEC-04), from APP_ENV.
 
-    Render sets RENDER on every service, so an unset APP_ENV there counts as production. Unset anywhere else gives
-    "", and any other value is returned as written (lower-cased); the API refuses to start with either (main.py)."""
+    On Render an unset APP_ENV counts as production. Unset anywhere else gives "", and any other value is returned
+    as written (lower-cased); `app_env_problem` says which of these the API refuses to start with."""
     env = os.environ if environ is None else environ
     value = (env.get("APP_ENV") or "").strip().lower()
-    if not value and (env.get("RENDER") or "").strip():
+    if not value and on_render(env):
         return "production"
     return value
 
 
+def app_env_problem(environ=None):
+    """Why the API must not start with this APP_ENV, or None (checked first in main.lifespan)."""
+    env = app_env(environ)
+    if env not in APP_ENVIRONMENTS:
+        return "APP_ENV must be production, development or test (on Render an unset APP_ENV counts as production)."
+    if env != "production" and on_render(environ):
+        return "on Render APP_ENV must be production (development and test switch off the production checks)."
+    return None
+
+
 def is_production_env(environ=None):
-    """Production rules apply unless APP_ENV says development or test. A misspelt value counts as production
-    (fail closed); only a local run with APP_ENV unset does not, and the API refuses to start that way."""
-    return app_env(environ) not in ("development", "test", "")
+    """Production rules apply on Render whatever APP_ENV says, and elsewhere unless APP_ENV says development or
+    test. A misspelt value counts as production (fail closed); only a local run with APP_ENV unset does not, and
+    the API refuses to start that way."""
+    return on_render(environ) or app_env(environ) not in ("development", "test", "")
 
 
 def statement_timeout_ms(environ=None):
@@ -71,10 +87,13 @@ class TimedCursor(psycopg.Cursor):
     what Neon's pooling guide recommends. psycopg opens a transaction on the first statement after a commit or
     rollback (status IDLE), so that is where it goes: one extra round trip per transaction.
 
-    Not covered: an autocommit connection (`connect()` never makes one), and a `with db.transaction():` block that
-    is itself the first thing on an idle connection (psycopg sends that BEGIN without a cursor; every block in the
-    code today follows a query, so it is a savepoint inside a covered transaction). The optional
-    `ALTER ROLE ... SET statement_timeout` in docs/security/debug/SEC-04.md covers both."""
+    `execute`, `executemany`, `stream` and `copy` all go through here. Not covered: an autocommit connection
+    (`connect()` never makes one), and a `with db.transaction():` block that is itself the first thing on an idle
+    connection (psycopg sends that BEGIN without a cursor; every block in the code today follows a query, so it is a
+    savepoint inside a covered transaction). Covering that needs a `psycopg.Connection` subclass opened with its own
+    `connect()`, which would bypass `psycopg.connect`, the seam existing connection tests patch; it is a follow-up in
+    docs/specs/SEC-04.md. The optional `ALTER ROLE ... SET statement_timeout` in docs/security/debug/SEC-04.md
+    covers both on the server."""
 
     def _start_with_timeout(self):
         conn = self.connection
@@ -91,6 +110,14 @@ class TimedCursor(psycopg.Cursor):
     def executemany(self, query, params_seq, **kwargs):
         self._start_with_timeout()
         return super().executemany(query, params_seq, **kwargs)
+
+    def stream(self, query, params=None, **kwargs):
+        self._start_with_timeout()  # now, not at the first row: the generator sends its query only when iterated
+        return super().stream(query, params, **kwargs)
+
+    def copy(self, statement, params=None, **kwargs):
+        self._start_with_timeout()
+        return super().copy(statement, params, **kwargs)
 
 
 def _open(url):
