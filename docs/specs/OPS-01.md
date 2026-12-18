@@ -37,6 +37,10 @@ Measured on `origin/features` (7a51e3f), API started with the `render.yaml` queu
 clock. No connection stayed open between queries (`pg_stat_activity` showed 0 app connections at every
 sample), because `DB_POOL_SIZE=0` opens and closes one per `connect()`.
 
+Live evidence from the coordinating session (Neon console figures, not measured here): the new project's main
+branch, created at 07:03 UTC on 18 December 2026, had been active 11,836 s (about 3.3 h) of the first 5.2 h by
+12:15 UTC, with about 1.5 h of that real seeding. The rest is consistent with the idle polling above.
+
 Neon's [compute lifecycle](https://neon.com/docs/introduction/compute-lifecycle) page: a compute is suspended
 when "there are no active queries for 5 minutes"; an idle-in-transaction session counts as active, and "only
 the truly inactive connections are closed". So an idle open connection does not by itself stop scale to zero;
@@ -74,9 +78,20 @@ seconds and the interval cannot be changed ([Render health checks](https://rende
 
 ## Settings for Render
 
-`render.yaml` adds `QUEUE_SUPERVISOR_IDLE_SECONDS=21600`. Nothing else needs to change: keep
-`QUEUE_SUPERVISOR_INTERVAL_SECONDS=5`, `INLINE_SUPERVISOR=true`, `INLINE_RECOVER_ON_START=true`,
-`DB_POOL_SIZE=0` and `healthCheckPath: /api/health`. If the service is not synced from the Blueprint, add the
+`render.yaml` adds `QUEUE_SUPERVISOR_IDLE_SECONDS=21600`. Values to have on the live service (one 512 MB
+instance; its current values are not visible to the tools, so check them in the dashboard):
+
+| Variable | Value |
+|---|---|
+| `QUEUE_SUPERVISOR_IDLE_SECONDS` | `21600` (new) |
+| `QUEUE_BACKEND` | `inline` |
+| `INLINE_SUPERVISOR` | `true` |
+| `INLINE_WORKERS` | `1` |
+| `INLINE_RECOVER_ON_START` | `true` |
+| `QUEUE_SUPERVISOR_INTERVAL_SECONDS` | `5` (now used only while a job is open) |
+| `WEB_CONCURRENCY` | `1` (each worker process runs its own supervisor) |
+| `DB_POOL_SIZE` | `0` |
+| Health check path | `/api/health` | If the service is not synced from the Blueprint, add the
 variable in the dashboard; when it is missing the code uses 21600 anyway. Neon's own scale-to-zero setting
 must stay at its default 5 minutes.
 
@@ -159,3 +174,10 @@ active until 5 minutes after the last query.
   hidden tab, and `dashboard.tsx` every 15 s while visible. A forgotten open tab keeps Neon awake; pause
   polling when the tab is hidden and stop after a few idle minutes.
 - If an uptime monitor (UptimeRobot or similar) watches the site, point it at `/api/health` only.
+- The company seed tool keeps one transaction open for the whole seed: `company_lock` in
+  `services/admin/company_seed.py` takes `pg_advisory_xact_lock` on a connection that then sits idle in a
+  transaction while the seed works on other connections (`company_commands.py`). Neon ends sessions left idle
+  in a transaction for 5 minutes, so seeding Neon from a laptop needed
+  `PGOPTIONS="-c idle_in_transaction_session_timeout=0"`. A session-level `pg_advisory_lock` on an autocommit
+  connection, released in a `finally`, would hold the same lock without an open transaction. Such a session
+  also counts as active for Neon, so it keeps the compute awake for as long as it lasts.
