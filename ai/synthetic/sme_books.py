@@ -26,6 +26,7 @@ from ai.synthetic.company_pack import COA, COA_COLUMNS, CONTACT_COLUMNS, DEFAULT
 from ai.synthetic.knt_extra import ContactDetail, Quote
 from ai.synthetic.knt_pack import MONTHS, TITLES, BankLine, Document, money, write_csv
 from ai.synthetic.sme_profiles import PROFILES, Item, Profile
+from ai.synthetic.world.profiles import WORLD_CODES
 
 CENT = Decimal("0.01")
 END = list(MONTHS.values())[-1]
@@ -550,7 +551,16 @@ _CACHE = {}
 
 
 def books_for(code: str):
-    """The books object for a company code (KNT, TKK, EHB or CDA)."""
+    """The books object for a company code.
+
+    KNT, TKK, EHB and CDA are the team packs (``COMPANY_CODES``), which the company seed loads. co1 to co10
+    are the synthetic world of DATA-02: their books are ``ai.synthetic.world.books.CompanyBooks`` (all six
+    months, default seed), a different shape that the world's own seed (DATA-05) loads, so they are kept out
+    of ``COMPANY_CODES`` and the ``seed-company`` commands. ``ai.synthetic.world.build_world`` gives the sizes.
+    """
+    if code.strip().lower() in WORLD_CODES:
+        from ai.synthetic.world.books import company_books
+        return company_books(code.strip().lower())
     code = code.strip().upper()
     if code not in COMPANY_CODES:
         raise KeyError(f"Unknown company {code!r}; choose one of {', '.join(COMPANY_CODES)}.")
