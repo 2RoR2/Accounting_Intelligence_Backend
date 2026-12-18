@@ -1,8 +1,16 @@
 # Development and test dependencies. The legacy queue tests exercise RQ with fakeredis;
-# pypdf builds small PDF fixtures (it used to arrive indirectly through Docling).
+# pypdf builds small PDF fixtures (it used to arrive indirectly through Docling);
+# pip-audit is the dependency audit the pipeline runs.
+#
+# These are version ranges, not the install list. The pipeline installs requirements-dev.lock, which
+# pins this file and everything it includes with hashes; the Render build and the Docker image install
+# requirements.lock (requirements.txt only), whose pins it shares. After changing a range here or in
+# requirements.txt / requirements-rq.txt, regenerate both locks as docs/CI_CD.md says
+# ("Changing a dependency").
 -r requirements-rq.txt
 pytest>=8,<10
 fakeredis==2.39.0
 pypdf>=5,<7
 ruff>=0.11,<1
 mypy>=1.15,<2
+pip-audit>=2.9,<3

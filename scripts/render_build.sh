@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-python -m pip install -r requirements.txt
+# Install the runtime lock (SEC-02): exact versions, every file checked against its hash. The test
+# and pipeline tools are in requirements-dev.lock and are not installed here.
+python -m pip install --require-hashes -r requirements.lock
 if [ "${EXTRACTION_ENGINE:-lite}" = "docling" ]; then
+  # The legacy Docling reader is not in the lock (docs/CI_CD.md, "Optional requirement files"), so its
+  # install is not hash-checked. Refuse it unless someone has accepted that explicitly.
+  if [ "${ALLOW_UNHASHED_DOCLING:-0}" != "1" ]; then
+    echo "UNHASHED_DOCLING_REFUSED: EXTRACTION_ENGINE=docling would install requirements-docling.txt without hashes. Set ALLOW_UNHASHED_DOCLING=1 to accept that." >&2
+    exit 1
+  fi
   python -m pip install -r requirements-docling.txt
 fi
 
