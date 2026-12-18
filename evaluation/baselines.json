@@ -1,0 +1,34 @@
+{
+ "ask": {
+  "set": "tests/unit/assistant/golden_questions.json",
+  "questions": 117,
+  "correct": 117,
+  "answerable": 105,
+  "answered": 92,
+  "not_correct": []
+ },
+ "reader": {
+  "set": "ai/manifests",
+  "ai": "off",
+  "documents": 35,
+  "eligible": 292,
+  "correct": 2,
+  "by_type": {
+   "invoice": {
+    "documents": 15,
+    "eligible": 140,
+    "correct": 0
+   },
+   "bill": {
+    "documents": 10,
+    "eligible": 112,
+    "correct": 1
+   },
+   "receipt": {
+    "documents": 10,
+    "eligible": 40,
+    "correct": 1
+   }
+  }
+ }
+}
