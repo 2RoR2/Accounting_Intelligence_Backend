@@ -26,6 +26,7 @@ from ai.synthetic.company_pack import COA, COA_COLUMNS, CONTACT_COLUMNS, DEFAULT
 from ai.synthetic.knt_extra import ContactDetail, Quote
 from ai.synthetic.knt_pack import MONTHS, TITLES, BankLine, Document, money, write_csv
 from ai.synthetic.sme_profiles import PROFILES, Item, Profile
+from ai.synthetic.world.profiles import WORLD_CODES
 
 CENT = Decimal("0.01")
 END = list(MONTHS.values())[-1]
@@ -557,6 +558,21 @@ def books_for(code: str):
     if code not in _CACHE:
         _CACHE[code] = KntBooks() if code == "KNT" else SmeBooks(PROFILES[code], _LOCKS[code])
     return _CACHE[code]
+
+
+def world_books_for(code: str):
+    """The books of a company in the synthetic world of DATA-02 (co1 to co10).
+
+    They are ``ai.synthetic.world.books.CompanyBooks`` (all six months, default seed), a different shape from
+    the team packs that ``books_for`` returns and the company seed loads. So they have their own accessor and
+    stay out of ``COMPANY_CODES``: a caller of ``books_for`` still gets a ``KeyError`` for a world code. The
+    world's own seed (DATA-05) loads them; ``ai.synthetic.world.build_world`` gives the three sizes.
+    """
+    code = code.strip().lower()
+    if code not in WORLD_CODES:
+        raise KeyError(f"Unknown world company {code!r}; choose one of {', '.join(WORLD_CODES)}.")
+    from ai.synthetic.world.books import company_books
+    return company_books(code)
 
 
 if __name__ == "__main__":

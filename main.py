@@ -1,5 +1,7 @@
 """Public account API. Run: uvicorn main:app --host 127.0.0.1 --port 8000."""
+import contextvars
 import hmac
+import json
 import logging
 import os
 import re
@@ -45,17 +47,160 @@ from security.authentication import (
     verify_totp,
 )
 from services.extraction.contracts.reliability import extraction_guidance
-from database.connection import connect
+from database.connection import app_env, app_env_problem, connect, encryption_options, is_production_env
 from database.object_storage import object_store
+from security.refusals import REQUEST_ID_HEADER, refuse
+from starlette.datastructures import Headers, MutableHeaders
 from services.notifications.mailer import send_login_code, send_reset_code
 from services.routes import router
 
 
 PRODUCTION_STORAGE_ERROR = "Production uploads require object storage. Configure S3_BUCKET and install boto3."
+# Caps that 0 switches off. Unset keeps a non-zero default; production refuses to start with 0 (SEC-04).
+PRODUCTION_CAPS = ("AI_DAILY_LIMIT", "UPLOAD_RATE_LIMIT", "AI_ASSIST_USER_LIMIT", "AI_ASSIST_TENANT_DAILY_LIMIT",
+                   "AI_ASSIST_TENANT_DAILY_TOKENS", "MAX_REQUEST_BYTES", "DB_STATEMENT_TIMEOUT_MS")
+DEFAULT_MAX_REQUEST_BYTES = 25 * 1024 * 1024  # a 20 MB upload plus its form encoding
 
 
 def is_production():
-    return os.getenv("APP_ENV", "").strip().lower() == "production"
+    return is_production_env()  # one rule for the whole app, in database/connection.py (SEC-04)
+
+
+def production_setting_problems(environ=None):
+    """What stops a production start (SEC-04): a cap of 0, the injection guard off, an unencrypted database.
+    Names only, never values, so the message is safe in a deploy log."""
+    env = os.environ if environ is None else environ
+    problems = []
+    for name in PRODUCTION_CAPS:
+        raw = (env.get(name) or "").strip()
+        if not raw:
+            continue
+        try:
+            if int(raw) <= 0:
+                problems.append(f"{name} must be above 0")
+        except ValueError:
+            problems.append(f"{name} must be a whole number")
+    if (env.get("AI_INJECTION_GUARD") or "on").strip().lower() in {"off", "0", "false", "no"}:
+        problems.append("AI_INJECTION_GUARD must not be off")
+    if (env.get("UPLOAD_MALWARE_SCAN") or "off").strip().lower() not in {"off", "clamd", "required"}:
+        problems.append("UPLOAD_MALWARE_SCAN must be off, clamd or required")
+    try:
+        encryption_options(env.get("DATABASE_URL") or "", {**env, "APP_ENV": "production"})
+    except RuntimeError as exc:
+        problems.append(str(exc))
+    return problems
+
+
+def max_request_bytes():
+    """MAX_REQUEST_BYTES: the largest request body accepted (default 25 MB). 0 switches the cap off."""
+    try:
+        return max(0, int(os.getenv("MAX_REQUEST_BYTES", "").strip() or DEFAULT_MAX_REQUEST_BYTES))
+    except ValueError:
+        return DEFAULT_MAX_REQUEST_BYTES
+
+
+# The request being served, so log lines and refusals made deep in a call carry its ID (SEC-04).
+_request_scope = contextvars.ContextVar("request_scope", default=None)
+
+
+def current_request():
+    scope = _request_scope.get()
+    return Request(scope) if scope is not None else None
+
+
+def current_request_id():
+    scope = _request_scope.get()
+    return scope["state"]["request_id"] if scope is not None else "-"
+
+
+_make_record = logging.getLogRecordFactory()
+
+
+def _record_with_request_id(*args, **kwargs):
+    record = _make_record(*args, **kwargs)
+    request_id = current_request_id()
+    # Keep an ID an inner factory already found (main imported twice, as some tests do); never overwrite it with "-".
+    if request_id != "-" or not hasattr(record, "request_id"):
+        record.request_id = request_id
+    return record
+
+
+logging.setLogRecordFactory(_record_with_request_id)
+if not logging.getLogger().handlers:  # uvicorn configures only its own loggers
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
+                        format="%(asctime)s %(levelname)s %(name)s request_id=%(request_id)s %(message)s")
+
+
+class RequestGuard:
+    """Outermost middleware (SEC-04): an ID for every request, in `request.state.request_id`, the X-Request-ID
+    header and the request's log lines; and a cap on the body size, checked before any handler reads it."""
+
+    def __init__(self, asgi_app):
+        self.app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request_id = uuid.uuid4().hex
+        scope.setdefault("state", {})["request_id"] = request_id
+        token = _request_scope.set(scope)
+        started = False
+
+        async def send_with_id(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+            await send(message)
+
+        try:
+            limit = max_request_bytes()
+            if limit:
+                declared = Headers(scope=scope).get("content-length", "")
+                if declared.isdigit() and int(declared) > limit:
+                    return await self._too_large(scope, receive, send_with_id, limit, "declared_length")
+                receive = self._capped(scope, receive, limit)
+            try:
+                await self.app(scope, receive, send_with_id)
+            except HTTPException as exc:
+                if started or exc.status_code != 413:
+                    raise
+                await _refusal_response(exc)(scope, receive, send_with_id)
+        finally:
+            _request_scope.reset(token)
+
+    @staticmethod
+    def _capped(scope, receive, limit):
+        seen = 0
+
+        async def capped_receive():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    # An HTTPException, so FastAPI's body parsing passes it on as a 413 rather than a 400.
+                    raise _too_large_refusal(Request(scope), limit, "streamed_length")
+            return message
+        return capped_receive
+
+    @staticmethod
+    async def _too_large(scope, receive, send, limit, why):
+        await _refusal_response(_too_large_refusal(Request(scope), limit, why))(scope, receive, send)
+
+
+def _size_words(limit):
+    if limit >= 1024 * 1024:
+        return f"{limit // (1024 * 1024)} MB"
+    return f"{limit // 1024} KB" if limit >= 1024 else f"{limit} bytes"
+
+
+def _too_large_refusal(request, limit, why):
+    return refuse(request, 413, "REQUEST_TOO_LARGE", f"The request is larger than {_size_words(limit)}.", why=why)
+
+
+def _refusal_response(exc: HTTPException):
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
 
 def _configured_frontend_origins(development_default):
@@ -160,12 +305,33 @@ def warm_ocr_on_start():
         return None
 
 
+def log_statement_timeout():
+    """Once at start (SEC-04): the timeout a fresh transaction gets, and the server's own default for this role,
+    which shows whether the optional ALTER ROLE in docs/security/debug/SEC-04.md is in place."""
+    try:
+        with connect() as db:
+            row = db.execute("""SELECT current_setting('statement_timeout') AS effective,
+                reset_val || coalesce(unit, '') AS role_default FROM pg_settings
+                WHERE name='statement_timeout'""").fetchone()
+    except Exception as exc:  # noqa: BLE001 - a log line must not stop the start; the schema check already ran
+        logging.getLogger(__name__).warning("Could not read the database statement_timeout: %s", type(exc).__name__)
+        return
+    logging.getLogger(__name__).info("Database statement_timeout: %s in each transaction (server default for this "
+                                     "role: %s)", row["effective"], row["role_default"])
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Check storage and schema prerequisites at startup."""
+    if problem := app_env_problem():
+        raise RuntimeError(f"Refusing to start: {problem} See docs/security/debug/SEC-04.md.")
     if is_production() and not object_store.enabled():
         raise RuntimeError(PRODUCTION_STORAGE_ERROR)
+    if is_production() and (problems := production_setting_problems()):
+        raise RuntimeError("Refusing to start in production: " + "; ".join(problems)
+                           + ". See docs/security/debug/SEC-04.md.")
     check_schema_compatibility()
+    log_statement_timeout()
     # With the default in-process queue this API is also the extraction worker:
     # start the loop that recovers expired leases and dispatches waiting jobs.
     from services.queue.backend import queue_backend
@@ -186,6 +352,9 @@ app = FastAPI(
     description="Secure accounting document ingestion, AI extraction, validation, review, approval, standardisation and platform administration.",
     version="0.1.0",
     lifespan=lifespan,
+    # The interactive API pages and schema are for development only (SEC-04).
+    **({} if app_env() == "development" and not is_production()
+       else {"docs_url": None, "redoc_url": None, "openapi_url": None}),
 )
 log = logging.getLogger(__name__)
 _frontend_origins = _configured_frontend_origins(
@@ -198,6 +367,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Accept", "Content-Type", "Origin", "X-Requested-With", "X-Support-Session"],
+    expose_headers=[REQUEST_ID_HEADER],
 )
 SESSION = "ai_session"
 ACCESS = "ai_access"
@@ -224,10 +394,18 @@ def utcnow():
 
 def validate_uploaded_bytes(filename: str, data: bytes):
     """Reject unsupported or obviously corrupt uploads before they enter storage/queues."""
-    from security.upload_guard import UploadSecurityError, validate_upload_payload
+    from security.upload_guard import (
+        SCANNER_ERROR_CODES,
+        UploadSecurityError,
+        validate_upload_payload,
+    )
     try:
         validate_upload_payload(filename, data)
     except UploadSecurityError as exc:
+        if exc.code in SCANNER_ERROR_CODES:  # scanning is on and the scanner failed: refuse (SEC-04)
+            raise refuse(current_request(), 503, exc.code,
+                         "The upload could not be checked for malware. Try again later.",
+                         why=type(exc.__cause__).__name__ if exc.__cause__ else exc.code) from exc
         messages = {
             "UPLOAD_FILE_TYPE_UNSUPPORTED": "Unsupported file type. Accepted formats: PDF, PNG, JPG, TIFF, XLSX, or CSV.",
             "UPLOAD_SIGNATURE_INVALID": "The document could not be opened. Replace it with a valid, readable file.",
@@ -242,7 +420,8 @@ def secret():
     try:
         return jwt_secret()
     except RuntimeError as exc:
-        raise HTTPException(503, str(exc)) from exc
+        log.error("Signing secret unavailable: %s", exc)  # the reason stays in the log, not the answer
+        raise HTTPException(503, "Sign-in is not configured on the server.") from exc
 
 
 # Super Admin platform endpoints remain available in normal mode. Endpoints
@@ -337,7 +516,9 @@ async def protect_requests(request: Request, call_next):
                 for port in (3000, 3001, 3002)
             })
         if request.headers.get("x-requested-with") != "AccountingIntelligence" or (origin and origin.rstrip("/") not in allowed_origins):
-            return JSONResponse({"detail": "Request origin is not allowed."}, status_code=403)
+            why = "origin_not_allowed" if origin and origin.rstrip("/") not in allowed_origins else "missing_marker"
+            return _refusal_response(refuse(request, 403, "ORIGIN_NOT_ALLOWED", "Request origin is not allowed.",
+                                            why=why))
     if is_protected_financial_request(request):
         with connect() as db:
             try:
@@ -377,12 +558,22 @@ async def protect_requests(request: Request, call_next):
     return response
 
 
+app.add_middleware(RequestGuard)  # added last, so it is outermost and every answer above gets the ID
+
+
 @app.exception_handler(Exception)
 async def unexpected_error(_request: Request, exc: Exception):
     # Never return connection strings, credentials or database details to the browser.
-    log.error("API failure at %s: %s", _request.url.path, type(exc).__name__,
-              exc_info=(type(exc), exc, exc.__traceback__))
-    return JSONResponse({"detail": "Account service is unavailable. Check the backend configuration."}, status_code=503)
+    # This handler runs outside RequestGuard, so the ID is read from the request and set on the answer here.
+    request_id = getattr(_request.state, "request_id", None) or uuid.uuid4().hex
+    token = _request_scope.set(_request.scope)  # RequestGuard has already cleared it; the log prefix needs it
+    try:
+        log.error("API failure at %s: %s request_id=%s", _request.url.path, type(exc).__name__, request_id,
+                  exc_info=(type(exc), exc, exc.__traceback__))
+    finally:
+        _request_scope.reset(token)
+    return JSONResponse({"detail": "Account service is unavailable. Check the backend configuration.",
+                         "requestId": request_id}, status_code=503, headers={REQUEST_ID_HEADER: request_id})
 
 
 def rate_limit(key: str, maximum: int, seconds: int, *, message: str | None = None, code: str | None = None):
@@ -402,10 +593,19 @@ def rate_limit(key: str, maximum: int, seconds: int, *, message: str | None = No
         raise HTTPException(429, detail)
 
 
+def session_seconds(db, user):
+    """How long a new session lasts: the company's saved session timeout (Settings), never above SESSION_SECONDS
+    (SEC-04). The refresh token keeps the end time, so it is the longest a sign-in lasts, not an idle timer."""
+    row = db.execute("SELECT session_timeout_minutes FROM workspace_settings WHERE tenant_id IS NOT DISTINCT FROM %s",
+                     (user.get("tenant_id"),)).fetchone()
+    minutes = row["session_timeout_minutes"] if row else None
+    return min(SESSION_SECONDS, max(15 * 60, int(minutes) * 60)) if minutes else SESSION_SECONDS
+
+
 def issue_session(db, user):
     session_id = str(uuid.uuid4())
     refresh_token = secrets.token_urlsafe(48)
-    expires_at = utcnow() + timedelta(seconds=SESSION_SECONDS)
+    expires_at = utcnow() + timedelta(seconds=session_seconds(db, user))
     db.execute("INSERT INTO web_sessions(session_id,token_hash,user_id,expires_at) VALUES (%s,%s,%s,%s)",
                (session_id, digest(refresh_token), user["id"], expires_at))
     return session_id, refresh_token, expires_at

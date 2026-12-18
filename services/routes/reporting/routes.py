@@ -100,8 +100,12 @@ def list_exports(request: Request):
     return [{"id": str(r["id"]), "resource": r["resource"], "format": r["format"], "status": r["status"], "rowCount": r["row_count"], "createdAt": str(r["created_at"])} for r in rows]
 
 def _safe_csv_cell(value):
-    if (isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r"))
-            and not re.fullmatch(r"-[0-9]+(?:\.[0-9]+)?", value)):
+    # Spreadsheets ignore leading spaces before a formula, so " =cmd" is checked like "=cmd" (SEC-04).
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip()
+    if value.startswith(("\t", "\r")) or (stripped.startswith(("=", "+", "-", "@"))
+                                          and not re.fullmatch(r"-[0-9]+(?:\.[0-9]+)?", stripped)):
         return "'" + value
     return value
 

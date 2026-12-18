@@ -1,0 +1,167 @@
+# Real Malaysian banks and well-known companies that must never appear in the synthetic world (DATA-02).
+# One name per line; matched case-insensitively on whole words (punctuation ignored), against every string
+# the `full` world holds. Lines starting with # are comments. Add a name whenever a real one is noticed.
+
+# Banks and payment providers
+Maybank
+Malayan Banking
+CIMB
+Public Bank
+RHB
+Hong Leong
+AmBank
+AmBank Islamic
+Alliance Bank
+Affin Bank
+Affin Hwang
+Bank Islam
+Bank Rakyat
+Bank Kerjasama Rakyat
+Bank Muamalat
+Bank Simpanan Nasional
+BSN
+Agrobank
+Bank Pertanian
+MBSB
+Al Rajhi
+Kuwait Finance House
+OCBC
+UOB
+United Overseas Bank
+HSBC
+Standard Chartered
+Citibank
+Bank of China
+Bank Negara
+SME Bank
+EXIM Bank
+Bank Pembangunan
+GXBank
+AEON Bank
+Boost Bank
+KAF Digital
+Ryt Bank
+Touch n Go
+Kenanga
+Public Islamic Bank
+Co-opbank Pertama
+MUFG
+Mizuho
+SMBC
+Sumitomo Mitsui
+Deutsche Bank
+J.P. Morgan
+JP Morgan
+BNP Paribas
+ICBC
+Industrial and Commercial Bank of China
+China Construction Bank
+Bangkok Bank
+Bank of America
+India International Bank
+Bursa Malaysia
+
+# Utilities, telecoms and transport
+Tenaga Nasional
+TNB
+Sarawak Energy
+SESCO
+Sabah Electricity
+Air Selangor
+Indah Water
+Kuching Water Board
+Telekom Malaysia
+Unifi
+Maxis
+Celcom
+CelcomDigi
+U Mobile
+Astro
+AirAsia
+Malaysia Airlines
+MASwings
+KTM
+Prasarana
+Pos Malaysia
+Pos Laju
+GDex
+J&T Express
+Ninja Van
+City-Link
+Westports
+Bintulu Port
+
+# Fuel, retail, food and consumer brands
+Petronas
+Petronas Dagangan
+Shell
+Petron
+Caltex
+BHPetrol
+Mydin
+Giant
+Lotus's
+Tesco
+AEON
+99 Speedmart
+KK Mart
+FamilyMart
+7-Eleven
+Econsave
+Jaya Grocer
+Village Grocer
+Parkson
+Padini
+MR DIY
+Watsons
+Guardian
+Caring Pharmacy
+Shopee
+Lazada
+Grab
+Foodpanda
+OldTown White Coffee
+Secret Recipe
+Marrybrown
+Nestle
+Dutch Lady
+Spritzer
+Mamee
+Gardenia
+Massimo
+Munchy's
+Ramly
+BOH Plantations
+
+# Groups, builders, manufacturers and healthcare
+Genting
+Kuala Lumpur Kepong
+KLK
+Kulim
+Sime Darby
+IOI Corporation
+YTL
+Gamuda
+IJM
+Axiata
+Sunway
+SP Setia
+Mah Sing
+Top Glove
+Hartalega
+Kossan
+Proton
+Perodua
+Press Metal
+Hap Seng
+Dialog Group
+Sapura
+MISC Berhad
+Cahaya Mata Sarawak
+Ta Ann
+Naim Holdings
+Hock Seng Lee
+KPJ
+IHH Healthcare
+Pantai Hospital
+Gleneagles
