@@ -123,11 +123,11 @@ change against `features` (cherry-pick the commits onto a branch from `features`
 pull request.
 
 **Known advisories.** `.github/pip-audit-known.txt` lists, by ID, the advisories already present in the
-versions production installed when the audit was added (Pillow, Starlette, cryptography, anyio). Every line
-has an `expires=YYYY-MM-DD` date, 30 days at most and 14 for Pillow and Starlette, which the app uses on
-every upload and every request. Once a date passes, the audit fails on every branch until the package is
-upgraded or someone decides again, in a pull request, and writes a new date no more than 30 days ahead. The
-fix is the upgrade named in `docs/specs/SEC-02.md`. Do not add a line to make the audit pass.
+versions production installed when the audit was added. Pillow, Starlette and anyio were upgraded past
+theirs in DEP-01 (`docs/specs/DEP-01.md`); the cryptography lines remain. Every line has an
+`expires=YYYY-MM-DD` date, 30 days at most. Once a date passes, the audit fails on every branch until the
+package is upgraded or someone decides again, in a pull request, and writes a new date no more than 30 days
+ahead. Do not add a line to make the audit pass.
 
 **Optional requirement files, not locked.**
 
