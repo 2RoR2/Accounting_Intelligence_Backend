@@ -1,0 +1,25 @@
+# Role matrix for services/routes/erp/documents.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"POST /api/erp/documents/delivery-order/{document_id}/delivered" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}/preview.pdf" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"DELETE /api/erp/documents/{document_type}/{document_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PATCH /api/erp/documents/{document_type}/{document_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}/{document_id}/duplicate" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}/files" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}/files/{revision}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}/history" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}/posting-preview" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}/preview.pdf" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}/{document_id}/transfer" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}/{document_id}/transition" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/posting-accounts" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PUT /api/erp/posting-accounts" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/erp/scanned/post-bulk" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/erp/scanned/{record_id}/post" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/erp/scanned/{record_id}/post-preview" = { roles = ["accountant", "local_admin"], super_admin = "no" }

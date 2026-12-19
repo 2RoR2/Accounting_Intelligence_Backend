@@ -1,0 +1,14 @@
+# Role matrix for services/routes/imports/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"POST /api/chart-of-accounts/import" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/chart-of-accounts/import/confirm" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/chart-of-accounts/import/template" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/contacts/import" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/contacts/import/confirm" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/contacts/import/template" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/opening-balances/import" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/opening-balances/import/confirm" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/opening-balances/import/template" = { roles = ["accountant", "local_admin"], super_admin = "always" }

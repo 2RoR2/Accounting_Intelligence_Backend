@@ -1,0 +1,7 @@
+# Role matrix for services/routes/demo/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/demo-datasets/{dataset_id}/accuracy-preview" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/demo-datasets/{dataset_id}/catalog" = { roles = ["accountant", "local_admin"], super_admin = "no" }
