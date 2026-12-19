@@ -206,7 +206,20 @@ before it connects:
 - `manage.py` shows the same 4 ruff findings before and after this change (import order, `datetime.UTC`).
   They are untouched.
 
-**Full suite:** see the pull request.
+**Full suite**, run the same way on this branch and on a clean `origin/features` (8755f98), without `.env`,
+`TEST_DATABASE_URL` or `DATABASE_URL`: `pytest tests -q -p no:cacheprovider --ignore=tests/acceptance
+--ignore=tests/live`.
+- Branch: 125 failed, 3,202 passed, 551 skipped. 96 distinct `FAILED` names.
+- Base: 125 failed, 3,164 passed, 550 skipped. 96 distinct `FAILED` names.
+
+One name differs each way:
+- `tests/synthetic/test_sme_books.py::test_same_code_same_bytes[CDA]` failed on the branch with a
+  `FileNotFoundError` under `.pytest-tmp`. The cause was the Postgres test running in the same checkout at
+  the same time, which cleared that folder. It passes 3 of 3 runs alone. It touches nothing in this package.
+- `tests/unit/review/test_risk_order.py::test_spot_check_is_stable_per_revision_and_about_one_in_twenty`
+  failed on the base only.
+
+So there is no new failing test name.
 
 ## Not tested
 
