@@ -1,0 +1,10 @@
+# Role matrix for services/routes/erp/attachments.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"DELETE /api/erp/attachments/{attachment_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/attachments/{attachment_id}/file" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/documents/{document_type}/{document_id}/attachments" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}/{document_id}/attachments" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/documents/{document_type}/{document_id}/attachments/link" = { roles = ["accountant", "local_admin"], super_admin = "no" }

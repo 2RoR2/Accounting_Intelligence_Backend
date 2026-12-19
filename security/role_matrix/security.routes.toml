@@ -1,0 +1,26 @@
+# Role matrix for services/routes/security/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/admin/mfa-recovery-requests" = { roles = [], super_admin = "always" }
+"POST /api/admin/mfa-recovery-requests/{request_id}/approve" = { roles = [], super_admin = "always" }
+"POST /api/auth/activate" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"GET /api/auth/authorize" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/auth/backup-codes" = { roles = ["local_admin"], super_admin = "always" }
+"POST /api/auth/change-password" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/forgot-password" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/login" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/logout" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"GET /api/auth/me" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/mfa-recovery-requests" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/mfa-recovery-requests/lost-authenticator" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"PATCH /api/auth/profile" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/recover-authenticator" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/refresh" = { roles = [], super_admin = "no", note = "reads the refresh cookie, not a role; the walk sends none" }
+"POST /api/auth/resend-mfa" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/reset-password" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"GET /api/auth/reset-status" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"GET /api/auth/sessions" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/verify-mfa" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/auth/verify-reset-code" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
