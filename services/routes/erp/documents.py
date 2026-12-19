@@ -181,6 +181,8 @@ class ScannedPostInput(BaseModel):
     accountId: str | None = None
     journalDate: date | None = None
     expectedPlanHash: str | None = None
+    # LED-01: a receipt is already paid; the caller names the cash, bank or card account it was paid from.
+    paidFromAccountId: str | None = None
 
 
 class ScannedBulkPostInput(BaseModel):
@@ -1188,8 +1190,9 @@ def _load_scanned_record(db, tenant_id, record_id, *, lock=False):
 def _require_scanned_postable(record):
     if not record["is_current"] or record["validation_status"] != "passed":
         raise HTTPException(409, "Only the current approved record can be posted.")
-    if not any(record["category"] == c and record["kind"] in k for c, k in posting.SCANNED_TYPES.values()):
-        raise HTTPException(422, "Only an approved invoice, bill or credit note posts from here.")
+    if record["kind"] != "receipt" and not any(record["category"] == c and record["kind"] in k
+                                               for c, k in posting.SCANNED_TYPES.values()):
+        raise HTTPException(422, "Only an approved invoice, bill, credit note or receipt posts from here.")
 
 
 def _prepare_scanned_post(db, tenant_id, record, data):
@@ -1199,6 +1202,10 @@ def _prepare_scanned_post(db, tenant_id, record, data):
     on = data.journalDate or record["invoice_date"]
     if not on:
         raise HTTPException(422, "Choose a journal date; the document has no date.")
+    if record["kind"] == "receipt":
+        return on, posting.plan_for_receipt(db, tenant_id, record, data.paidFromAccountId, data.accountId)
+    if data.paidFromAccountId:
+        raise HTTPException(422, "A paid-from account applies to receipts only.")
     return on, posting.plan_for_scanned(db, tenant_id, record, data.accountId)
 
 
@@ -1230,12 +1237,16 @@ def _post_scanned_record(db, user, record_id, data):
                                source_id=record["document_id"], journal_date=on,
                                description=f"Scanned {record['kind'].replace('_', ' ')} {record['invoice_number'] or record['record_code']}")
     if not result["idempotent"]:
-        audit(db, user, "erp.scanned_posted", str(record_id), {"journalId": result["id"], "recordCode": record["record_code"]})
+        details = {"journalId": result["id"], "recordCode": record["record_code"]}
+        if record["kind"] == "receipt":
+            # plan_for_receipt ends with the credit to the checked paid-from account.
+            details.update(kind="receipt", paidFromAccountId=str(plan.lines[-1].account_id))
+        audit(db, user, "erp.scanned_posted", str(record_id), details)
     return {**result, "recordId": str(record_id)}
 
 
 def post_scanned_record(record_id: str, data: ScannedPostInput, request: Request):
-    """Post an approved scanned invoice, bill or credit note with no active journal."""
+    """Post an approved scanned invoice, bill, credit note or receipt (LED-01) with no active journal."""
     user = erp_user(request, POST_ROLES)
     record_id = parse_uuid(record_id, "record id")
     with connect() as db:
@@ -1262,7 +1273,7 @@ def bulk_post_scanned_records(data: ScannedBulkPostInput, request: Request):
     return {"results": results}
 
 
-def preview_scanned_post(record_id: str, request: Request):
+def preview_scanned_post(record_id: str, request: Request, paidFromAccountId: str | None = None):
     user = erp_user(request, READ_ROLES)
     tenant_id = user["tenant_id"]
     record_id = parse_uuid(record_id, "record id")
@@ -1282,7 +1293,8 @@ def preview_scanned_post(record_id: str, request: Request):
         else:
             try:
                 _require_scanned_postable(record)
-                on, plan = _prepare_scanned_post(db, tenant_id, record, ScannedPostInput())
+                on, plan = _prepare_scanned_post(db, tenant_id, record,
+                                                 ScannedPostInput(paidFromAccountId=paidFromAccountId))
                 ids = {parse_uuid(line.account_id, "posting account id") for line in plan.lines}
                 accounts = {str(row["id"]): row for row in db.execute("""SELECT id,code,name FROM ledger_accounts
                     WHERE tenant_id=%s AND id=ANY(%s)""", (tenant_id, list(ids))).fetchall()}
