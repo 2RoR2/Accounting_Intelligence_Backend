@@ -3,9 +3,6 @@
 # roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
 # super_admin: no | session (only inside a support session) | platform (only outside one) | always.
 
-"GET /api/backups" = { roles = [], super_admin = "always" }
-"POST /api/backups" = { roles = [], super_admin = "always" }
-"GET /api/backups/{backup_id}" = { roles = [], super_admin = "always" }
 "GET /api/exports" = { roles = ["accountant", "local_admin"], super_admin = "session" }
 "POST /api/exports" = { roles = ["accountant", "local_admin"], super_admin = "no" }
 "GET /api/exports/xlsx" = { roles = ["accountant", "local_admin"], super_admin = "session" }

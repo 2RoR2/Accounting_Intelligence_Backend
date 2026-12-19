@@ -157,6 +157,15 @@ test_the_backup_refuses_a_private_key PASSED
 **Lint:** `ruff check` passes on the new test. On `services/routes/reporting/routes.py` the findings are those of
 `origin/features` less one (the removed `request_backup` had an unused `user`).
 
+**RBAC-01** (merged into `features` as #127 after this was opened): `origin/features` (`2c34fdb`) merged in, and
+the three `/api/backups` rows deleted from `security/role_matrix/reporting.routes.toml`, so the no-stale-row check
+passes.
+
+```text
+python -m pytest tests/integration/test_role_matrix_postgres.py tests/integration/test_backup_restore_postgres.py -q
+22 passed in 54.29s
+```
+
 FULLSUITE_PENDING
 
 ## Not tested
@@ -178,4 +187,4 @@ FULLSUITE_PENDING
 4. `backup_runs`: drop the table in a later, deliberate migration if nothing will use it (this package drops no
    data).
 5. Record the documents bucket's provider and protection in `docs/RUNBOOK.md` section 12 (Jonathan).
-6. RBAC-01: no route is added; the removed routes need no matrix rows.
+6. None for RBAC-01: the three matrix rows of the removed routes were deleted here.
