@@ -1,0 +1,14 @@
+# Role matrix for services/routes/review/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"POST /api/accountant/batches" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/accountant/batches/{batch_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/accountant/batches/{batch_id}/cancel" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/accountant/inbox" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/read-again" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/notifications" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"PATCH /api/notifications/{notification_id}/read" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/review-reminders" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/workload" = { roles = ["accountant", "local_admin"], super_admin = "no" }
