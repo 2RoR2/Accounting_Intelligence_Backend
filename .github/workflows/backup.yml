@@ -1,0 +1,109 @@
+# OPS-03: the nightly database backup (docs/RUNBOOK.md, sections 2 and 3).
+#
+# Until Jonathan has created the settings below, the first step names what is missing, the run ends green with a
+# notice, and nothing is dumped. Settings (Settings > Secrets and variables > Actions):
+#   secret   BACKUP_DATABASE_URL           direct (not pooled) connection string with a read-only role
+#   secret   BACKUP_S3_ACCESS_KEY_ID       key for the backup bucket only, without delete where the store allows
+#   secret   BACKUP_S3_SECRET_ACCESS_KEY
+#   variable BACKUP_GPG_PUBLIC_KEY         ASCII-armoured public key; the private key stays offline
+#   variable BACKUP_S3_URI                 s3://<bucket>/<prefix>
+#   variable BACKUP_S3_ENDPOINT            https:// endpoint of the S3-compatible store
+#   variable BACKUP_S3_REGION              optional, default auto
+#   variable BACKUP_PG_MAJOR               optional, default 17: the database's PostgreSQL major version or newer
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: "40 18 * * *" # 02:40 in Kuching (UTC+8)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PG_MAJOR: ${{ vars.BACKUP_PG_MAJOR || '17' }}
+      BACKUP_S3_URI: ${{ vars.BACKUP_S3_URI }}
+      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+      AWS_DEFAULT_REGION: ${{ vars.BACKUP_S3_REGION || 'auto' }}
+      # S3-compatible stores (R2, B2) do not all accept the CLI's newer default checksums.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the backup settings
+        id: gate
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_GPG_PUBLIC_KEY: ${{ vars.BACKUP_GPG_PUBLIC_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_PREFLIGHT_ALSO: BACKUP_S3_URI BACKUP_S3_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+        run: bash scripts/ops/backup_db.sh preflight
+
+      - name: Install the PostgreSQL client
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          [[ "$PG_MAJOR" =~ ^[0-9]{2}$ ]] || { echo "::error::BACKUP_PG_MAJOR must be a major version such as 17"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-$PG_MAJOR"
+          "/usr/lib/postgresql/$PG_MAJOR/bin/pg_dump" --version
+
+      - name: Dump, check and encrypt
+        id: dump
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_GPG_PUBLIC_KEY: ${{ vars.BACKUP_GPG_PUBLIC_KEY }}
+        run: PG_BIN="/usr/lib/postgresql/$PG_MAJOR/bin" bash scripts/ops/backup_db.sh dump "$RUNNER_TEMP/backup"
+
+      - name: Store away from the database host
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          FILE: ${{ steps.dump.outputs.file }}
+          NAME: ${{ steps.dump.outputs.name }}
+        run: |
+          target="${BACKUP_S3_URI%/}"
+          aws s3 cp "$FILE" "$target/$NAME" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          aws s3 cp "$FILE.sha256" "$target/$NAME.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          echo "Stored $NAME and its checksum." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the 14-day retention
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: |
+          rest="${BACKUP_S3_URI#s3://}"
+          rest="${rest%/}"
+          bucket="${rest%%/*}"
+          prefix=""
+          if [[ "$rest" == */* ]]; then prefix="${rest#*/}/"; fi
+          cutoff="$(date -u -d '15 days ago' +%Y-%m-%dT%H:%M:%S)"
+          listing="$(aws s3api list-objects-v2 --endpoint-url "$BACKUP_S3_ENDPOINT" --bucket "$bucket" \
+            --prefix "${prefix}accordai-" --query 'Contents[].[Key, LastModified]' --output text)"
+          kept="$(awk '$1 ~ /\.tar\.gpg$/' <<<"$listing" | wc -l)"
+          old="$(awk -v cutoff="$cutoff" '$1 ~ /\.tar\.gpg$/ && $2 < cutoff' <<<"$listing" | wc -l)"
+          echo "Backups in the store: $kept." | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((old > 0)); then
+            echo "::warning title=Retention::$old backup(s) older than 15 days are still stored. Add the 14-day lifecycle rule (docs/RUNBOOK.md, section 2)."
+          fi
+
+      - name: Remove the local copy
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/backup"

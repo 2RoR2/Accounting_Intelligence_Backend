@@ -35,25 +35,6 @@ def accounting_reports(request: Request):
     ]
     return {"cards": cards, "summary": {"documentCount": int(totals["documents"]), "totalAmount": amount, "lineAmount": item_amount, "openExceptions": int(exceptions)}, "documents": [{"reference": r["reference"], "kind": stored_kind_or_auto(r, "reference").upper(),"status": r["status"].upper(), "date": str(r["date"])} for r in documents]}
 
-def request_backup(data: BackupInput, request: Request):
-    user = require_workspace_user(request, {"super_admin"})
-    with connect() as db:
-        row = db.execute("INSERT INTO backup_runs(requested_by,backup_type) VALUES (%s,%s) RETURNING *", (user["id"], data.backupType)).fetchone()
-    return {"id": str(row["id"]), "backupType": row["backup_type"], "status": row["status"]}
-
-def list_backups(request: Request):
-    user = require_workspace_user(request, {"super_admin"})
-    with connect() as db:
-        rows = db.execute("SELECT * FROM backup_runs ORDER BY created_at DESC LIMIT 100").fetchall()
-    return [{"id": str(r["id"]), "backupType": r["backup_type"], "status": r["status"], "requestedAt": str(r["created_at"]), "startedAt": str(r["started_at"]) if r["started_at"] else None, "finishedAt": str(r["completed_at"]) if r["completed_at"] else None, "error": r["error_message"]} for r in rows]
-
-def get_backup(backup_id: str, request: Request):
-    require_workspace_user(request, {"super_admin"})
-    with connect() as db:
-        row = db.execute("SELECT * FROM backup_runs WHERE id=%s", (backup_id,)).fetchone()
-    if not row: raise HTTPException(404, "Backup run not found.")
-    return {"id": str(row["id"]), "backupType": row["backup_type"], "status": row["status"], "requestedAt": str(row["created_at"]), "startedAt": str(row["started_at"]) if row["started_at"] else None, "finishedAt": str(row["completed_at"]) if row["completed_at"] else None, "error": row["error_message"]}
-
 def _record_ids(filters):
     """The records the page's search and filters showed (Codex H2), or None for every current record."""
     ids = (filters or {}).get("recordIds")
@@ -159,9 +140,6 @@ def export_records_xlsx(request: Request):
 
 def register(router, handlers):
     router.add_api_route('/api/reports/accounting', accounting_reports, methods=['GET'])
-    router.add_api_route('/api/backups', request_backup, methods=['POST'], status_code=201)
-    router.add_api_route('/api/backups', list_backups, methods=['GET'])
-    router.add_api_route('/api/backups/{backup_id}', get_backup, methods=['GET'])
     router.add_api_route('/api/exports', create_export, methods=['POST'], status_code=201)
     router.add_api_route('/api/exports', list_exports, methods=['GET'])
     router.add_api_route('/api/exports/{export_id}/download', download_export, methods=['GET'])
