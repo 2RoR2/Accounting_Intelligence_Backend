@@ -1,0 +1,10 @@
+# Role matrix for services/routes/collections/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/collections" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/collections/statements" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/collections/{customerId}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/collections/{customerId}/notes" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/collections/{customerId}/reminder" = { roles = ["accountant", "local_admin"], super_admin = "no" }

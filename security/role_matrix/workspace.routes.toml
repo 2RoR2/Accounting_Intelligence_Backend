@@ -1,0 +1,32 @@
+# Role matrix for services/routes/workspace/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/ai-audit" = { roles = ["local_admin"], super_admin = "session" }
+"GET /api/audit" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/custom-fields" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/custom-fields" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/customer-matches/{match_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/customers" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/customers" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/document-tags" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/document-tags" = { roles = ["local_admin"], super_admin = "no" }
+"DELETE /api/document-tags/{tag_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/health" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/record-amendments/{amendment_id}/decision" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/saved-filters" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/saved-filters" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"DELETE /api/saved-filters/{filter_id}" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"GET /api/settings" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"PUT /api/settings" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"GET /api/settings/company-profile" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/settings/company-profile" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/supplier-matches/{match_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/supplier-memory" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"DELETE /api/supplier-memory/{memory_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/suppliers" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/suppliers" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/support-sessions" = { roles = [], super_admin = "always" }
+"DELETE /api/support-sessions/{session_id}" = { roles = [], super_admin = "always" }
+"GET /api/workspace/navigation" = { roles = ["accountant", "local_admin"], super_admin = "always" }

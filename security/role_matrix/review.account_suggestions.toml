@@ -1,0 +1,7 @@
+# Role matrix for services/routes/review/account_suggestions.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/documents/{document_id}/account-suggestions" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/account-suggestions/apply" = { roles = ["accountant", "local_admin"], super_admin = "no" }

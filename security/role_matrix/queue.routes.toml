@@ -1,0 +1,11 @@
+# Role matrix for services/routes/queue/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/processing/health" = { roles = ["local_admin"], super_admin = "always" }
+"GET /api/processing/jobs" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/processing/jobs/{job_id}" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/processing/metrics" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/processing/trends" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/processing/workers" = { roles = ["local_admin"], super_admin = "always" }
