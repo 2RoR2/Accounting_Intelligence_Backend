@@ -1,0 +1,9 @@
+{
+  "_comment": "Example only: reserved-domain addresses (RFC 2606). Copy it OUTSIDE the repository, replace each address with one team member's real inbox (plain, no +tag), and pass the copy with --roster or WORLD_ROSTER_FILE. seed-world turns every sign-in and contact slot into a plus-address on one of these inboxes (alice+co3-admin-1@...). Never commit the real roster. See docs/WORLD_DATA.md.",
+  "inboxes": [
+    "alice@example.com",
+    "budi@example.com",
+    "chen@example.org",
+    "devi@example.net"
+  ]
+}
