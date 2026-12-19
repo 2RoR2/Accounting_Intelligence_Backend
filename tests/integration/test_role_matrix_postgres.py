@@ -54,6 +54,7 @@ ROLE_REFUSALS = frozenset({
     (403, "COMPANY_REQUIRED"),
     (403, "RECOVERY_SUPER_ADMIN_REQUIRED"),
     (403, "This operation requires a company workspace."),
+    (403, "AGENT_POLICY_ROLE"),  # AG-05: services/routes/agents/policy.py, a role the route does not allow
 })
 # 401 and 403 answers that are not about who calls: a server switch that is off, or a public route's own input check.
 # Any other 401 or 403 fails the walk until it is put in one of the two lists.

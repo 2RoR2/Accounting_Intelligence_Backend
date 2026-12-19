@@ -1,0 +1,739 @@
+"""Autonomy settings (plan 4.7, 5.5, 5.11; AG-05, docs/specs/AG-05.md): the platform ceilings, each company's
+settings and lanes, the stop switch and pauses, the review-batch state, and the snapshot ``policy.decide`` reads.
+
+- **Platform row** (``autonomy_policies`` with no company, seeded by AG-03): the amount ceiling, the small-items
+  ceiling and the lowest sample rate. Only a Super Admin saves a version. A loosened figure takes effect 24 hours
+  after the version is saved and is written to ``audit_logs`` at once (for SEC-05); a tightened one takes effect at
+  once (decided 17 December).
+- **Company rows**: the company's figures and lanes. Every change is a new version made by a local admin. With no row
+  the company runs on the 4.7 demo defaults and every lane is off. A figure outside the platform ceilings is refused.
+- **Stops** (``agent_lane_state``): ``*`` is the company's stop switch, a lane's name pauses the lane, and
+  ``agent.<agent_key>`` pauses one agent. An accountant or a local admin sets one; only a local admin lifts it, with
+  a reason.
+- **Two people above RM X** is ``validation_rules.approval_limit_amount`` (4.8); no second setting exists.
+
+Every query filters by the company, except those on the one platform row. A refusal is a ``PolicyRefusal`` with a
+status, a reason code and a message; the routes add the request ID.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from collections.abc import Mapping
+from datetime import date, timedelta
+from decimal import Decimal
+
+from services.agents import lanes as lane_registry
+from services.agents import policy
+from services.agents.facts.policy import FactContext
+
+log = logging.getLogger(__name__)
+
+ZONE = "Asia/Kuala_Lumpur"  # the company day (Sarawak and the peninsula share UTC+8, no summer time)
+RAISE_WAIT = "24 hours"
+PLATFORM_KEYS = ("amountCeiling", "smallItemsCeiling", "sampleFloorOneIn")
+PLATFORM_MAX_MONEY = Decimal("1000000.00")
+PLATFORM_MAX_ONE_IN = 1000
+APPROVAL_LIMIT_MAX = Decimal("999999999999.99")  # validation_rules.approval_limit_amount is NUMERIC(14,2)
+DEFAULT_EXCLUDED = ("entertainment", "gifts_donations", "fines_penalties", "owner_director_account",
+                    "first_time_merchant")
+DEFAULT_SETTINGS: Mapping = {
+    "amountLimit": Decimal("1000.00"), "smallItemsLimit": Decimal("100.00"), "sampleOneIn": 10,
+    "newLaneSampleOneIn": 5, "newLaneItems": 50, "smallReceiptSampleOneIn": 3, "smallReceiptItems": 100,
+    "dailyCapItems": 20, "dailyCapValue": Decimal("5000.00"), "messagesPerDay": 20, "reviewLapseDays": 2,
+    "excludedReceiptTypes": DEFAULT_EXCLUDED,
+}
+SETTING_KEYS = tuple(DEFAULT_SETTINGS)
+MAX_LAPSE_DAYS = 5
+MIN_START_ITEMS = {"newLaneItems": 50, "smallReceiptItems": 100}
+MAX_COUNT = 10000
+MAX_EXCLUDED = 30
+SAMPLE_KEYS = ("sampleOneIn", "newLaneSampleOneIn", "smallReceiptSampleOneIn")
+RECEIPT_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+AGENT_KEY = re.compile(r"^[a-z][a-z_]{0,31}$")  # agent_actions.agent_key
+MODES = ("off", "shadow", "live")
+SET_STOP_ROLES = frozenset({"local_admin", "accountant"})
+ADMIN_ROLES = frozenset({"local_admin"})
+NOTE_MAX = 2000
+
+
+class PolicyRefusal(Exception):
+    """A request the settings refuse: an HTTP status, a reason code, words for the person and a log detail."""
+
+    def __init__(self, status: int, code: str, message: str, why: str | None = None):
+        super().__init__(message)
+        self.status, self.code, self.message, self.why = status, code, message, why
+
+
+class PolicyUnavailable(Exception):
+    """The policy cannot be read (no platform row in force, or a stored value that does not parse)."""
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Values
+
+
+def _refuse_input(field: str, message: str):
+    return PolicyRefusal(422, "AGENT_POLICY_INVALID", message, why=f"invalid:{field}")
+
+
+def _count(value, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        raise _refuse_input(field, f"{field} must be a whole number.")
+    try:
+        number = int(str(value).strip())
+    except ValueError:
+        raise _refuse_input(field, f"{field} must be a whole number.") from None
+    return number
+
+
+def _amount(value, field: str) -> Decimal:
+    amount = policy.money(value)
+    if amount is None:
+        raise _refuse_input(field, f"{field} must be an amount in ringgit with at most two decimals.")
+    return amount
+
+
+def _note(note) -> str | None:
+    if note is None:
+        return None
+    if not isinstance(note, str) or len(note) > NOTE_MAX:
+        raise _refuse_input("note", f"A note is text of at most {NOTE_MAX} characters.")
+    return note.strip() or None
+
+
+def _reason(reason) -> str:
+    if not isinstance(reason, str) or not reason.strip():
+        raise PolicyRefusal(422, "AGENT_POLICY_REASON_REQUIRED", "Give a reason.", why="reason_missing")
+    if len(reason) > NOTE_MAX:
+        raise _refuse_input("reason", f"A reason is at most {NOTE_MAX} characters.")
+    return reason.strip()
+
+
+def settings_from(raw: Mapping | None) -> dict:
+    """Stored company settings over the defaults. A stored value that does not parse makes the policy unavailable."""
+    settings = dict(DEFAULT_SETTINGS)
+    for key, value in (raw or {}).items():
+        if key in policy.MONEY_SETTINGS:
+            amount = policy.money(value)
+            if amount is None:
+                raise PolicyUnavailable(f"stored setting {key} does not parse")
+            settings[key] = amount
+        elif key in policy.COUNT_SETTINGS:
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise PolicyUnavailable(f"stored setting {key} does not parse")
+            settings[key] = value
+        elif key == "excludedReceiptTypes":
+            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                raise PolicyUnavailable("stored excluded receipt types do not parse")
+            settings[key] = tuple(value)
+    return settings
+
+
+def settings_json(settings: Mapping) -> dict:
+    out: dict = {}
+    for key in SETTING_KEYS:
+        value = settings[key]
+        if key in policy.MONEY_SETTINGS:
+            out[key] = policy.money_text(value)
+        elif key == "excludedReceiptTypes":
+            out[key] = list(value)
+        else:
+            out[key] = int(value)
+    return out
+
+
+def _platform_from(row) -> dict:
+    raw = row["settings"] or {}
+    try:
+        values = {"amountCeiling": policy.money(raw["amountCeiling"]),
+                  "smallItemsCeiling": policy.money(raw["smallItemsCeiling"]),
+                  "sampleFloorOneIn": raw["sampleFloorOneIn"]}
+    except KeyError as missing:
+        raise PolicyUnavailable(f"platform setting {missing} is missing") from None
+    if values["amountCeiling"] is None or values["smallItemsCeiling"] is None or isinstance(
+            values["sampleFloorOneIn"], bool) or not isinstance(values["sampleFloorOneIn"], int):
+        raise PolicyUnavailable("a platform setting does not parse")
+    return {"id": str(row["id"]), "version": row["version"], **values, "effectiveFrom": row["effective_from"],
+            "createdAt": row["created_at"], "note": row["note"]}
+
+
+def _platform_values(platform: Mapping) -> dict:
+    return {key: platform[key] for key in PLATFORM_KEYS}
+
+
+def _platform_json(values: Mapping) -> dict:
+    return {"amountCeiling": policy.money_text(values["amountCeiling"]),
+            "smallItemsCeiling": policy.money_text(values["smallItemsCeiling"]),
+            "sampleFloorOneIn": int(values["sampleFloorOneIn"])}
+
+
+def _uuid_text(value) -> str | None:
+    try:
+        return str(uuid.UUID(str(value)))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _time(value):
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Reading
+
+
+def _lock(db, scope: str) -> None:
+    """Serialise the versions of one policy (the platform's, or one company's) inside the transaction."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"autonomy_policies:{scope}",))
+
+
+def active_platform(db, at=None) -> dict:
+    """The platform version in force: the highest one whose effective_from has passed."""
+    row = db.execute("""SELECT * FROM autonomy_policies WHERE tenant_id IS NULL
+                        AND effective_from <= COALESCE(%s::timestamptz, now()) ORDER BY version DESC LIMIT 1""",
+                     (at,)).fetchone()
+    if not row:
+        raise PolicyUnavailable("no platform policy is in force")
+    return _platform_from(row)
+
+
+def _latest_platform(db) -> dict:
+    row = db.execute("SELECT * FROM autonomy_policies WHERE tenant_id IS NULL ORDER BY version DESC LIMIT 1").fetchone()
+    if not row:
+        raise PolicyUnavailable("no platform policy is saved")
+    return _platform_from(row)
+
+
+def active_company(db, tenant_id, at=None):
+    return db.execute("""SELECT * FROM autonomy_policies WHERE tenant_id=%s
+                         AND effective_from <= COALESCE(%s::timestamptz, now()) ORDER BY version DESC LIMIT 1""",
+                      (tenant_id, at)).fetchone()
+
+
+def _company_state(db, tenant_id, at=None):
+    row = active_company(db, tenant_id, at)
+    if not row:
+        return None, dict(DEFAULT_SETTINGS), {}
+    lanes = row["lanes"] or {}
+    if not isinstance(lanes, dict) or not all(isinstance(entry, dict) for entry in lanes.values()):
+        raise PolicyUnavailable("stored lanes do not parse")
+    return row, settings_from(row["settings"]), {name: dict(entry) for name, entry in lanes.items()}
+
+
+def _next_company_version(db, tenant_id) -> int:
+    row = db.execute("SELECT COALESCE(max(version), 0) + 1 AS next FROM autonomy_policies WHERE tenant_id=%s",
+                     (tenant_id,)).fetchone()
+    return row["next"]
+
+
+def stops(db, tenant_id) -> dict:
+    rows = db.execute("""SELECT lane, paused_reason, paused_by, paused_at FROM agent_lane_state
+                         WHERE tenant_id=%s AND paused ORDER BY lane""", (tenant_id,)).fetchall()
+    keys = [row["lane"] for row in rows]
+    return {
+        "company": policy.COMPANY_STOP in keys,
+        "agents": frozenset(key[len(policy.AGENT_PAUSE_PREFIX):] for key in keys
+                            if key.startswith(policy.AGENT_PAUSE_PREFIX)),
+        "lanes": frozenset(key for key in keys
+                           if key != policy.COMPANY_STOP and not key.startswith(policy.AGENT_PAUSE_PREFIX)),
+        "details": [{"key": row["lane"], "reason": row["paused_reason"], "pausedBy": _uuid_text(row["paused_by"]),
+                     "pausedAt": _time(row["paused_at"])} for row in rows],
+    }
+
+
+def working_days_after(day: date, today: date) -> int:
+    """Monday to Friday after ``day`` up to and including ``today``. Public holidays count as working days, so a
+    lapse is reached no later than intended."""
+    count, current = 0, day
+    while current < today:
+        current += timedelta(days=1)
+        if current.weekday() < 5:
+            count += 1
+    return count
+
+
+def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
+    """The daily review batch (5.10). A day before today with tier 2 items executed live needs a closed batch: with
+    no batch row at all it is missing; with an open one it is overdue after ``lapse_days`` working days."""
+    today = db.execute("SELECT (COALESCE(%s::timestamptz, now()) AT TIME ZONE %s)::date AS today",
+                       (at, ZONE)).fetchone()["today"]
+    rows = db.execute("""
+        WITH days AS (
+            SELECT DISTINCT (e.created_at AT TIME ZONE %(zone)s)::date AS day
+            FROM agent_action_events e
+            JOIN agent_actions a ON a.id = e.action_id AND a.tenant_id = e.tenant_id
+            WHERE e.tenant_id = %(tenant)s AND e.event_type = 'executed' AND a.tier = 'tier2' AND a.mode = 'live')
+        SELECT d.day, b.status FROM days d
+        LEFT JOIN agent_review_batches b ON b.tenant_id = %(tenant)s AND b.batch_date = d.day
+        WHERE d.day < %(today)s AND b.status IS DISTINCT FROM 'closed'
+        ORDER BY d.day""", {"zone": ZONE, "tenant": tenant_id, "today": today}).fetchall()
+    missing = [row["day"] for row in rows if row["status"] is None]
+    overdue = [row["day"] for row in rows if row["status"] == "open"
+               and working_days_after(row["day"], today) >= lapse_days]
+    return {"missing": bool(missing), "overdue": bool(overdue), "today": today.isoformat(),
+            "unreviewedDays": [row["day"].isoformat() for row in rows]}
+
+
+def usage(db, tenant_id, at=None) -> dict:
+    """Today's automatic decisions per lane: how many, and the sum of their ``amount`` arguments."""
+    params = {"zone": ZONE, "tenant": tenant_id, "at": at}
+    window = """a.created_at >= ((COALESCE(%(at)s::timestamptz, now()) AT TIME ZONE %(zone)s)::date::timestamp
+                                 AT TIME ZONE %(zone)s)
+                AND a.created_at < ((COALESCE(%(at)s::timestamptz, now()) AT TIME ZONE %(zone)s)::date::timestamp
+                                    AT TIME ZONE %(zone)s) + interval '1 day'"""
+    rows = db.execute(f"""
+        SELECT a.lane, count(*) AS items,
+               COALESCE(sum(CASE WHEN a.arguments->>'amount' ~ '^[0-9]{{1,12}}(\\.[0-9]{{1,2}})?$'
+                                 THEN (a.arguments->>'amount')::numeric END), 0) AS value,
+               count(*) FILTER (WHERE left(a.action, 8) = 'message.') AS messages
+        FROM agent_actions a
+        WHERE a.tenant_id = %(tenant)s AND a.lane IS NOT NULL AND a.mode = 'live' AND a.tier IN ('tier1', 'tier2')
+          AND {window}
+        GROUP BY a.lane""", params).fetchall()
+    found: dict = {row["lane"]: {"items": row["items"], "value": policy.money(row["value"]) or Decimal("0.00")}
+                   for row in rows}
+    found["*messages"] = {"items": sum(row["messages"] for row in rows), "value": Decimal("0.00")}
+    return found
+
+
+def approval_limit(db, tenant_id) -> Decimal | None:
+    row = db.execute("SELECT approval_limit_amount FROM validation_rules WHERE tenant_id=%s", (tenant_id,)).fetchone()
+    return policy.money(row["approval_limit_amount"]) if row and row["approval_limit_amount"] is not None else None
+
+
+def _active_local_admins(db, tenant_id, ids) -> set[str]:
+    wanted = sorted({text for text in (_uuid_text(value) for value in ids) if text})
+    if not wanted:
+        return set()
+    rows = db.execute("""SELECT id FROM users WHERE tenant_id=%s AND id = ANY(%s::uuid[])
+                         AND role='local_admin' AND status='active'""", (tenant_id, wanted)).fetchall()
+    return {str(row["id"]) for row in rows}
+
+
+def snapshot(db, tenant_id, at=None) -> dict:
+    """Everything ``policy.decide`` reads for one company, as plain values. Raises ``PolicyUnavailable``."""
+    platform = active_platform(db, at)
+    row, settings, lane_state = _company_state(db, tenant_id, at)
+    owners = _active_local_admins(db, tenant_id, [entry.get("owner") for entry in lane_state.values()])
+    lanes = {name: {**entry, "owner": _uuid_text(entry.get("owner")),
+                    "ownerActive": _uuid_text(entry.get("owner")) in owners}
+             for name, entry in lane_state.items()}
+    ref = row or {"id": platform["id"], "version": platform["version"]}
+    return {
+        "id": str(ref["id"]), "version": int(ref["version"]), "source": "company" if row else "defaults",
+        "platform": platform, "settings": settings, "lanes": lanes, "definitions": lane_registry.registry(),
+        "stops": stops(db, tenant_id), "batch": batch_state(db, tenant_id, int(settings["reviewLapseDays"]), at),
+        "approvalLimit": approval_limit(db, tenant_id), "usage": usage(db, tenant_id, at),
+    }
+
+
+def gather_facts(db, tenant_id, action, inputs: Mapping, snap: Mapping) -> dict:
+    """The value of each fact the action's lanes need, plus the inputs ``decide`` reads. A fact that is not
+    registered is left out (so it fails); one that raises an error is logged and counts as failed."""
+    from services.agents.registry import default_registry
+    facts = {key: inputs[key] for key in policy.INPUTS if key in inputs}
+    functions = default_registry().facts
+    needed = sorted({name for lane in snap["definitions"].values() if lane.action == action.name
+                     for name in lane.facts})
+    for name in needed:
+        function = functions.get(name)
+        if function is None:
+            continue
+        try:
+            with db.transaction():
+                value = function(FactContext(db=db, tenant_id=tenant_id, snapshot=snap, lane=None, inputs=inputs))
+        except Exception:  # a broken fact never lets an action through
+            log.warning("agent fact %s failed for action %s", name, action.name, exc_info=True)
+            value = False
+        facts[name] = value is True
+    return facts
+
+
+def evaluate(db, tenant_id, action, inputs: Mapping | None = None, *, at=None) -> policy.Decision:
+    """Decide one action for one company. If the policy or a fact cannot be loaded, nothing runs automatically."""
+    inputs = dict(inputs or {})
+    try:
+        with db.transaction():
+            snap = snapshot(db, tenant_id, at)
+            facts = gather_facts(db, tenant_id, action, inputs, snap)
+    except Exception:
+        log.warning("agent policy could not be loaded for company %s", tenant_id, exc_info=True)
+        return policy.decide(action, {}, None)
+    return policy.decide(action, facts, snap)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Who may change what
+
+
+def _require(user: Mapping, roles, what: str) -> None:
+    if user.get("role") not in roles:
+        raise PolicyRefusal(403, "AGENT_POLICY_ROLE", f"Your role cannot {what}.", why=f"role:{user.get('role')}")
+
+
+def _audit(db, user: Mapping, tenant_id, action: str, resource: str, details: Mapping) -> None:
+    db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+                  VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+               (tenant_id, user["id"], user.get("name") or "Workspace user", user["role"], action, resource,
+                json.dumps(details, default=str, sort_keys=True)))
+
+
+def _now(db):
+    return db.execute("SELECT now() AS now").fetchone()["now"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The platform row
+
+
+def _platform_changes(changes: Mapping) -> dict:
+    if not isinstance(changes, Mapping) or not changes:
+        raise _refuse_input("settings", "Name at least one of " + ", ".join(PLATFORM_KEYS) + ".")
+    unknown = sorted(set(changes) - set(PLATFORM_KEYS))
+    if unknown:
+        raise _refuse_input("settings", f"Only {', '.join(PLATFORM_KEYS)} are platform ceilings; not {unknown}.")
+    clean: dict = {}
+    for key, value in changes.items():
+        if key == "sampleFloorOneIn":
+            number = _count(value, key)
+            if not 1 <= number <= PLATFORM_MAX_ONE_IN:
+                raise _refuse_input(key, f"{key} is between 1 and {PLATFORM_MAX_ONE_IN}.")
+            clean[key] = number
+        else:
+            amount = _amount(value, key)
+            if not Decimal(0) < amount <= PLATFORM_MAX_MONEY:
+                raise _refuse_input(key, f"{key} is above zero and at most {PLATFORM_MAX_MONEY}.")
+            clean[key] = amount
+    return clean
+
+
+def _insert_platform(db, user, version: int, values: Mapping, note: str | None, wait: bool):
+    return db.execute("""INSERT INTO autonomy_policies(tenant_id, version, settings, note, created_by, effective_from)
+                         VALUES (NULL, %s, %s::jsonb, %s, %s, now() + %s::interval) RETURNING *""",
+                      (version, json.dumps(_platform_json(values)), note, user["id"],
+                       RAISE_WAIT if wait else "0 seconds")).fetchone()
+
+
+def save_platform(db, user: Mapping, changes: Mapping, note=None) -> dict:
+    """Save new platform ceilings (Super Admin only). A tightened figure applies at once; a loosened one (a higher
+    ceiling, or fewer checks) applies 24 hours after its version is saved and is logged at once. A later save
+    replaces a pending raise, and its own wait starts again."""
+    _require(user, {"super_admin"}, "change the platform ceilings")
+    clean, note = _platform_changes(changes), _note(note)
+    _lock(db, "platform")
+    latest, in_force = _latest_platform(db), active_platform(db)
+    base, now_values = _platform_values(latest), _platform_values(in_force)
+    target = {**base, **clean}
+    if target["smallItemsCeiling"] > target["amountCeiling"]:
+        raise _refuse_input("smallItemsCeiling", "The small-items ceiling cannot be above the amount ceiling.")
+    if target == base:
+        raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "Those are the ceilings already saved.", why="no_change")
+    at_once = {key: min(target[key], now_values[key]) for key in PLATFORM_KEYS}
+    raised = {key: {"from": now_values[key], "to": target[key]} for key in PLATFORM_KEYS
+              if target[key] > now_values[key]}
+    saved, version = [], latest["version"]
+    if at_once != now_values or latest["version"] != in_force["version"]:
+        version += 1
+        saved.append(_insert_platform(db, user, version, at_once, note, wait=False))
+    if target != at_once:
+        version += 1
+        saved.append(_insert_platform(db, user, version, target, note, wait=True))
+    _audit(db, user, None, "agent_policy.platform_saved", "autonomy_policies:platform",
+           {"versions": [row["version"] for row in saved], "requested": _platform_json(target), "note": note})
+    if raised:
+        pending = saved[-1]
+        _audit(db, user, None, "agent_policy.platform_raised", "autonomy_policies:platform",
+               {"version": pending["version"], "effectiveFrom": pending["effective_from"],
+                "raised": {key: {"from": str(change["from"]), "to": str(change["to"])}
+                           for key, change in raised.items()}})
+    return platform_view(db)
+
+
+def platform_view(db) -> dict:
+    rows = db.execute("SELECT * FROM autonomy_policies WHERE tenant_id IS NULL ORDER BY version DESC").fetchall()
+    now = _now(db)
+    in_force = active_platform(db)
+
+    def item(row):
+        values = _platform_from(row)
+        return {"id": values["id"], "version": values["version"], **_platform_json(values),
+                "effectiveFrom": _time(row["effective_from"]), "savedAt": _time(row["created_at"]),
+                "note": row["note"], "pending": row["effective_from"] > now,
+                "inForce": values["version"] == in_force["version"]}
+
+    return {"inForce": item(next(row for row in rows if row["version"] == in_force["version"])),
+            "pending": [item(row) for row in rows if row["effective_from"] > now
+                        and row["version"] > in_force["version"]],
+            "versions": [item(row) for row in rows]}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A company's settings and lanes
+
+
+def _settings_changes(changes: Mapping) -> dict:
+    if not isinstance(changes, Mapping) or not changes:
+        raise _refuse_input("settings", "Name at least one setting to change.")
+    unknown = sorted(set(changes) - set(SETTING_KEYS))
+    if unknown:
+        raise _refuse_input("settings", f"Unknown settings: {unknown}.")
+    clean: dict = {}
+    for key, value in changes.items():
+        if key in policy.MONEY_SETTINGS:
+            clean[key] = _amount(value, key)
+        elif key == "excludedReceiptTypes":
+            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                raise _refuse_input(key, "Excluded receipt types are a list of names.")
+            types = [item.strip().lower() for item in value]
+            if any(not RECEIPT_TYPE.fullmatch(item) for item in types) or len(set(types)) != len(types):
+                raise _refuse_input(key, "A receipt type is a lower-case name with underscores, listed once.")
+            if len(types) > MAX_EXCLUDED:
+                raise _refuse_input(key, f"At most {MAX_EXCLUDED} excluded receipt types.")
+            clean[key] = tuple(types)
+        else:
+            clean[key] = _count(value, key)
+    return clean
+
+
+def _outside(field: str, message: str) -> PolicyRefusal:
+    return PolicyRefusal(422, "AGENT_POLICY_OUTSIDE_CEILING", message, why=f"outside:{field}")
+
+
+def _validate_settings(target: Mapping, before: Mapping, platform: Mapping, note: str | None) -> None:
+    """A company figure must sit inside the platform ceilings in force now and the 4.7 platform caps."""
+    if not Decimal(0) < target["amountLimit"] <= platform["amountCeiling"]:
+        raise _outside("amountLimit", f"The amount limit must be above zero and at most the platform ceiling of RM "
+                                      f"{platform['amountCeiling']}.")
+    if not Decimal(0) < target["smallItemsLimit"] <= platform["smallItemsCeiling"]:
+        raise _outside("smallItemsLimit", f"The small-items limit must be above zero and at most the platform "
+                                          f"ceiling of RM {platform['smallItemsCeiling']}.")
+    if target["smallItemsLimit"] > target["amountLimit"]:
+        raise _outside("smallItemsLimit", "The small-items limit cannot be above the amount limit.")
+    for key in SAMPLE_KEYS:
+        if not 1 <= target[key] <= platform["sampleFloorOneIn"]:
+            raise _outside(key, f"{key} must check at least 1 in {platform['sampleFloorOneIn']} items (the platform "
+                                f"floor); a company may check more, never fewer.")
+    for key, least in MIN_START_ITEMS.items():
+        if not least <= target[key] <= MAX_COUNT:
+            raise _outside(key, f"{key} is between {least} and {MAX_COUNT}.")
+    if not 1 <= target["dailyCapItems"] <= policy.HARD_DAILY_ITEMS:
+        raise _outside("dailyCapItems", f"The daily cap is between 1 and {policy.HARD_DAILY_ITEMS} items per lane.")
+    if not Decimal(0) < target["dailyCapValue"] <= policy.HARD_DAILY_VALUE:
+        raise _outside("dailyCapValue", f"The daily total is above zero and at most RM {policy.HARD_DAILY_VALUE}.")
+    if not 1 <= target["messagesPerDay"] <= policy.HARD_MESSAGES_PER_DAY:
+        raise _outside("messagesPerDay", f"Automatic messages are between 1 and {policy.HARD_MESSAGES_PER_DAY} a day.")
+    if not 1 <= target["reviewLapseDays"] <= MAX_LAPSE_DAYS:
+        raise _outside("reviewLapseDays", f"The review lapse is between 1 and {MAX_LAPSE_DAYS} working days.")
+    removed = [name for name in DEFAULT_EXCLUDED
+               if name in before["excludedReceiptTypes"] and name not in target["excludedReceiptTypes"]]
+    if removed and not note:
+        raise PolicyRefusal(422, "AGENT_POLICY_NOTE_REQUIRED",
+                            f"Removing a default excluded receipt type ({', '.join(removed)}) needs a note of the "
+                            "reason.", why="excluded_type_removed_without_note")
+
+
+def _insert_company(db, user, tenant_id, version: int, settings: Mapping, lanes: Mapping, note: str | None):
+    return db.execute("""INSERT INTO autonomy_policies(tenant_id, version, settings, lanes, note, created_by)
+                         VALUES (%s, %s, %s::jsonb, %s::jsonb, %s, %s) RETURNING *""",
+                      (tenant_id, version, json.dumps(settings_json(settings)), json.dumps(lanes, default=str),
+                       note, user["id"])).fetchone()
+
+
+def save_settings(db, user: Mapping, tenant_id, changes: Mapping, note=None) -> dict:
+    """A local admin changes the company's figures or excluded receipt types: a new version. A lane confirmed at the
+    old figures stays off until a local admin confirms the new ones."""
+    _require(user, ADMIN_ROLES, "change the autonomy settings")
+    clean, note = _settings_changes(changes), _note(note)
+    _lock(db, str(tenant_id))
+    _row, settings, lanes = _company_state(db, tenant_id)
+    target = {**settings, **clean}
+    _validate_settings(target, settings, active_platform(db), note)
+    if target == settings:
+        raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "Those are the settings already saved.", why="no_change")
+    version = _next_company_version(db, tenant_id)
+    _insert_company(db, user, tenant_id, version, target, lanes, note)
+    _audit(db, user, tenant_id, "agent_policy.settings_saved", f"autonomy_policies:{version}",
+           {"version": version, "changes": {key: settings_json(target)[key] for key in clean}, "note": note})
+    return view(db, tenant_id)
+
+
+def _effect_class(action_name: str) -> str:
+    from services.agents.registry import default_registry
+    action = default_registry().action(action_name)
+    return action.effect_class if action else "ledger"
+
+
+def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, note=None) -> dict:
+    """A local admin switches a lane off, to shadow, or live. Live needs ``confirm`` equal to the lane's figures now;
+    the admin who confirms becomes its owner. Switching off or to shadow clears the owner and the confirmation."""
+    _require(user, ADMIN_ROLES, "switch a lane")
+    note = _note(note)
+    lane = lane_registry.registry().get(lane_name) if isinstance(lane_name, str) else None
+    if lane is None:
+        raise PolicyRefusal(404, "AGENT_POLICY_LANE_UNKNOWN", "No lane has that name.", why="lane_not_registered")
+    top, _why = policy.ceiling(lane.action, _effect_class(lane.action))
+    if top in ("never", "tier3") or policy.RANK[lane.tier] > policy.RANK[top]:
+        raise PolicyRefusal(409, "AGENT_POLICY_NEVER", "This action can never run without a person.",
+                            why="never_list")
+    if mode not in MODES:
+        raise _refuse_input("mode", f"The mode is one of {', '.join(MODES)}.")
+    _lock(db, str(tenant_id))
+    _row, settings, lanes = _company_state(db, tenant_id)
+    current = lanes.get(lane.name) or {"mode": "off"}
+    version = _next_company_version(db, tenant_id)
+    if mode == "live":
+        figures = policy.lane_figures(lane, settings)
+        if not isinstance(confirm, Mapping) or dict(confirm) != figures:
+            raise PolicyRefusal(409, "AGENT_POLICY_CONFIRM_MISMATCH",
+                                "Confirm the lane's limit, caps and sample rates as they stand now.",
+                                why="confirmation_differs")
+        platform = active_platform(db)
+        if lane.limit:
+            top_amount = platform["amountCeiling" if lane.limit == "amount" else "smallItemsCeiling"]
+            if Decimal(figures["limit"]) > top_amount:
+                raise _outside("limit", f"The lane's limit is above the platform ceiling of RM {top_amount}; lower "
+                                        "the company figure first.")
+        if lane.tier == "tier2":
+            batch = batch_state(db, tenant_id, int(settings["reviewLapseDays"]))
+            if batch["missing"] or batch["overdue"]:
+                raise PolicyRefusal(409, "AGENT_POLICY_BATCH_OVERDUE",
+                                    "A tier 2 lane cannot go live while the daily review batch is missing or overdue.",
+                                    why="batch_missing" if batch["missing"] else "batch_overdue")
+        owner = str(user["id"])
+        if current.get("mode") == "live" and current.get("owner") == owner and current.get("confirmed") == figures:
+            raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "You already confirmed this lane at these figures.",
+                                why="no_change")
+        entry = {"mode": "live", "owner": owner, "confirmed": figures, "confirmedAt": _time(_now(db)),
+                 "changedInVersion": version}
+    else:
+        if (current.get("mode") or "off") == mode:
+            raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", f"The lane is already {mode}.", why="no_change")
+        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None, "changedInVersion": version}
+    _insert_company(db, user, tenant_id, version, settings, {**lanes, lane.name: entry}, note)
+    _audit(db, user, tenant_id, "agent_policy.lane_set", f"agent_lane:{lane.name}",
+           {"version": version, "lane": lane.name, "mode": mode, "previousMode": current.get("mode") or "off",
+            "previousOwner": current.get("owner"), "owner": entry["owner"], "note": note})
+    return view(db, tenant_id)
+
+
+def set_two_people(db, user: Mapping, tenant_id, amount, note=None) -> dict:
+    """"Two people above RM X" (4.8): writes ``validation_rules.approval_limit_amount``. Clearing it needs a note."""
+    _require(user, ADMIN_ROLES, "change the two-person limit")
+    note = _note(note)
+    limit = None
+    if amount is not None:
+        limit = _amount(amount, "amount")
+        if not Decimal(0) < limit <= APPROVAL_LIMIT_MAX:
+            raise _refuse_input("amount", "The amount is above zero.")
+    elif not note:
+        raise PolicyRefusal(422, "AGENT_POLICY_NOTE_REQUIRED", "Clearing the two-person limit needs a note of the "
+                                                               "reason.", why="clear_without_note")
+    before = approval_limit(db, tenant_id)
+    if before == limit:
+        raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "That is the limit already saved.", why="no_change")
+    db.execute("""INSERT INTO validation_rules(tenant_id, approval_limit_amount, approval_limit_currency)
+                  VALUES (%s, %s, %s)
+                  ON CONFLICT (tenant_id) DO UPDATE SET approval_limit_amount=EXCLUDED.approval_limit_amount,
+                      approval_limit_currency=EXCLUDED.approval_limit_currency, updated_at=now()""",
+               (tenant_id, limit, "MYR" if limit is not None else None))
+    _audit(db, user, tenant_id, "agent_policy.two_people_set", "validation_rules:approval_limit_amount",
+           {"from": policy.money_text(before), "to": policy.money_text(limit), "note": note})
+    return view(db, tenant_id)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stops and pauses
+
+
+def stop_key(kind: str, name: str | None = None) -> str:
+    """The agent_lane_state row for the company's stop switch, a lane's pause, or one agent's pause."""
+    if kind == "company":
+        return policy.COMPANY_STOP
+    if kind == "lane":
+        if not isinstance(name, str) or not lane_registry.LANE_NAME.fullmatch(name) or name.startswith(
+                lane_registry.RESERVED_PREFIXES):
+            raise _refuse_input("lane", "A lane name is dotted lower case, like bank.payment.")
+        return name
+    if kind == "agent":
+        if not isinstance(name, str) or not AGENT_KEY.fullmatch(name):
+            raise _refuse_input("agent_key", "An agent key is lower case letters and underscores.")
+        return f"{policy.AGENT_PAUSE_PREFIX}{name}"
+    raise ValueError(kind)
+
+
+def pause(db, user: Mapping, tenant_id, key: str, reason) -> dict:
+    """Set the stop switch or pause a lane or an agent: an accountant or a local admin, with a reason. A pause
+    already set keeps its first reason; nothing is written again."""
+    _require(user, SET_STOP_ROLES, "pause the agents")
+    reason = _reason(reason)
+    row = db.execute("SELECT paused FROM agent_lane_state WHERE tenant_id=%s AND lane=%s FOR UPDATE",
+                     (tenant_id, key)).fetchone()
+    if row and row["paused"]:
+        return {"key": key, "paused": True, "alreadyPaused": True}
+    db.execute("""INSERT INTO agent_lane_state(tenant_id, lane, paused, paused_reason, paused_by, paused_at,
+                                               updated_by, updated_at)
+                  VALUES (%s, %s, TRUE, %s, %s, now(), %s, now())
+                  ON CONFLICT (tenant_id, lane) DO UPDATE SET paused=TRUE, paused_reason=EXCLUDED.paused_reason,
+                      paused_by=EXCLUDED.paused_by, paused_at=now(), updated_by=EXCLUDED.updated_by, updated_at=now()""",
+               (tenant_id, key, reason, user["id"], user["id"]))
+    _audit(db, user, tenant_id, "agent_policy.paused", f"agent_lane_state:{key}", {"key": key, "reason": reason})
+    return {"key": key, "paused": True, "alreadyPaused": False}
+
+
+def lift(db, user: Mapping, tenant_id, key: str, reason) -> dict:
+    """Lift the stop switch or a pause: a local admin only, with a reason (kept in the audit log)."""
+    _require(user, ADMIN_ROLES, "lift a stop or a pause")
+    reason = _reason(reason)
+    row = db.execute("""SELECT paused, paused_reason, paused_by, paused_at FROM agent_lane_state
+                        WHERE tenant_id=%s AND lane=%s FOR UPDATE""", (tenant_id, key)).fetchone()
+    if not row or not row["paused"]:
+        raise PolicyRefusal(409, "AGENT_POLICY_NOT_PAUSED", "That is not paused.", why="not_paused")
+    db.execute("""UPDATE agent_lane_state SET paused=FALSE, paused_reason=NULL, paused_by=NULL, paused_at=NULL,
+                      updated_by=%s, updated_at=now() WHERE tenant_id=%s AND lane=%s""", (user["id"], tenant_id, key))
+    _audit(db, user, tenant_id, "agent_policy.resumed", f"agent_lane_state:{key}",
+           {"key": key, "reason": reason, "pausedReason": row["paused_reason"],
+            "pausedBy": _uuid_text(row["paused_by"]), "pausedAt": _time(row["paused_at"])})
+    return {"key": key, "paused": False}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# What a screen shows
+
+
+def view(db, tenant_id) -> dict:
+    snap = snapshot(db, tenant_id)
+    settings, platform = snap["settings"], snap["platform"]
+    lanes = []
+    for name, lane in sorted(snap["definitions"].items()):
+        state = snap["lanes"].get(name) or {}
+        on, why = policy.lane_status(lane, snap)
+        lanes.append({"name": name, "action": lane.action, "tier": lane.tier, "facts": list(lane.facts),
+                      "limit": lane.limit, "description": lane.description, "mode": state.get("mode") or "off",
+                      "owner": state.get("owner"), "ownerActive": bool(state.get("ownerActive")),
+                      "confirmed": state.get("confirmed"), "confirmedAt": state.get("confirmedAt"),
+                      "figures": policy.lane_figures(lane, settings), "on": on, "why": why,
+                      "paused": name in snap["stops"]["lanes"]})
+    return {
+        "version": snap["version"], "source": snap["source"], "policyId": snap["id"],
+        "settings": settings_json(settings),
+        "platform": {"version": platform["version"], **_platform_json(platform)},
+        "lanes": lanes,
+        "stops": {"company": snap["stops"]["company"], "lanes": sorted(snap["stops"]["lanes"]),
+                  "agents": sorted(snap["stops"]["agents"]), "details": snap["stops"]["details"]},
+        "batch": snap["batch"],
+        "twoPeopleAbove": policy.money_text(snap["approvalLimit"]),
+        "usage": {name: {"items": use["items"], "value": policy.money_text(use["value"])}
+                  for name, use in snap["usage"].items()},
+    }
+
+
+def company_versions(db, tenant_id, limit: int = 50) -> list[dict]:
+    rows = db.execute("""SELECT id, version, settings, lanes, note, created_by, created_at, effective_from
+                         FROM autonomy_policies WHERE tenant_id=%s ORDER BY version DESC LIMIT %s""",
+                      (tenant_id, limit)).fetchall()
+    return [{"id": str(row["id"]), "version": row["version"], "settings": row["settings"], "lanes": row["lanes"],
+             "note": row["note"], "savedBy": _uuid_text(row["created_by"]), "savedAt": _time(row["created_at"])}
+            for row in rows]

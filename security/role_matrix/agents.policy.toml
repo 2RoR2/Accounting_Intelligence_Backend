@@ -1,0 +1,21 @@
+# Role matrix for services/routes/agents/policy.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# AG-05 (docs/specs/AG-05.md): an accountant or a local admin sets the stop switch or a pause; only a local admin
+# lifts one or changes a setting. A Super Admin is refused on the company routes, with or without a support session,
+# and is the only caller of the platform routes (no support session binds a company under /api/agents).
+
+"GET /api/agents/policy" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/policy/versions" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PUT /api/agents/policy/settings" = { roles = ["local_admin"], super_admin = "no" }
+"PUT /api/agents/policy/lanes/{lane}" = { roles = ["local_admin"], super_admin = "no" }
+"PUT /api/agents/policy/two-people" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/agents/policy/stop" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/policy/stop/lift" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/agents/policy/lanes/{lane}/pause" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/policy/lanes/{lane}/resume" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/agents/policy/agents/{agent_key}/pause" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/policy/agents/{agent_key}/resume" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/agents/policy/platform" = { roles = [], super_admin = "always" }
+"PUT /api/agents/policy/platform" = { roles = [], super_admin = "always" }
