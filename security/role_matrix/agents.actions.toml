@@ -1,0 +1,11 @@
+# Role matrix for services/routes/agents/actions.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# AG-04: approve and reject are narrowed further by each action's own roles; a Super Admin is refused, with or
+# without a support session (docs/specs/AG-04.md, decision 4).
+
+"GET /api/agents/actions" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/actions/{action_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/actions/{action_id}/approve" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/actions/{action_id}/reject" = { roles = ["accountant", "local_admin"], super_admin = "no" }

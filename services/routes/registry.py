@@ -28,6 +28,7 @@ from .insights.routes import register as register_insights
 from .anomalies.routes import register as register_anomalies
 from .close.routes import register as register_close
 from .collections.routes import register as register_collections
+from .agents import register as register_agents
 
 def register_component_routes(router, handlers):
     register_accounting(router, handlers)
@@ -60,3 +61,4 @@ def register_component_routes(router, handlers):
     register_anomalies(router, handlers)
     register_close(router, handlers)
     register_collections(router, handlers)
+    register_agents(router, handlers)

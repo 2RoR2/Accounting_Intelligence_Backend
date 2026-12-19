@@ -41,6 +41,8 @@ from psycopg.types.json import Jsonb
 import main
 from database import connection as app_connection
 from database.schema_compatibility import apply_migrations
+from services.agents import ledger
+from services.agents.principals import ensure_agent_users
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,6 +115,7 @@ PARAM_SOURCES = {
     "share_id": ["SELECT id::text FROM erp_document_shares WHERE tenant_id=%(t)s"],
     "batch_id": ["SELECT id::text FROM document_batches WHERE tenant_id=%(t)s"],
     "export_id": ["SELECT id::text FROM export_history WHERE tenant_id=%(t)s"],
+    "action_id": ["SELECT id::text FROM agent_actions WHERE tenant_id=%(t)s"],  # AG-04
     # Kinds the seed leaves empty: the source is named, the walk uses a placeholder (see the spec's limits).
     "allocation_id": ["SELECT id::text FROM settlement_allocations WHERE tenant_id=%(t)s"],
     "version_id": ["SELECT id::text FROM document_versions WHERE tenant_id=%(t)s"],
@@ -233,6 +236,11 @@ def _seed_company(db, label):
     db.execute("""INSERT INTO user_permissions(user_id,permission_key,granted,granted_by)
         SELECT %s, permission_key, true, %s FROM permission_catalog ORDER BY permission_key LIMIT 1""",
                (accountant, admin))
+    # AG-04: one agent proposal, so the agent routes are walked with a real id of each company.
+    bills = ensure_agent_users(db, tenant)["bills"]
+    ledger.append_action(db, bills, action="document.submit_for_review", effect_class="status", tier="tier3",
+                         subject=("document", str(document)), arguments={"documentId": str(document)},
+                         reasons=[f"{marker} proposal"])
     return {"id": tenant, "marker": marker, "admin": admin, "accountant": accountant}
 
 
