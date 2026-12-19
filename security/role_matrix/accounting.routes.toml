@@ -1,0 +1,36 @@
+# Role matrix for services/routes/accounting/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/chart-of-accounts" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/chart-of-accounts" = { roles = ["local_admin"], super_admin = "no" }
+"DELETE /api/chart-of-accounts/{account_id}" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/chart-of-accounts/{account_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/coa/accounts" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"GET /api/cost-centres" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"POST /api/cost-centres" = { roles = ["local_admin"], super_admin = "no" }
+"DELETE /api/cost-centres/{cost_centre_id}" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/cost-centres/{cost_centre_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/ledger/accounts" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/ledger/accounts" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/ledger/allocations" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/ledger/allocations" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/ledger/allocations/{allocation_id}/reverse" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/ledger/journals" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/ledger/journals" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/ledger/journals/from-adjustment/{record_id}" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/ledger/journals/from-customer-invoice/{record_id}" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/ledger/journals/from-supplier-bill/{record_id}" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/ledger/journals/from-supplier-payment/{transaction_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/ledger/journals/{journal_id}" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/ledger/journals/{journal_id}/reverse" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/ledger/periods" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/ledger/periods" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/ledger/periods/{id}/close" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/ledger/periods/{id}/reopen" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/ledger/profit-and-loss" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/ledger/settlements" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/ledger/settlements" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/ledger/settlements/from-bank/{transaction_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/ledger/trial-balance" = { roles = ["accountant", "local_admin"], super_admin = "session" }
