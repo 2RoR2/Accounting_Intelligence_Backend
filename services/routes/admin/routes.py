@@ -4,6 +4,7 @@ from main import *
 from main import _lock_upload_identity, _processing_error, _lock_workspace_document, _require_current_extraction, _authorised_document, _bank_row_values, _bank_transaction_dto, _uuid_or_422, _account_dto, _cost_centre_dto
 from security.authentication import revoke_user_sessions
 from services.notifications.mailer import send_invitation_email
+from services.agents.config import is_agent_email
 
 INVITATION_DAYS = 7
 invite_log = logging.getLogger(__name__)
@@ -26,8 +27,9 @@ def _lock_tenant_with_seat(db, tenant_id):
         raise HTTPException(404, "Company not found.")
     if tenant["status"] != "active":
         raise HTTPException(409, "Company is not active.")
-    used = db.execute("SELECT count(*) AS n FROM users WHERE tenant_id=%s AND status IN ('active','invited')",
-                      (tenant_id,)).fetchone()["n"]
+    # Agent users (AG-03) are not people and never take a seat.
+    used = db.execute("""SELECT count(*) AS n FROM users
+        WHERE tenant_id=%s AND status IN ('active','invited') AND role<>'agent'""", (tenant_id,)).fetchone()["n"]
     if used >= tenant["seat_limit"]:
         raise HTTPException(409, "Account limit reached.")
     return tenant
@@ -45,6 +47,8 @@ def _issue_activation_token(db, user_id):
 
 
 def _create_invited_user(db, tenant_id, name, email, role, invited_by):
+    if is_agent_email(email):
+        raise HTTPException(422, "This email domain is reserved.")
     if db.execute("SELECT id FROM users WHERE lower(email)=lower(%s)", (email,)).fetchone():
         raise HTTPException(409, "This email is already registered.")
     try:
@@ -96,7 +100,7 @@ def change_tenant_status(tenant_id: str, request: Request):
 def change_tenant_limit(tenant_id: str, data: CompanyReviewInput, request: Request):
     require_workspace_user(request, {"super_admin"})
     with connect() as db:
-        active_count = db.execute("SELECT count(*) AS n FROM users WHERE tenant_id=%s AND status IN ('active','invited')", (tenant_id,)).fetchone()["n"]
+        active_count = db.execute("SELECT count(*) AS n FROM users WHERE tenant_id=%s AND status IN ('active','invited') AND role<>'agent'", (tenant_id,)).fetchone()["n"]
         if data.limit < active_count:
             raise HTTPException(422, "Limit cannot be below active accounts.")
         row = db.execute("UPDATE tenants SET seat_limit=%s WHERE id=%s RETURNING id,seat_limit", (data.limit, tenant_id)).fetchone()
@@ -135,7 +139,7 @@ def list_users(request: Request, tenant_id: str | None = None):
     user = require_workspace_user(request, {"super_admin", "local_admin", "accountant"})
     scope = tenant_id if user["role"] == "super_admin" and tenant_id else tenant_scope(user)
     with connect() as db:
-        rows = db.execute("SELECT * FROM users WHERE (%s::uuid IS NULL OR tenant_id=%s::uuid) ORDER BY name", (scope, scope)).fetchall()
+        rows = db.execute("SELECT * FROM users WHERE (%s::uuid IS NULL OR tenant_id=%s::uuid) AND role<>'agent' ORDER BY name", (scope, scope)).fetchall()
     return [api_user(r) for r in rows]
 
 def invite_user(data: InviteInput, request: Request):
@@ -264,7 +268,7 @@ def list_permissions(request: Request):
 def set_user_permission(user_id: str, data: PermissionInput, request: Request):
     user = require_workspace_user(request, {"super_admin", "local_admin"})
     with connect() as db:
-        target = db.execute("SELECT id,tenant_id,name,email,role FROM users WHERE id=%s AND (%s='super_admin' OR tenant_id=%s)", (user_id, user["role"], user["tenant_id"])).fetchone()
+        target = db.execute("SELECT id,tenant_id,name,email,role FROM users WHERE id=%s AND role<>'agent' AND (%s='super_admin' OR tenant_id=%s)", (user_id, user["role"], user["tenant_id"])).fetchone()
         if not target: raise HTTPException(404, "User not found.")
         db.execute("""INSERT INTO user_permissions(user_id,permission_key,granted,granted_by,updated_at)
             VALUES (%s,%s,%s,%s,now()) ON CONFLICT (user_id,permission_key) DO UPDATE SET granted=EXCLUDED.granted,granted_by=EXCLUDED.granted_by,updated_at=now()""", (user_id, data.permissionKey, data.granted, user["id"]))

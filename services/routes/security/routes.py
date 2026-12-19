@@ -177,7 +177,8 @@ def login(data: Credentials, request: Request, response: Response):
         encoded = (user or {}).get("password_hash") or DUMMY_PASSWORD
         valid = verify_password(data.password, encoded)
         if not valid or not active(user):
-            reason = "unknown_account" if not user else ("wrong_password" if not valid else "account_not_active")
+            reason = ("unknown_account" if not user else "agent_account" if user["role"] == "agent"
+                      else "wrong_password" if not valid else "account_not_active")
             add_failure(db, address_key, LOGIN_ADDRESS_FAILURES[1])
             events.record(db, "SIGNIN_FAILED", request, user=user, email=data.email, outcome="failed", reason=reason)
             # One code for every case, so the answer does not reveal which accounts exist.

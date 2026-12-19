@@ -703,7 +703,9 @@ def user_by_email(db, email):
 
 
 def active(user):
-    return user and user["status"] == "active" and (not user["tenant_id"] or user["tenant_status"] == "active")
+    # An agent account (AG-03) is never a person who can sign in, hold a session or reset a password.
+    return (user and user["role"] != "agent" and user["status"] == "active"
+            and (not user["tenant_id"] or user["tenant_status"] == "active"))
 
 
 def public_user(user):
