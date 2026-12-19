@@ -369,41 +369,50 @@ def _supplier_expense_account(db, tenant_id, record):
     return matches[0]["default_expense_account_id"] if len(matches) == 1 else None
 
 
-def plan_for_scanned(db, tenant_id, record, account_id=None) -> Plan:
-    """An approved scanned invoice/bill/credit note as a one-line document: net to revenue/expense, tax to SST."""
-    from services.company_identity import refuse_own_sales_document
-    refuse_own_sales_document(db, tenant_id, record)
+def _scanned_amounts(record) -> tuple[Decimal, Decimal]:
+    """(total, printed tax) of an approved scanned record. Tax is never calculated: an impossible printed tax counts
+    as none."""
     total = cents(record["total_amount"])
     if total <= 0:
         raise HTTPException(422, "The approved document must have a positive total amount.")
     tax = cents(record["tax_amount"] or 0)
     if tax < 0 or tax >= total:
         tax = Decimal("0")
-    receivable_side = record["category"] == "accounts_receivable"
-    purpose = "revenue" if receivable_side else "expense"
-    purchases_description = "Purchases"
+    return total, tax
+
+
+def _scanned_line_account(db, tenant_id, record, account_id, purpose, *, supplier_kinds=("bill", "invoice")):
+    """(account, description) for the net line of a scanned record: the caller's choice, else the latest coding
+    decision, else the supplier's default expense account, else the default account for the purpose."""
     if account_id:
         allowed = {PURPOSE_TYPES[purpose], "asset", "liability", "equity"}
-        line_account = ledger_account(db, tenant_id, account_id, expected=allowed, label="posting account")["id"]
-    else:
-        # The latest coding decision wins; if its code has no active ledger account, ask for one (Codex review P2).
-        coded = db.execute("""SELECT c.code,la.id AS ledger_id FROM (SELECT account_id FROM coding_decisions
-                WHERE tenant_id=%s AND record_id=%s AND line_item_id IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) d
-            JOIN coa_accounts c ON c.id=d.account_id AND c.tenant_id=%s
-            LEFT JOIN ledger_accounts la ON la.tenant_id=c.tenant_id AND la.code=c.code AND la.is_active""",
-                           (tenant_id, record["id"], tenant_id)).fetchone()
-        if coded and not coded["ledger_id"]:
-            raise HTTPException(422, f"The document is coded to {coded['code']}, which has no active ledger account. "
-                                     "Choose the posting account.")
-        supplier_default = None
-        if not coded and not receivable_side and record["kind"] in {"bill", "invoice"}:
-            supplier_default = _supplier_expense_account(db, tenant_id, record)
-        if supplier_default:
-            line_account = ledger_account(db, tenant_id, supplier_default, expected="expense",
-                                          label="supplier default")["id"]
-            purchases_description = "Purchases (supplier default)"
-        else:
-            line_account = coded["ledger_id"] if coded else default_account(db, tenant_id, purpose)["id"]
+        return ledger_account(db, tenant_id, account_id, expected=allowed, label="posting account")["id"], "Purchases"
+    # The latest coding decision wins; if its code has no active ledger account, ask for one (Codex review P2).
+    coded = db.execute("""SELECT c.code,la.id AS ledger_id FROM (SELECT account_id FROM coding_decisions
+            WHERE tenant_id=%s AND record_id=%s AND line_item_id IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) d
+        JOIN coa_accounts c ON c.id=d.account_id AND c.tenant_id=%s
+        LEFT JOIN ledger_accounts la ON la.tenant_id=c.tenant_id AND la.code=c.code AND la.is_active""",
+                       (tenant_id, record["id"], tenant_id)).fetchone()
+    if coded and not coded["ledger_id"]:
+        raise HTTPException(422, f"The document is coded to {coded['code']}, which has no active ledger account. "
+                                 "Choose the posting account.")
+    supplier_default = None
+    if not coded and purpose == "expense" and record["kind"] in supplier_kinds:
+        supplier_default = _supplier_expense_account(db, tenant_id, record)
+    if supplier_default:
+        return (ledger_account(db, tenant_id, supplier_default, expected="expense", label="supplier default")["id"],
+                "Purchases (supplier default)")
+    return (coded["ledger_id"] if coded else default_account(db, tenant_id, purpose)["id"]), "Purchases"
+
+
+def plan_for_scanned(db, tenant_id, record, account_id=None) -> Plan:
+    """An approved scanned invoice/bill/credit note as a one-line document: net to revenue/expense, tax to SST."""
+    from services.company_identity import refuse_own_sales_document
+    refuse_own_sales_document(db, tenant_id, record)
+    total, tax = _scanned_amounts(record)
+    receivable_side = record["category"] == "accounts_receivable"
+    purpose = "revenue" if receivable_side else "expense"
+    line_account, purchases_description = _scanned_line_account(db, tenant_id, record, account_id, purpose)
     sign = -1 if record["kind"] == "credit_note" else 1
     plan = Plan()
     if receivable_side:
@@ -416,6 +425,44 @@ def plan_for_scanned(db, tenant_id, record, account_id=None) -> Plan:
         if tax:
             plan.debit(default_account(db, tenant_id, "tax_input")["id"], sign * tax, "SST input tax", "tax_amount")
         plan.credit(default_account(db, tenant_id, "payable")["id"], sign * total, "Accounts payable", "total_amount")
+    return plan
+
+
+# A receipt is paid on the spot: never credited to a control account (payables first) or a tax account.
+RECEIPT_REFUSED_PURPOSES = ("payable", "receivable", "tax_input", "tax_output")
+
+
+def _purpose_account_id(db, tenant_id, purpose):
+    try:
+        return default_account(db, tenant_id, purpose)["id"]
+    except HTTPException:
+        return None
+
+
+def plan_for_receipt(db, tenant_id, record, paid_from_account_id, account_id=None) -> Plan:
+    """LED-01: an approved scanned receipt. Debit the expense account with the net, debit the printed tax to input
+    tax when there is one, credit the account it was paid from (an asset or liability the caller chooses, never
+    accounts payable). No tax is calculated."""
+    from services.company_identity import refuse_own_sales_document
+    refuse_own_sales_document(db, tenant_id, record)  # a sales receipt is typed under Sales, never captured
+    if not paid_from_account_id:
+        raise HTTPException(422, "Choose the account the receipt was paid from.")
+    paid_from = ledger_account(db, tenant_id, paid_from_account_id, expected={"asset", "liability"},
+                               label="paid-from account")
+    for purpose in RECEIPT_REFUSED_PURPOSES:
+        if _purpose_account_id(db, tenant_id, purpose) == paid_from["id"]:
+            raise HTTPException(422, f"A receipt is already paid: choose the cash, bank or card account it was paid "
+                                     f"from, not the {purpose.replace('_', ' ')} account {paid_from['code']}.")
+    total, tax = _scanned_amounts(record)
+    line_account, description = _scanned_line_account(db, tenant_id, record, account_id, "expense",
+                                                       supplier_kinds=("receipt",))
+    if str(line_account) == str(paid_from["id"]):
+        raise HTTPException(422, "The expense account and the account the receipt was paid from must differ.")
+    plan = Plan()
+    plan.debit(line_account, total - tax, description, "subtotal")
+    if tax:
+        plan.debit(default_account(db, tenant_id, "tax_input")["id"], tax, "SST input tax", "tax_amount")
+    plan.credit(paid_from["id"], total, f"Paid from {paid_from['code']}", "total_amount")
     return plan
 
 
