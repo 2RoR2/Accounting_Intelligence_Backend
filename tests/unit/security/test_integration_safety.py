@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+
 import main as api
 from security.authentication import ACCESS_TOKEN_SECONDS, SESSION_SECONDS
 from services.notifications import mailer
@@ -53,7 +54,9 @@ class IntegrationRouteTests(unittest.TestCase):
 
 class IntegrationEmailTests(unittest.TestCase):
     def send(self):
-        mailer._send_code('synthetic@example.invalid', '000000', 'Synthetic test', 'test code', 'one minute')
+        # MAIL-01 refuses reserved test domains before any provider, so this provider-selection test sends to an
+        # invented, non-reserved address. The providers are stubbed below; nothing is delivered.
+        mailer._send_code('synthetic@inbox-synthetic.net', '000000', 'Synthetic test', 'test code', 'one minute')
 
     def test_explicit_brevo_sends_transactional_email(self):
         with patch.dict(os.environ, {'EMAIL_PROVIDER': 'brevo', 'BREVO_API_KEY': 'synthetic', 'BREVO_FROM_EMAIL': 'synthetic@example.invalid'}, clear=True), patch.object(mailer, 'send_brevo_email') as brevo:
