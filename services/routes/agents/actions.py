@@ -47,7 +47,8 @@ def _caller(request: Request, roles) -> dict:
     user = require_workspace_user(request)
     tenant = tenant_scope(user)
     if tenant is None:
-        raise refuse(request, 403, "AGENT_ACTION_COMPANY_REQUIRED", "Agent proposals are open to the company's own users only.",
+        # The platform's own code for "a Super Admin may not use this route", which the RBAC-01 walk knows.
+        raise refuse(request, 403, "SUPER_ADMIN_NOT_ALLOWED", "Agent proposals are open to the company's own users only.",
                      why="no_company_for_this_user")
     if user["role"] not in roles:
         raise refuse(request, 403, "AGENT_ACTION_ROLE", "Your role cannot do this.", why=f"route_role:{user['role']}")

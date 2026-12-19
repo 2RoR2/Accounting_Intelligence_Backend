@@ -305,9 +305,9 @@ def test_an_agent_and_a_super_admin_never_decide(world):
     super_id, support = world["super_admin"]["id"], world["support"]
     # Not a support-session prefix yet (docs/specs/AG-04.md, follow-ups): refused with or without a session.
     for session in (None, support):
-        _code(_call(world, "GET", "/api/agents/actions", super_id, support=session), 403, "AGENT_ACTION_COMPANY_REQUIRED")
-        _code(_call(world, "GET", _url(row), super_id, support=session), 403, "AGENT_ACTION_COMPANY_REQUIRED")
-        _code(_call(world, "POST", _url(row, "approve"), super_id, support=session), 403, "AGENT_ACTION_COMPANY_REQUIRED")
+        _code(_call(world, "GET", "/api/agents/actions", super_id, support=session), 403, "SUPER_ADMIN_NOT_ALLOWED")
+        _code(_call(world, "GET", _url(row), super_id, support=session), 403, "SUPER_ADMIN_NOT_ALLOWED")
+        _code(_call(world, "POST", _url(row, "approve"), super_id, support=session), 403, "SUPER_ADMIN_NOT_ALLOWED")
     assert _events(world, row["id"]) == []
 
 
