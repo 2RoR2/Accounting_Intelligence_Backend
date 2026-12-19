@@ -17,6 +17,7 @@ stale, the two stored-permission routes are marked, and the files follow the for
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import threading
 import time
@@ -298,8 +299,9 @@ def differences(rows, seen) -> list[str]:
         roles = frozenset(role for role in role_matrix.ROLES if answers[role])
         super_admin = role_matrix.super_admin_value(answers["super_admin"], answers["super_admin_session"])
         row = rows.get((method, path))
-        if row is None:
-            found.append(f"{method} {path}: no row")
+        if row is None:  # the line to add, as the code answers today; check it before adding it
+            found.append(f'{method} {path}: no row; the code answers '
+                         f'"{method} {path}" = {{ roles = {json.dumps(sorted(roles))}, super_admin = "{super_admin}" }}')
         elif (row.roles, row.super_admin) != (roles, super_admin):
             found.append(f"{method} {path} ({role_matrix.file_name(row.module)}): the file says roles="
                          f"{sorted(row.roles)} super_admin={row.super_admin}; the code answers roles={sorted(roles)} "
