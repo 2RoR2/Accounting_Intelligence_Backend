@@ -83,7 +83,12 @@ def main():
                         help="give the five original contacts the header values they lack (never overwrites)")
     extend.add_argument("--allow-remote", action="store_true",
                         help="permit a database that is not on this machine (also needs KNT_EXTEND_REMOTE_HOST)")
+    from services.admin import world_seed
+    world_seed.add_arguments(commands.add_parser(
+        "seed-world", help="load the synthetic world (DATA-05; dry run unless --apply, see docs/WORLD_DATA.md)"))
     args = parser.parse_args()
+    if args.command == "seed-world":
+        sys.exit(world_seed.run(args))
     if args.command == "extend-knt":
         from services.admin import knt_extend
         try:
