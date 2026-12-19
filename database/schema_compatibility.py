@@ -32,6 +32,16 @@ REQUIRED_COLUMNS = {
     "erp_document_files": {"document_id": "uuid", "revision": "int4", "content": "bytea", "sha256": "text"},
     "tenants": {"profile": "jsonb"},
     "myinvois_consolidated_documents": {"submission_id": "uuid", "document_id": "uuid"},
+    # AG-03 (20261219_agent_schema.sql): agent users, the hash-chained agent log and the autonomy policy.
+    "users": {"agent_key": "text"},
+    "autonomy_policies": {"tenant_id": "uuid", "version": "int4", "lanes": "jsonb", "settings": "jsonb"},
+    "agent_lane_state": {"tenant_id": "uuid", "lane": "text", "paused_at": "timestamptz"},
+    "agent_jobs": {"tenant_id": "uuid", "status": "text", "run_after": "timestamptz", "dedupe_key": "text"},
+    "agent_runs": {"tenant_id": "uuid", "agent_user_id": "uuid", "status": "text"},
+    "agent_actions": {"tenant_id": "uuid", "seq": "int8", "prev_hash": "text", "row_hash": "text", "tier": "text"},
+    "agent_action_events": {"tenant_id": "uuid", "seq": "int8", "prev_hash": "text", "row_hash": "text", "action_id": "uuid"},
+    "agent_review_batches": {"tenant_id": "uuid", "batch_date": "date"},
+    "agent_supplier_levels": {"tenant_id": "uuid", "vendor_id": "uuid", "level": "int4"},
 }
 REQUIRED_INDEXES = {"uq_pending_jobs_open_document": "pending_jobs", "uq_raw_extractions_current": "raw_extractions", "uq_standardised_records_current": "standardised_records"}
 

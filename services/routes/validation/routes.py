@@ -48,7 +48,7 @@ def save_validation_rules(data: ValidationRulesInput, request: Request):
 def assign_exception(exception_id: str, data: ExceptionAssignment, request: Request):
     user = require_workspace_user(request, {"local_admin"})
     with connect() as db:
-        target = db.execute("SELECT id, name FROM users WHERE id=%s AND tenant_id=%s AND status='active'", (data.userId, user["tenant_id"])).fetchone()
+        target = db.execute("SELECT id, name FROM users WHERE id=%s AND tenant_id=%s AND status='active' AND role<>'agent'", (data.userId, user["tenant_id"])).fetchone()
         if not target:
             raise HTTPException(422, "Invalid assignment.")
         row = db.execute("""UPDATE exceptions SET assigned_to=%s, status='assigned'

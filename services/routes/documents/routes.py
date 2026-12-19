@@ -10,7 +10,7 @@ from services.set_aside import record_not_set_aside, refuse_set_aside
 review_logger = logging.getLogger(__name__)
 
 def _notify_tenant_users(db, tenant_id, actor_id, title, message, resource, roles=('local_admin', 'accountant')):
-    users = db.execute("SELECT id FROM users WHERE tenant_id=%s AND role=ANY(%s::text[]) AND id<>%s", (tenant_id, list(roles), actor_id)).fetchall()
+    users = db.execute("SELECT id FROM users WHERE tenant_id=%s AND role=ANY(%s::text[]) AND role<>'agent' AND id<>%s", (tenant_id, list(roles), actor_id)).fetchall()
     for recipient in users:
         db.execute("INSERT INTO notifications(tenant_id,user_id,type,title,message,resource) VALUES (%s,%s,%s,%s,%s,%s)", (tenant_id, recipient['id'], 'document_workflow', title, message, resource))
 
