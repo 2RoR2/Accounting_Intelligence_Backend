@@ -1,0 +1,56 @@
+# Role matrix for services/routes/documents/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/documents" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/bulk-action" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/excluded" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/review/bulk-decision" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/documents/review/bulk-submit" = { roles = ["accountant"], super_admin = "no" }
+"DELETE /api/documents/{document_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/documents/{document_id}/ai-assist" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/ai-assist" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/ai-assist/decision" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/comments" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/comments" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/customer-matches" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/draft" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/exclude" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/extraction" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PATCH /api/documents/{document_id}/extraction/{field_key}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/file" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"PATCH /api/documents/{document_id}/kind" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/kind-workflow" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/line-items" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PATCH /api/documents/{document_id}/line-items/{line_item_id}/{field_key}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/processing-history" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/documents/{document_id}/reconciliations" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/reconciliations" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/restore" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/retry" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/revalidate" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/review" = { roles = ["accountant"], super_admin = "no" }
+"POST /api/documents/{document_id}/review/decision" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/reviews" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"PATCH /api/documents/{document_id}/status" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/status-history" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/documents/{document_id}/suggested-fixes" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/supplier-matches" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/tags/{tag_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/validation" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/validation-review" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/versions" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/documents/{document_id}/versions" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/documents/{document_id}/versions/{version_id}/file" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"DELETE /api/documents/{document_id}/workload" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/documents/{document_id}/workload" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/records" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/records/from-document/{document_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/records/metadata" = { roles = [], super_admin = "session" }
+"GET /api/records/{record_id}" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/records/{record_id}/amendments" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/records/{record_id}/amendments" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/records/{record_id}/support-view" = { roles = [], super_admin = "session" }

@@ -1,0 +1,25 @@
+# Role matrix for services/routes/admin/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/account-limit-requests" = { roles = ["local_admin"], super_admin = "always" }
+"POST /api/account-limit-requests" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/account-limit-requests/{request_id}/review" = { roles = [], super_admin = "always" }
+"GET /api/company-requests" = { roles = [], super_admin = "always" }
+"POST /api/company-requests" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
+"POST /api/company-requests/{request_id}/approve" = { roles = [], super_admin = "always" }
+"POST /api/company-requests/{request_id}/reject" = { roles = [], super_admin = "always" }
+"GET /api/permissions" = { roles = ["local_admin"], super_admin = "always", note = "stored, not enforced" }
+"GET /api/platform/notifications" = { roles = [], super_admin = "always" }
+"POST /api/platform/notifications" = { roles = [], super_admin = "always" }
+"GET /api/tenants" = { roles = ["accountant", "local_admin"], super_admin = "always" }
+"PATCH /api/tenants/{tenant_id}/limit" = { roles = [], super_admin = "always" }
+"PATCH /api/tenants/{tenant_id}/status" = { roles = [], super_admin = "always" }
+"POST /api/tenants/{tenant_id}/users" = { roles = [], super_admin = "always" }
+"GET /api/users" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/users/invitations" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/users/{user_id}/credentials" = { roles = ["local_admin"], super_admin = "no" }
+"PATCH /api/users/{user_id}/permissions" = { roles = ["local_admin"], super_admin = "no", note = "stored, not enforced" }
+"POST /api/users/{user_id}/resend-invitation" = { roles = ["local_admin"], super_admin = "always" }
+"PATCH /api/users/{user_id}/status" = { roles = ["local_admin"], super_admin = "no" }

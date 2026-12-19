@@ -1,0 +1,32 @@
+# Role matrix for services/routes/bank/routes.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"POST /api/bank-imports/{import_id}/confirm" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank-imports/{import_id}/discard" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"DELETE /api/bank-transactions/{transaction_id}/coding" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank-transactions/{transaction_id}/coding" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/bank/imports" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/bank/imports" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/reconciliation/candidates" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/reconciliation/candidates/{candidate_id}/decision" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/reconciliation/decisions" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/bank/reconciliation/periods" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/reconciliation/periods" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/reconciliation/periods/{period_id}/complete" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/reconciliation/periods/{period_id}/reopen" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/bank/reconciliation/suggestions" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/bank/transactions" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"DELETE /api/bank/transactions/{transaction_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/bank/transactions/{transaction_id}" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"DELETE /api/bank/transactions/{transaction_id}/coding" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/transactions/{transaction_id}/coding" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/transactions/{transaction_id}/match-document" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/transactions/{transaction_id}/match-many" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/bank/transactions/{transaction_id}/match-search" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/bank/transactions/{transaction_id}/payment-preview" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/transactions/{transaction_id}/post-payment" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/bank/transactions/{transaction_id}/record-expense" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/bank/transactions/{transaction_id}/recorded-documents" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/bank/transactions/{transaction_id}/unmatch-document" = { roles = ["accountant", "local_admin"], super_admin = "no" }

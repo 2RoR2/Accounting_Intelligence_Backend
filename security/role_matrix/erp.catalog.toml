@@ -1,0 +1,16 @@
+# Role matrix for services/routes/erp/catalog.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/erp/catalog" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/catalog/{kind}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/catalog/{kind}" = { roles = ["local_admin"], super_admin = "no" }
+"DELETE /api/erp/catalog/{kind}/{entry_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/erp/catalog/{kind}/{entry_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PUT /api/erp/catalog/{kind}/{entry_id}" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/erp/products" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/erp/products" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"DELETE /api/erp/products/{product_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/erp/products/{product_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PUT /api/erp/products/{product_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }

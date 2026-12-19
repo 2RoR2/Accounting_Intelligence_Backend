@@ -1,0 +1,11 @@
+# Role matrix for services/routes/reporting/financial.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+
+"GET /api/reports/financial/ageing" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/reports/financial/balance-sheet" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/reports/financial/general-ledger" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/reports/financial/profit-and-loss" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/reports/financial/tax-summary" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/reports/month-pack" = { roles = ["accountant", "local_admin"], super_admin = "no" }
