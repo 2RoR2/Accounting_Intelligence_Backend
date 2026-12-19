@@ -180,6 +180,7 @@ def has_open_jobs() -> bool:
 
 
 def run_cycle() -> tuple[int, int]:
+    from services.agents.dispatcher import tick as agent_tick
     from services.queue.durable import dispatch_due_jobs, recover_expired_jobs
     if os.getenv('INLINE_RECOVER_ON_START', 'true').strip().lower() == 'true':
         released = release_orphaned_leases()
@@ -187,6 +188,8 @@ def run_cycle() -> tuple[int, int]:
             log.info('Released %s lease(s) whose worker stopped heartbeating', released)
     recovered = recover_expired_jobs()
     dispatched = dispatch_due_jobs(limit=int(os.getenv('QUEUE_DISPATCH_BATCH', '50')))
+    # Agent jobs (AG-08): no-op with AGENTS off or a document running; never raises, never keeps the cycle busy.
+    agent_tick()
     return recovered, dispatched
 
 
