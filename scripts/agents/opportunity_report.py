@@ -31,6 +31,7 @@ from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 from pathlib import Path
 from statistics import median
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -180,7 +181,7 @@ def steps_summary(steps_by_item: dict, actions: Counter | None = None) -> dict:
 # --------------------------------------------------------------------------------------------- lane figures
 
 def expected_direction(category: str | None) -> str | None:
-    return {"accounts_payable": "money_out", "accounts_receivable": "money_in"}.get(category)
+    return {"accounts_payable": "money_out", "accounts_receivable": "money_in"}.get(category or "")
 
 
 def wider_rule(records: list[dict], lines: list[dict], *, taken_records=(), taken_lines=(), days=MATCH_DAYS) -> dict:
@@ -206,7 +207,7 @@ def wider_rule(records: list[dict], lines: list[dict], *, taken_records=(), take
     for line, key in open_lines:
         if key:
             lines_by_key[key].append(line)
-    proposals = {}
+    proposals: dict[Any, set] = {}
     for record, key in open_records:
         if not key or record_keys[key] != 1 or len(lines_by_key[key]) != 1:
             continue
@@ -227,7 +228,7 @@ def reference_rule(records: list[dict], lines: list[dict]) -> dict:
 
     transactions = [{"transaction_id": t["transaction_id"], "amount": t["amount"], "currency": t.get("currency"),
                      "reference": t.get("reference") or None, "direction": t.get("direction")} for t in lines]
-    proposals = {}
+    proposals: dict[Any, set] = {}
     for record in records:
         found = find_bank_match_candidates({key: record.get(key) for key in
                                             ("record_id", "total_amount", "currency", "reference_number", "category")},
@@ -241,7 +242,7 @@ def score(truth: dict, lines: list[dict], proposals: dict) -> dict:
     """Score proposals against the known answer of every line, as demo_company.score_proposals does: a line is
     correct when every proposed id is in its answer, complete when equal, wrong when any proposed id is not in its
     answer (a line with no document included), missed when it has an answer and nothing was proposed."""
-    result = Counter()
+    result: Counter[str] = Counter()
     for line in lines:
         gold, proposed = set(truth.get(line["transaction_id"]) or ()), proposals.get(line["transaction_id"], set())
         result["bank_lines"] += 1
@@ -269,7 +270,7 @@ def both_rules(records: list[dict], lines: list[dict], truth: dict) -> dict:
 def known_supplier_flags(bills: list[dict], approvals: list[dict], needed=KNOWN_SUPPLIER_APPROVALS) -> dict:
     """{bill id: True} when its supplier had `needed` or more distinct bills approved by a person before the bill
     was uploaded. bills: id, supplier, uploaded_at. approvals: document_id, supplier, approved_at."""
-    first_approval = {}
+    first_approval: dict[tuple, Any] = {}
     for row in approvals:
         if row["supplier"] is None:
             continue
@@ -316,12 +317,14 @@ def recurring_flags(bills: list[dict], months=RECURRING_MONTHS, band=RECURRING_B
 
 def daily_load(items: list[dict], cap=DAILY_ITEM_CAP) -> dict:
     """items: day, amount. The busiest day, and the days over the per-lane item cap."""
-    days = defaultdict(lambda: [0, Decimal(0)])
+    counts: Counter[date] = Counter()
+    values: defaultdict[date, Decimal] = defaultdict(Decimal)
     for item in items:
         if item["day"] is None:
             continue
-        days[item["day"]][0] += 1
-        days[item["day"]][1] += item["amount"] or Decimal(0)
+        counts[item["day"]] += 1
+        values[item["day"]] += item["amount"] or Decimal(0)
+    days = {day: (counts[day], values[day]) for day in counts}
     if not days:
         return {"items": len(items), "days": 0, "busiest_day": None, "busiest_count": 0, "busiest_value": "0.00",
                 "days_over_item_cap": 0}
@@ -332,7 +335,7 @@ def daily_load(items: list[dict], cap=DAILY_ITEM_CAP) -> dict:
 
 
 def value_cap_days(items: list[dict], cap=DAILY_VALUE_CAP) -> dict:
-    totals = defaultdict(Decimal)
+    totals: defaultdict[date, Decimal] = defaultdict(Decimal)
     for item in items:
         if item["day"] is not None:
             totals[item["day"]] += item["amount"] or Decimal(0)
@@ -361,7 +364,8 @@ def open_read_only(url: str, *, allow_remote=False):
     conn = psycopg.connect(url, row_factory=dict_row, autocommit=False,
                            options="-c default_transaction_read_only=on -c statement_timeout=300000")
     conn.read_only = True
-    if conn.execute("SHOW transaction_read_only").fetchone()["transaction_read_only"] != "on":
+    row = conn.execute("SHOW transaction_read_only").fetchone()
+    if not row or row["transaction_read_only"] != "on":
         conn.close()
         raise RefusedError("The connection did not open read-only.")
     # A query takes the transaction's snapshot; after it PostgreSQL refuses SET TRANSACTION READ WRITE, so the
@@ -759,7 +763,7 @@ def printed_limits(records: list[dict], lines: list[dict]) -> dict:
 
 
 def total(scores: list[dict]) -> dict:
-    out = Counter()
+    out: Counter[str] = Counter()
     for item in scores:
         out.update(item)
     return dict(out)
@@ -768,7 +772,7 @@ def total(scores: list[dict]) -> dict:
 def known_answers(packs=PACKS, pack_root=None, knt=True, worlds=("uat", "full")) -> dict:
     from services.admin.demo_company import PACK_ROOT, pack_folder
 
-    result = {"packs": {}, "knt": None, "worlds": {}, "printed_limits": {}}
+    result: dict[str, Any] = {"packs": {}, "knt": None, "worlds": {}, "printed_limits": {}}
     for key in packs:
         records, lines, truth = pack_case(pack_folder(key, pack_root or PACK_ROOT))
         result["packs"][key] = both_rules(records, lines, truth)
@@ -931,7 +935,7 @@ def build_parser():
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    report = {"version": VERSION}
+    report: dict[str, Any] = {"version": VERSION}
     if not args.no_database:
         if args.database_url is None:
             from database import connection  # noqa: F401  loads the checkout's .env, as the app does
