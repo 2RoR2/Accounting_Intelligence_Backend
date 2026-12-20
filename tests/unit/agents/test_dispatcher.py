@@ -53,6 +53,7 @@ def test_no_agent_job_starts_while_a_document_is_extracting(monkeypatch):
 
 def test_with_no_handler_the_tick_sends_no_query(monkeypatch):
     monkeypatch.setenv("AGENTS", "on")
+    monkeypatch.setattr(dispatcher, "_handlers", {})  # SEC-05 added the first real job; this test means none
     monkeypatch.setattr(dispatcher, "_connect", _no_database)
     assert dispatcher.tick() == {"released": 0, "scheduled": 0}
     assert dispatcher._worker is None
@@ -97,8 +98,8 @@ def test_with_agents_off_the_cycle_is_unchanged(monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ discovery
 
-def test_the_real_folders_are_found_and_hold_no_job_yet():
-    assert dispatcher.discover() == {}
+def test_the_real_folders_are_found_and_hold_only_the_security_digest():
+    assert set(dispatcher.discover()) == {"security.digest"}  # SEC-05's job; later packages add files
 
 
 def _package(tmp_path, monkeypatch, name, files):
