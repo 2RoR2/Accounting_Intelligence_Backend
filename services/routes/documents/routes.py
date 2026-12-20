@@ -779,121 +779,127 @@ async def upload_document(request: Request, file: UploadFile = File(...), kind: 
 def standardise_document(document_id: str, request: Request):
     user = require_workspace_user(request, {"local_admin", "accountant"})
     with connect() as db:
-        doc = db.execute("SELECT * FROM documents WHERE id=%s AND tenant_id=%s AND status='validated' FOR UPDATE", (document_id, user["tenant_id"])).fetchone()
-        if not doc:
-            raise HTTPException(422, "The document must be validated before standardising.")
-        refuse_set_aside(doc)
-        approved = db.execute("""SELECT 1 FROM review_decisions
-            WHERE document_id=%s AND tenant_id=%s AND decision='approved'
-              AND approved_content_revision=(SELECT content_revision FROM documents WHERE id=%s AND tenant_id=%s)
-            LIMIT 1""", (document_id, user["tenant_id"], document_id, user["tenant_id"])).fetchone()
-        if not approved:
-            raise HTTPException(422, "A local administrator must approve the document before standardising.")
-        current_validation = db.execute("""SELECT
-            count(*) FILTER (WHERE status='failed' OR prevents_approval) AS failures,
-            count(*) FILTER (WHERE status='not_checked' AND requires_review) AS unresolved_reviews,
-            count(*) AS total
-            FROM validation_results
-            WHERE document_id=%s AND tenant_id=%s AND content_revision=(SELECT content_revision FROM documents WHERE id=%s AND tenant_id=%s)""",
-            (document_id, user["tenant_id"], document_id, user["tenant_id"])).fetchone()
-        if not current_validation or not current_validation["total"]:
-            raise HTTPException(422, "The current document revision has not been validated.")
-        if current_validation["failures"] or current_validation["unresolved_reviews"]:
-            raise HTTPException(422, "The current document revision has failed or unresolved validation rules.")
-        existing = db.execute("SELECT id FROM standardised_records WHERE document_id=%s", (document_id,)).fetchone()
-        if existing:
-            raise HTTPException(409, "This document already has a standardised record.")
-        extraction = db.execute("SELECT * FROM raw_extractions WHERE document_id=%s AND is_current=true ORDER BY run_number DESC LIMIT 1", (document_id,)).fetchone()
-        if not extraction:
-            raise HTTPException(422, "The document has no current extraction.")
-        fields = db.execute("SELECT * FROM field_predictions WHERE document_id=%s AND extraction_id=%s", (document_id, extraction['id'])).fetchall()
-        items = db.execute("SELECT * FROM line_items WHERE document_id=%s AND extraction_id=%s ORDER BY line_number", (document_id, extraction['id'])).fetchall()
-        try:
-            values = record_values(fields)
-            kind_decision = chosen_classification(db, doc, extraction)
-            snapshot = approved_snapshot(doc, extraction, fields, items, classification=kind_decision)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        snapshot['validationReviews'] = json_safe(list(accepted_reviews(db, doc).values()))
-        if kind_decision:
-            snapshot['documentTypeDecision'] = json_safe(kind_decision)
-        if doc['kind'] == 'bill' and values.get('reference') is None:
-            values['reference'] = values.get('bill_number') or values.get('bill_reference') or values.get('account_number')
-        elif doc['kind'] == 'receipt' and values.get('reference') is None:
-            values['reference'] = values.get('receipt_number') or values.get('receipt_reference')
-        elif doc['kind'] == 'invoice' and values.get('reference') is None:
-            values['reference'] = values.get('invoice_reference')
-        if (extraction.get('raw_json') or {}).get('mode') == 'module2_public_result':
-            coverage = evaluate_document(doc, extraction, fields, items, db)
-            if coverage['errors']:
-                raise HTTPException(422, {'message': 'Document validation requires correction.', 'errors': coverage['errors']})
-            if not coverage['coverage_complete']:
-                raise HTTPException(422, 'Type-specific validation is NOT_CHECKED; standardisation is unavailable.')
-        if doc['kind'] == 'invoice':
-            validation = evaluate_invoice(doc, extraction, fields, items, db)
-            if validation['errors']:
-                raise HTTPException(422, {'message': 'Invoice validation requires correction.', 'errors': validation['errors']})
-        required_by_kind = {
-            # AP buyer_name is nullable and absent from the M2 supplier-invoice
-            # contract. AR retains the existing explicit customer requirement.
-            "invoice": ["invoice", "supplier", "date", "currency", "total"]
-                       + (["customer"] if doc['category'] == 'accounts_receivable' else []),
-            "bill": ["supplier", "reference", "date", "currency", "total"],
-            "receipt": ["supplier", "date", "currency", "total"],
-            "credit_note": ["supplier", "reference", "date", "currency", "total"],
-            "debit_note": ["supplier", "reference", "date", "currency", "total"],
-        }
-        rules = db.execute("""SELECT require_supplier, require_invoice_number_for_invoice,
-            require_reference_for_bill, require_receipt_identifier
-            FROM validation_rules WHERE tenant_id=%s""", (user["tenant_id"],)).fetchone()
-        if rules:
-            if not rules["require_supplier"]:
-                required_by_kind["invoice"] = [k for k in required_by_kind["invoice"] if k != "supplier"]
-                required_by_kind["bill"] = [k for k in required_by_kind["bill"] if k != "supplier"]
-            if not rules["require_invoice_number_for_invoice"]:
-                required_by_kind["invoice"].remove("invoice")
-            if not rules["require_reference_for_bill"]:
-                required_by_kind["bill"].remove("reference")
-            if rules["require_receipt_identifier"]:
-                required_by_kind["receipt"].append("reference")
-        missing = [key for key in required_by_kind[doc["kind"]] if values.get(key) is None]
-        if missing:
-            raise HTTPException(422, f"Missing required {doc['kind'].replace('_', ' ')} fields: {', '.join(missing)}.")
-        blocking = db.execute("SELECT 1 FROM exceptions WHERE document_id=%s AND tenant_id=%s AND status <> 'resolved' AND severity IN ('high','blocking') LIMIT 1", (document_id, user["tenant_id"])).fetchone()
-        if blocking:
-            raise HTTPException(422, "Blocking exceptions must be resolved before standardising this document.")
-        vendor_id, vendor_confidence = None, None
-        if values.get('supplier'):
-            from security.supplier_memory import lookup as lookup_supplier_memory
-            vendors = db.execute("SELECT id,vendor_name FROM vendors WHERE tenant_id=%s ORDER BY id",
-                                 (user["tenant_id"],)).fetchall()
-            remembered = lookup_supplier_memory(db, user['tenant_id'], values['supplier'])
-            matched_vendor = ({'status': 'ACCEPT', 'vendor_id': remembered['vendor_id'],
-                               'confidence': 1.0} if remembered else
-                              (find_vendor_match(values['supplier'], vendors) if vendors else None))
-            if matched_vendor and matched_vendor['status'] == 'ACCEPT':
-                vendor_id, vendor_confidence = matched_vendor['vendor_id'], matched_vendor['confidence']
-        row = db.execute("""INSERT INTO standardised_records(document_id,tenant_id,category,vendor_id,vendor_match_confidence,supplier_name,invoice_number,reference_number,buyer_name,invoice_date,due_date,currency,total_amount,subtotal,tax_amount,discount,validation_status,snapshot,created_by)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::date,%s::date,%s,%s::numeric,%s::numeric,%s::numeric,%s::numeric,'passed',%s,%s) RETURNING *""",
-            (document_id, user["tenant_id"], doc["category"], vendor_id, vendor_confidence,
-             values.get('supplier'), values.get('invoice'), values.get('reference'),
-             values.get("customer"), values.get("date"), values.get("due"), values.get("currency"),
-             values.get("total"), values.get('subtotal'), values.get('tax'), values.get('discount'), Jsonb(snapshot), user["id"])).fetchone()
-        db.execute("SELECT set_config('app.user_id',%s,true), set_config('app.status_reason',%s,true)", (str(user['id']), 'Approved revision standardised'))
-        db.execute("UPDATE documents SET status='completed', updated_at=now() WHERE id=%s", (document_id,))
-        _document_action(db, user, document_id, 'document.standardised', {'record_id': str(row['id']), 'content_revision': doc['content_revision']})
-        # Only a corrected supplier value that has just passed the human
-        # standardisation gate can update supplier memory. Raw AI predictions
-        # are never written as learning data.
-        supplier_field = next((field for field in fields if field['field_key'] == 'supplier'), None)
-        if supplier_field and supplier_field.get('corrected_by') and vendor_id:
-            from security.supplier_memory import learn_from_approval
-            memory = learn_from_approval(db, tenant_id=user['tenant_id'], observed_name=values.get('supplier'),
-                                         vendor_id=vendor_id, document_id=document_id, approved_by=user['id'])
-            if memory:
-                _document_action(db, user, document_id, 'ai.supplier_memory_learned',
-                                 {'memory_id': str(memory['id']), 'vendor_id': str(vendor_id),
-                                  'approved_count': memory['approved_count'], 'source': 'human_correction'})
+        return _standardise_document(db, user, document_id)
+
+
+def _standardise_document(db, user, document_id):
+    """Save an approved document to records, in the caller's transaction. The route checks the role; an agent action
+    (AG-06, services/agents/actions/documents.py) calls this with its actor."""
+    doc = db.execute("SELECT * FROM documents WHERE id=%s AND tenant_id=%s AND status='validated' FOR UPDATE", (document_id, user["tenant_id"])).fetchone()
+    if not doc:
+        raise HTTPException(422, "The document must be validated before standardising.")
+    refuse_set_aside(doc)
+    approved = db.execute("""SELECT 1 FROM review_decisions
+        WHERE document_id=%s AND tenant_id=%s AND decision='approved'
+          AND approved_content_revision=(SELECT content_revision FROM documents WHERE id=%s AND tenant_id=%s)
+        LIMIT 1""", (document_id, user["tenant_id"], document_id, user["tenant_id"])).fetchone()
+    if not approved:
+        raise HTTPException(422, "A local administrator must approve the document before standardising.")
+    current_validation = db.execute("""SELECT
+        count(*) FILTER (WHERE status='failed' OR prevents_approval) AS failures,
+        count(*) FILTER (WHERE status='not_checked' AND requires_review) AS unresolved_reviews,
+        count(*) AS total
+        FROM validation_results
+        WHERE document_id=%s AND tenant_id=%s AND content_revision=(SELECT content_revision FROM documents WHERE id=%s AND tenant_id=%s)""",
+        (document_id, user["tenant_id"], document_id, user["tenant_id"])).fetchone()
+    if not current_validation or not current_validation["total"]:
+        raise HTTPException(422, "The current document revision has not been validated.")
+    if current_validation["failures"] or current_validation["unresolved_reviews"]:
+        raise HTTPException(422, "The current document revision has failed or unresolved validation rules.")
+    existing = db.execute("SELECT id FROM standardised_records WHERE document_id=%s", (document_id,)).fetchone()
+    if existing:
+        raise HTTPException(409, "This document already has a standardised record.")
+    extraction = db.execute("SELECT * FROM raw_extractions WHERE document_id=%s AND is_current=true ORDER BY run_number DESC LIMIT 1", (document_id,)).fetchone()
+    if not extraction:
+        raise HTTPException(422, "The document has no current extraction.")
+    fields = db.execute("SELECT * FROM field_predictions WHERE document_id=%s AND extraction_id=%s", (document_id, extraction['id'])).fetchall()
+    items = db.execute("SELECT * FROM line_items WHERE document_id=%s AND extraction_id=%s ORDER BY line_number", (document_id, extraction['id'])).fetchall()
+    try:
+        values = record_values(fields)
+        kind_decision = chosen_classification(db, doc, extraction)
+        snapshot = approved_snapshot(doc, extraction, fields, items, classification=kind_decision)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    snapshot['validationReviews'] = json_safe(list(accepted_reviews(db, doc).values()))
+    if kind_decision:
+        snapshot['documentTypeDecision'] = json_safe(kind_decision)
+    if doc['kind'] == 'bill' and values.get('reference') is None:
+        values['reference'] = values.get('bill_number') or values.get('bill_reference') or values.get('account_number')
+    elif doc['kind'] == 'receipt' and values.get('reference') is None:
+        values['reference'] = values.get('receipt_number') or values.get('receipt_reference')
+    elif doc['kind'] == 'invoice' and values.get('reference') is None:
+        values['reference'] = values.get('invoice_reference')
+    if (extraction.get('raw_json') or {}).get('mode') == 'module2_public_result':
+        coverage = evaluate_document(doc, extraction, fields, items, db)
+        if coverage['errors']:
+            raise HTTPException(422, {'message': 'Document validation requires correction.', 'errors': coverage['errors']})
+        if not coverage['coverage_complete']:
+            raise HTTPException(422, 'Type-specific validation is NOT_CHECKED; standardisation is unavailable.')
+    if doc['kind'] == 'invoice':
+        validation = evaluate_invoice(doc, extraction, fields, items, db)
+        if validation['errors']:
+            raise HTTPException(422, {'message': 'Invoice validation requires correction.', 'errors': validation['errors']})
+    required_by_kind = {
+        # AP buyer_name is nullable and absent from the M2 supplier-invoice
+        # contract. AR retains the existing explicit customer requirement.
+        "invoice": ["invoice", "supplier", "date", "currency", "total"]
+                   + (["customer"] if doc['category'] == 'accounts_receivable' else []),
+        "bill": ["supplier", "reference", "date", "currency", "total"],
+        "receipt": ["supplier", "date", "currency", "total"],
+        "credit_note": ["supplier", "reference", "date", "currency", "total"],
+        "debit_note": ["supplier", "reference", "date", "currency", "total"],
+    }
+    rules = db.execute("""SELECT require_supplier, require_invoice_number_for_invoice,
+        require_reference_for_bill, require_receipt_identifier
+        FROM validation_rules WHERE tenant_id=%s""", (user["tenant_id"],)).fetchone()
+    if rules:
+        if not rules["require_supplier"]:
+            required_by_kind["invoice"] = [k for k in required_by_kind["invoice"] if k != "supplier"]
+            required_by_kind["bill"] = [k for k in required_by_kind["bill"] if k != "supplier"]
+        if not rules["require_invoice_number_for_invoice"]:
+            required_by_kind["invoice"].remove("invoice")
+        if not rules["require_reference_for_bill"]:
+            required_by_kind["bill"].remove("reference")
+        if rules["require_receipt_identifier"]:
+            required_by_kind["receipt"].append("reference")
+    missing = [key for key in required_by_kind[doc["kind"]] if values.get(key) is None]
+    if missing:
+        raise HTTPException(422, f"Missing required {doc['kind'].replace('_', ' ')} fields: {', '.join(missing)}.")
+    blocking = db.execute("SELECT 1 FROM exceptions WHERE document_id=%s AND tenant_id=%s AND status <> 'resolved' AND severity IN ('high','blocking') LIMIT 1", (document_id, user["tenant_id"])).fetchone()
+    if blocking:
+        raise HTTPException(422, "Blocking exceptions must be resolved before standardising this document.")
+    vendor_id, vendor_confidence = None, None
+    if values.get('supplier'):
+        from security.supplier_memory import lookup as lookup_supplier_memory
+        vendors = db.execute("SELECT id,vendor_name FROM vendors WHERE tenant_id=%s ORDER BY id",
+                             (user["tenant_id"],)).fetchall()
+        remembered = lookup_supplier_memory(db, user['tenant_id'], values['supplier'])
+        matched_vendor = ({'status': 'ACCEPT', 'vendor_id': remembered['vendor_id'],
+                           'confidence': 1.0} if remembered else
+                          (find_vendor_match(values['supplier'], vendors) if vendors else None))
+        if matched_vendor and matched_vendor['status'] == 'ACCEPT':
+            vendor_id, vendor_confidence = matched_vendor['vendor_id'], matched_vendor['confidence']
+    row = db.execute("""INSERT INTO standardised_records(document_id,tenant_id,category,vendor_id,vendor_match_confidence,supplier_name,invoice_number,reference_number,buyer_name,invoice_date,due_date,currency,total_amount,subtotal,tax_amount,discount,validation_status,snapshot,created_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::date,%s::date,%s,%s::numeric,%s::numeric,%s::numeric,%s::numeric,'passed',%s,%s) RETURNING *""",
+        (document_id, user["tenant_id"], doc["category"], vendor_id, vendor_confidence,
+         values.get('supplier'), values.get('invoice'), values.get('reference'),
+         values.get("customer"), values.get("date"), values.get("due"), values.get("currency"),
+         values.get("total"), values.get('subtotal'), values.get('tax'), values.get('discount'), Jsonb(snapshot), user["id"])).fetchone()
+    db.execute("SELECT set_config('app.user_id',%s,true), set_config('app.status_reason',%s,true)", (str(user['id']), 'Approved revision standardised'))
+    db.execute("UPDATE documents SET status='completed', updated_at=now() WHERE id=%s", (document_id,))
+    _document_action(db, user, document_id, 'document.standardised', {'record_id': str(row['id']), 'content_revision': doc['content_revision']})
+    # Only a corrected supplier value that has just passed the human
+    # standardisation gate can update supplier memory. Raw AI predictions
+    # are never written as learning data.
+    supplier_field = next((field for field in fields if field['field_key'] == 'supplier'), None)
+    if supplier_field and supplier_field.get('corrected_by') and vendor_id:
+        from security.supplier_memory import learn_from_approval
+        memory = learn_from_approval(db, tenant_id=user['tenant_id'], observed_name=values.get('supplier'),
+                                     vendor_id=vendor_id, document_id=document_id, approved_by=user['id'])
+        if memory:
+            _document_action(db, user, document_id, 'ai.supplier_memory_learned',
+                             {'memory_id': str(memory['id']), 'vendor_id': str(vendor_id),
+                              'approved_count': memory['approved_count'], 'source': 'human_correction'})
     return {"id": str(row["id"]), "documentId": str(row["document_id"]), "tenantId": str(row["tenant_id"]), "category": row["category"].upper(), "validation": row["validation_status"].upper(), "status": "COMPLETED", "createdAt": str(row["created_at"])}
 
 def get_document_extraction(document_id: str, request: Request):
@@ -1434,6 +1440,21 @@ def _require_approvable_document(db, document, user):
         raise HTTPException(422, 'Save and revalidate the current revision before submission or approval.')
 
 
+def _lock_review_document(db, document_id, user):
+    """_lock_workspace_document for the review steps, also when the actor is the company's agent (AG-06).
+
+    A person gets _lock_workspace_document unchanged. That function admits only an accountant or a local admin, so an
+    agent is checked the way a local admin is: a document of its own company, locked, not set aside and not yet
+    standardised. An accountant's owner-or-assignee filter would hide every document from an agent, which owns none.
+    HTTP callers are never agents (require_workspace_user admits only the route's roles)."""
+    from services.agents.config import AGENT_ROLE
+    if user.get('role') != AGENT_ROLE:
+        return _lock_workspace_document(db, document_id, user)
+    if not user.get('tenant_id') or not user.get('id'):
+        raise HTTPException(403, 'This document action requires a company accountant or administrator.')
+    return _lock_workspace_document(db, document_id, {**user, 'role': 'local_admin'})
+
+
 def submit_document_review(document_id: str, data: ReviewInput, request: Request):
     user = require_workspace_user(request, {"accountant"})
     with connect() as db:
@@ -1441,7 +1462,7 @@ def submit_document_review(document_id: str, data: ReviewInput, request: Request
 
 
 def _submit_document_review(db, user, document_id, data):
-    document = _lock_workspace_document(db, document_id, user)
+    document = _lock_review_document(db, document_id, user)
     _require_current_extraction(db, document_id)
     if document['status'] not in {'extracted','corrected','exception'}:
         raise HTTPException(409, 'Only extracted documents can be submitted for review.')
@@ -1517,7 +1538,7 @@ def review_notification(db, tenant_id, document_id, code: str | None, decision: 
 
 
 def _decide_document_review(db, user, document_id, data):
-    document = _lock_workspace_document(db, document_id, user)
+    document = _lock_review_document(db, document_id, user)
     _require_current_extraction(db, document_id)
     if document["status"] != "in_review":
         raise HTTPException(409, "Only documents currently in review can be approved or returned.")

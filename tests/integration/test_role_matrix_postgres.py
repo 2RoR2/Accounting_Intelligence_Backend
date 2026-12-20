@@ -63,6 +63,9 @@ OTHER_REFUSALS = frozenset({
     (401, "Verify your email code before resetting your password."),
     (401, "AUTH_INVALID_CREDENTIALS"),
     (403, "Use the email reset flow to change your password."),  # an account state (no forced change), not a role
+    # The proposal's own action narrows approve and reject after the route's role check let the caller through
+    # (AG-04 decision 4; agents.actions.toml). Seen since AG-06 registered the seed's document.submit_for_review.
+    (403, "AGENT_ACTION_ROLE"),
 })
 # Inputs that some handlers check before their role check; without them every caller, nobody included, would get the
 # same input error and look let through. They fill what SEC-03's walk leaves generic.
