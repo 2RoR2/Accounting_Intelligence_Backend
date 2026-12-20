@@ -6,10 +6,9 @@ receivable/payable control account; a credit note and a part payment appear once
 copy of a typed bill is counted once; and on the KNT books one customer and one supplier tie to `tally`.
 Skipped without TEST_DATABASE_URL.
 """
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -20,7 +19,12 @@ from tests.integration.test_knt_books_postgres import local_knt  # noqa: F401
 from services.routes.reporting import financial, statement  # after main (imported above): avoids a circular import
 
 pytestmark = pytest.mark.runtime_defaults
-TODAY = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()
+# The as-at date of the statements, the ageing and the control-account checks. Voids, allocation reversals and
+# settlements are stamped by the database clock (now()), so the as-at date must fall after the real date. A date taken
+# from the clock at import does not: CI run 50647101244 crossed Malaysian midnight, the void landed on the next day,
+# and the ageing rightly still counted the voided invoice as open. The documents are dated 2026-08, so the buckets at
+# this date are the same as at any date after 2026-11-22.
+AS_OF = date(2099, 12, 31)
 
 
 @pytest.fixture
@@ -34,7 +38,7 @@ def _doc(admin, kind, body, status=201):
     return ok(call('POST', f'/api/erp/documents/{kind}', admin, json={'status': 'ready', **body}), status)
 
 
-def _statement(user, contact, start, end=TODAY, **params):
+def _statement(user, contact, start, end=AS_OF, **params):
     return call('GET', f'/api/contacts/{contact}/statement', user, params={'from': str(start), 'to': str(end), **params})
 
 
@@ -48,13 +52,13 @@ def _control_net(connect, ids, code, source_ids):
             LEFT JOIN journal_headers original ON original.id=j.reversed_journal_id AND original.tenant_id=j.tenant_id
             WHERE j.tenant_id=%s AND a.code=%s AND j.status IN ('posted','reversed') AND j.journal_date<=%s
                 AND COALESCE(original.source_id,j.source_id)=ANY(%s::uuid[])""",
-                         (ids['tenant'], code, TODAY, [str(s) for s in source_ids])).fetchone()
+                         (ids['tenant'], code, AS_OF, [str(s) for s in source_ids])).fetchone()
     return row['net'] if code == '1100' else -row['net']
 
 
 def _contact_ageing(connect, ids, report_type, name):
     with connect() as db:
-        report = financial._ageing(db, ids['tenant'], TODAY, report_type)
+        report = financial._ageing(db, ids['tenant'], AS_OF, report_type)
     return sum((r['outstanding'] for r in report['rows'] if r['contactName'] == name), Decimal('0'))
 
 
