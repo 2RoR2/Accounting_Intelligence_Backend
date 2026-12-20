@@ -139,7 +139,7 @@ def test_required_fields_follow_company_validation_settings():
 
 def test_required_fields_match_standardise_document():
     from services.routes.documents import routes
-    source = textwrap.dedent(inspect.getsource(routes.standardise_document))
+    source = textwrap.dedent(inspect.getsource(routes._standardise_document))  # AG-06: the route's body
     node = next(n for n in ast.walk(ast.parse(source))
                 if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', None) == 'required_by_kind')
     standardise = {}

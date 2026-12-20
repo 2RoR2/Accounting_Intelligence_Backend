@@ -736,40 +736,50 @@ def _statement_catalog_account(db, bank, catalog_id=None):
 
 
 def record_bank_expense(transaction_id: str, data: BankExpenseInput, request: Request):
-    from services.routes.erp import documents, posting
-
     user = require_workspace_user(request, {"local_admin", "accountant"})
-    tenant_id = user["tenant_id"]
     transaction_id = _uuid_or_422(transaction_id, "transaction id")
     with connect() as db:
-        bank = _lock_statement_line(db, tenant_id, transaction_id)
-        catalog_id = (_statement_catalog_account(db, bank, data.bankAccountId)
-                      if data.bankAccountId is not None else None)
-        if bank["recorded_document_id"]:
-            document = db.execute("""SELECT id,document_number,journal_id,document_type FROM erp_document_headers
-                WHERE id=%s AND tenant_id=%s""", (bank["recorded_document_id"], tenant_id)).fetchone()
-            # The idempotent replay is only for a money document recorded from this line, never a matched voucher.
-            if not document or document["document_type"] not in {"money-in", "money-out"}:
-                number = document["document_number"] if document else "a document"
-                raise HTTPException(409, f"This bank line is matched to {number}. Unmatch it first to record it as an "
-                                         "expense or income.")
-        else:
-            _require_unmatched_bank_line(bank)
-            settlement = _existing_bank_settlement(db, bank, lock=True)
-            if settlement:
-                if settlement_allocated(db, tenant_id, settlement["id"]):
-                    raise HTTPException(409, "Undo the existing allocations before recording this bank transaction.")
-                require_no_posted_settlement_journal(db, tenant_id, settlement["id"])
-            catalog_id = catalog_id or _statement_catalog_account(db, bank)
-            expected = "expense" if bank["direction"] == "money_out" else "income"
-            account = posting.ledger_account(db, tenant_id, data.ledgerAccountId, expected=expected, label=expected)
-            description = (data.description or "").strip() or bank["description"][:4000] or (
-                "Bank expense" if expected == "expense" else "Bank interest")
-            document = documents.create_document_from_bank(db, user, bank, catalog_id, account["id"], description)
-            mark_bank_line_matched(db, bank, document_id=document["id"])
-            _bank_audit(db, user, "bank.expense_recorded", transaction_id,
-                        {"documentId": document["id"], "journalId": document["journal_id"],
-                         "ledgerAccountId": account["id"], "direction": bank["direction"]})
+        return record_expense(db, user, transaction_id, data)
+
+
+def record_expense(db, user, transaction_id, data: BankExpenseInput):
+    """Record a bank line as a money-out (expense) or money-in (income) document and post its journal, as ``user``,
+    a person or an agent (plan 5.3), in the caller's transaction. The company is the actor's; the caller applies
+    the role rule. A line already recorded as a money document returns that document again."""
+    from services.routes.erp import documents, posting
+
+    if not user.get("tenant_id"):
+        raise HTTPException(403, "A company workspace is required.")
+    tenant_id = user["tenant_id"]
+    transaction_id = _uuid_or_422(str(transaction_id), "transaction id")
+    bank = _lock_statement_line(db, tenant_id, transaction_id)
+    catalog_id = (_statement_catalog_account(db, bank, data.bankAccountId)
+                  if data.bankAccountId is not None else None)
+    if bank["recorded_document_id"]:
+        document = db.execute("""SELECT id,document_number,journal_id,document_type FROM erp_document_headers
+            WHERE id=%s AND tenant_id=%s""", (bank["recorded_document_id"], tenant_id)).fetchone()
+        # The idempotent replay is only for a money document recorded from this line, never a matched voucher.
+        if not document or document["document_type"] not in {"money-in", "money-out"}:
+            number = document["document_number"] if document else "a document"
+            raise HTTPException(409, f"This bank line is matched to {number}. Unmatch it first to record it as an "
+                                     "expense or income.")
+    else:
+        _require_unmatched_bank_line(bank)
+        settlement = _existing_bank_settlement(db, bank, lock=True)
+        if settlement:
+            if settlement_allocated(db, tenant_id, settlement["id"]):
+                raise HTTPException(409, "Undo the existing allocations before recording this bank transaction.")
+            require_no_posted_settlement_journal(db, tenant_id, settlement["id"])
+        catalog_id = catalog_id or _statement_catalog_account(db, bank)
+        expected = "expense" if bank["direction"] == "money_out" else "income"
+        account = posting.ledger_account(db, tenant_id, data.ledgerAccountId, expected=expected, label=expected)
+        description = (data.description or "").strip() or bank["description"][:4000] or (
+            "Bank expense" if expected == "expense" else "Bank interest")
+        document = documents.create_document_from_bank(db, user, bank, catalog_id, account["id"], description)
+        mark_bank_line_matched(db, bank, document_id=document["id"])
+        _bank_audit(db, user, "bank.expense_recorded", transaction_id,
+                    {"documentId": document["id"], "journalId": document["journal_id"],
+                     "ledgerAccountId": account["id"], "direction": bank["direction"]})
     return {"documentId": str(document["id"]), "documentNumber": document["document_number"],
             "journalId": str(document["journal_id"]), "bankTransactionStatus": "matched"}
 
@@ -873,8 +883,8 @@ def _post_matched_payment(db, user, bank_transaction_id, journal_date):
                                        lambda: _statement_catalog_account(db, bank))
 
 
-def decide_reconciliation(data: BankMatchDecisionInput, request: Request):
-    user = require_workspace_user(request, {"local_admin", "accountant"})
+def _decision_checks(user, data):
+    """The input rules of a match decision, before any database work. Returns the candidate id."""
     if not user.get("tenant_id"):
         raise HTTPException(403, "A company workspace is required.")
     try:
@@ -887,108 +897,124 @@ def decide_reconciliation(data: BankMatchDecisionInput, request: Request):
         raise HTTPException(422, "Only a confirmed match can post its payment.")
     if data.postPayment and user["role"] != "local_admin":
         raise HTTPException(403, "Only a local admin can post payments to the ledger. Confirm the match only.")
+    return candidate_id
+
+
+def decide_reconciliation(data: BankMatchDecisionInput, request: Request):
+    user = require_workspace_user(request, {"local_admin", "accountant"})
+    _decision_checks(user, data)
     with connect() as db:
-        candidate = db.execute("""SELECT b.id bank_transaction_id,c.record_id,b.direction,b.posted_date,b.signed_amount_decimal,b.currency,
-                   b.status AS bank_status,r.category
-            FROM reconciliation_candidates c
-            JOIN bank_transactions b ON b.id=c.bank_transaction_id AND b.tenant_id=c.tenant_id
-            JOIN standardised_records r ON r.id=c.record_id AND r.tenant_id=c.tenant_id
-            WHERE c.id=%s AND c.tenant_id=%s FOR UPDATE OF b""", (candidate_id, user["tenant_id"])).fetchone()
-        if not candidate:
-            raise HTTPException(404, "Reconciliation candidate not found.")
-        if data.decision == "confirmed":  # rejecting a suggestion for a set-aside document stays possible
-            refuse_set_aside_records(db, user["tenant_id"], [candidate["record_id"]])
-        if data.postPayment:
-            # Read after the bank-line lock: a concurrent confirm may have committed while this request waited.
-            current = db.execute("SELECT status FROM reconciliation_candidates WHERE id=%s AND tenant_id=%s",
-                                 (candidate_id, user["tenant_id"])).fetchone()
-            if current["status"] == "confirmed":
-                # A retry or double click: the match stands, so post (or return) its payment exactly once.
-                # A payment journal for this match that was later reversed means the retry came too late: posting
-                # again would pay twice. Re-posting after a reversal is an explicit action ("Post payment to ledger").
-                if db.execute("""SELECT 1 FROM journal_headers j JOIN settlements s
-                        ON s.id=j.source_id AND s.tenant_id=j.tenant_id AND s.source_type='bank_import'
-                    WHERE j.tenant_id=%s AND j.source_type='settlement' AND s.source_id=%s AND j.status='reversed'
-                    LIMIT 1""", (user["tenant_id"], candidate["bank_transaction_id"])).fetchone():
-                    raise HTTPException(409, "The payment for this match was posted and then reversed, so this retry "
-                                             "posts nothing. Post the payment again from the bank line if you mean to.")
-                try:
-                    payment = _post_matched_payment(db, user, candidate["bank_transaction_id"], data.journalDate)
-                except RaiseException as error:
-                    raise HTTPException(409, error.diag.message_primary) from error
-                settlement = _existing_bank_settlement(db, {"id": candidate["bank_transaction_id"],
-                                                            "tenant_id": user["tenant_id"]})
-                return {"id": None, "candidateId": str(candidate_id), "decision": "confirmed", "createdAt": None,
-                        "settlementId": str(settlement["id"]) if settlement else None,
-                        "alreadyConfirmed": True, "payment": payment}
-        if data.decision == "confirmed" and not direction_matches(candidate['category'], candidate['direction']):
-            raise HTTPException(422, "Money-in transactions must match receivables; money-out transactions must match payables.")
-        if data.decision == "confirmed" and candidate["bank_status"] in {"imported", "proposed"}:
-            bank = {"id": candidate["bank_transaction_id"], "tenant_id": user["tenant_id"]}
-            settlement = _existing_bank_settlement(db, bank, lock=True)
-            if settlement and 0 < settlement_allocated(db, user["tenant_id"], settlement["id"]) < settlement["amount"]:
-                raise HTTPException(409, "Finish the partial match by allocating the remaining bank amount.")
-        try:
-            row = db.execute("""INSERT INTO reconciliation_decisions
-                (tenant_id,candidate_id,decision,reviewer_id,reason,expected_revision)
-                VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",
-                (user["tenant_id"], candidate_id, data.decision, user["id"], data.reason, data.expectedRevision)).fetchone()
-        except RaiseException as error:
-            # The database guard's own sentence, such as a currency or amount mismatch, tells the accountant why.
-            raise HTTPException(409, str(error).split('\n')[0])
-        _bank_audit(db, user, 'bank.match_' + data.decision, candidate_id, {'decision': data.decision, 'reason': data.reason})
-        settlement_id = None
-        if data.decision == 'confirmed':
-            settlement = db.execute("""INSERT INTO settlements
-                (tenant_id,settlement_ref,settlement_date,direction,amount,currency,source_type,source_id,created_by)
-                VALUES (%s,%s,%s,%s,%s,%s,'bank_import',%s,%s)
-                ON CONFLICT (tenant_id,source_type,source_id) WHERE source_type='bank_import' AND source_id IS NOT NULL
-                DO UPDATE SET source_id=EXCLUDED.source_id
-                RETURNING id""", (user["tenant_id"], f"BANK-{candidate['bank_transaction_id']}", candidate["posted_date"], candidate["direction"], abs(candidate["signed_amount_decimal"]), candidate["currency"], candidate["bank_transaction_id"], user["id"])).fetchone()
-            settlement_id = str(settlement["id"])
-            existing_allocation = db.execute("""SELECT a.id FROM settlement_allocations a
-                WHERE a.tenant_id=%s AND a.settlement_id=%s AND a.record_id=%s AND a.status='active'
-                  AND NOT EXISTS (SELECT 1 FROM settlement_allocations reversal
-                    WHERE reversal.tenant_id=a.tenant_id AND reversal.reverses_allocation_id=a.id)""",
-                (user["tenant_id"], settlement["id"], candidate["record_id"])).fetchone()
-            if not existing_allocation:
-                try:
-                    db.execute("""INSERT INTO settlement_allocations
-                        (tenant_id,settlement_id,record_id,amount,created_by)
-                        VALUES (%s,%s,%s,%s,%s)""", (user["tenant_id"], settlement["id"], candidate["record_id"], abs(candidate["signed_amount_decimal"]), user["id"]))
-                except RaiseException as error:
-                    # A database rule refused the allocation. Say which, instead of the generic "account service
-                    # unavailable" a database error would produce; the common case is a record already settled
-                    # (for example by a payment voucher issued earlier).
-                    reason = error.diag.message_primary or ""
-                    if reason.startswith("Record allocation exceeds"):
-                        raise HTTPException(409, "This bill is already settled by an earlier payment, so this bank "
-                                                 "line cannot be matched to it again. Reject the match, or match the "
-                                                 "line to another record.") from error
-                    raise HTTPException(409, f"This bank line cannot be matched to that record: {reason}") from error
-        elif data.decision == 'reversed':
-            settlement = db.execute("""SELECT id FROM settlements
-                WHERE tenant_id=%s AND source_type='bank_import' AND source_id=%s FOR UPDATE""", (user["tenant_id"], candidate["bank_transaction_id"])).fetchone()
-            if settlement:
-                require_no_posted_settlement_journal(db, user["tenant_id"], settlement["id"])
-                settlement_id = str(settlement["id"])
-                allocation = db.execute("""SELECT a.id,a.amount FROM settlement_allocations a
-                    WHERE a.tenant_id=%s AND a.settlement_id=%s AND a.record_id=%s AND a.status='active'
-                      AND NOT EXISTS (SELECT 1 FROM settlement_allocations reversal
-                        WHERE reversal.tenant_id=a.tenant_id AND reversal.reverses_allocation_id=a.id)
-                    ORDER BY a.created_at DESC FOR UPDATE OF a""",
-                    (user["tenant_id"], settlement["id"], candidate["record_id"])).fetchone()
-                if allocation:
-                    db.execute("""INSERT INTO settlement_allocations
-                        (tenant_id,settlement_id,record_id,amount,status,created_by,reversed_at,reversal_reason,reverses_allocation_id)
-                        VALUES (%s,%s,%s,%s,'reversed',%s,now(),%s,%s)""", (user["tenant_id"], settlement["id"], candidate["record_id"], allocation["amount"], user["id"], data.reason, allocation["id"]))
-        payment = None
-        if data.postPayment:
-            # Same transaction as the match: a refusal (closed period, missing account) leaves nothing confirmed.
+        return decide_match(db, user, data)
+
+
+def decide_match(db, user, data: BankMatchDecisionInput):
+    """Confirm, reject or reverse a match as ``user``, a person or an agent (plan 5.3), in the caller's transaction.
+
+    The company is the actor's. The caller applies the role rule; this applies the input rules again, and keeps the
+    one rule that is about posting: only a local admin posts the payment with the match (``postPayment``).
+    """
+    candidate_id = _decision_checks(user, data)
+    candidate = db.execute("""SELECT b.id bank_transaction_id,c.record_id,b.direction,b.posted_date,b.signed_amount_decimal,b.currency,
+               b.status AS bank_status,r.category
+        FROM reconciliation_candidates c
+        JOIN bank_transactions b ON b.id=c.bank_transaction_id AND b.tenant_id=c.tenant_id
+        JOIN standardised_records r ON r.id=c.record_id AND r.tenant_id=c.tenant_id
+        WHERE c.id=%s AND c.tenant_id=%s FOR UPDATE OF b""", (candidate_id, user["tenant_id"])).fetchone()
+    if not candidate:
+        raise HTTPException(404, "Reconciliation candidate not found.")
+    if data.decision == "confirmed":  # rejecting a suggestion for a set-aside document stays possible
+        refuse_set_aside_records(db, user["tenant_id"], [candidate["record_id"]])
+    if data.postPayment:
+        # Read after the bank-line lock: a concurrent confirm may have committed while this request waited.
+        current = db.execute("SELECT status FROM reconciliation_candidates WHERE id=%s AND tenant_id=%s",
+                             (candidate_id, user["tenant_id"])).fetchone()
+        if current["status"] == "confirmed":
+            # A retry or double click: the match stands, so post (or return) its payment exactly once.
+            # A payment journal for this match that was later reversed means the retry came too late: posting
+            # again would pay twice. Re-posting after a reversal is an explicit action ("Post payment to ledger").
+            if db.execute("""SELECT 1 FROM journal_headers j JOIN settlements s
+                    ON s.id=j.source_id AND s.tenant_id=j.tenant_id AND s.source_type='bank_import'
+                WHERE j.tenant_id=%s AND j.source_type='settlement' AND s.source_id=%s AND j.status='reversed'
+                LIMIT 1""", (user["tenant_id"], candidate["bank_transaction_id"])).fetchone():
+                raise HTTPException(409, "The payment for this match was posted and then reversed, so this retry "
+                                         "posts nothing. Post the payment again from the bank line if you mean to.")
             try:
                 payment = _post_matched_payment(db, user, candidate["bank_transaction_id"], data.journalDate)
             except RaiseException as error:
                 raise HTTPException(409, error.diag.message_primary) from error
+            settlement = _existing_bank_settlement(db, {"id": candidate["bank_transaction_id"],
+                                                        "tenant_id": user["tenant_id"]})
+            return {"id": None, "candidateId": str(candidate_id), "decision": "confirmed", "createdAt": None,
+                    "settlementId": str(settlement["id"]) if settlement else None,
+                    "alreadyConfirmed": True, "payment": payment}
+    if data.decision == "confirmed" and not direction_matches(candidate['category'], candidate['direction']):
+        raise HTTPException(422, "Money-in transactions must match receivables; money-out transactions must match payables.")
+    if data.decision == "confirmed" and candidate["bank_status"] in {"imported", "proposed"}:
+        bank = {"id": candidate["bank_transaction_id"], "tenant_id": user["tenant_id"]}
+        settlement = _existing_bank_settlement(db, bank, lock=True)
+        if settlement and 0 < settlement_allocated(db, user["tenant_id"], settlement["id"]) < settlement["amount"]:
+            raise HTTPException(409, "Finish the partial match by allocating the remaining bank amount.")
+    try:
+        row = db.execute("""INSERT INTO reconciliation_decisions
+            (tenant_id,candidate_id,decision,reviewer_id,reason,expected_revision)
+            VALUES (%s,%s,%s,%s,%s,%s) RETURNING *""",
+            (user["tenant_id"], candidate_id, data.decision, user["id"], data.reason, data.expectedRevision)).fetchone()
+    except RaiseException as error:
+        # The database guard's own sentence, such as a currency or amount mismatch, tells the accountant why.
+        raise HTTPException(409, str(error).split('\n')[0])
+    _bank_audit(db, user, 'bank.match_' + data.decision, candidate_id, {'decision': data.decision, 'reason': data.reason})
+    settlement_id = None
+    if data.decision == 'confirmed':
+        settlement = db.execute("""INSERT INTO settlements
+            (tenant_id,settlement_ref,settlement_date,direction,amount,currency,source_type,source_id,created_by)
+            VALUES (%s,%s,%s,%s,%s,%s,'bank_import',%s,%s)
+            ON CONFLICT (tenant_id,source_type,source_id) WHERE source_type='bank_import' AND source_id IS NOT NULL
+            DO UPDATE SET source_id=EXCLUDED.source_id
+            RETURNING id""", (user["tenant_id"], f"BANK-{candidate['bank_transaction_id']}", candidate["posted_date"], candidate["direction"], abs(candidate["signed_amount_decimal"]), candidate["currency"], candidate["bank_transaction_id"], user["id"])).fetchone()
+        settlement_id = str(settlement["id"])
+        existing_allocation = db.execute("""SELECT a.id FROM settlement_allocations a
+            WHERE a.tenant_id=%s AND a.settlement_id=%s AND a.record_id=%s AND a.status='active'
+              AND NOT EXISTS (SELECT 1 FROM settlement_allocations reversal
+                WHERE reversal.tenant_id=a.tenant_id AND reversal.reverses_allocation_id=a.id)""",
+            (user["tenant_id"], settlement["id"], candidate["record_id"])).fetchone()
+        if not existing_allocation:
+            try:
+                db.execute("""INSERT INTO settlement_allocations
+                    (tenant_id,settlement_id,record_id,amount,created_by)
+                    VALUES (%s,%s,%s,%s,%s)""", (user["tenant_id"], settlement["id"], candidate["record_id"], abs(candidate["signed_amount_decimal"]), user["id"]))
+            except RaiseException as error:
+                # A database rule refused the allocation. Say which, instead of the generic "account service
+                # unavailable" a database error would produce; the common case is a record already settled
+                # (for example by a payment voucher issued earlier).
+                reason = error.diag.message_primary or ""
+                if reason.startswith("Record allocation exceeds"):
+                    raise HTTPException(409, "This bill is already settled by an earlier payment, so this bank "
+                                             "line cannot be matched to it again. Reject the match, or match the "
+                                             "line to another record.") from error
+                raise HTTPException(409, f"This bank line cannot be matched to that record: {reason}") from error
+    elif data.decision == 'reversed':
+        settlement = db.execute("""SELECT id FROM settlements
+            WHERE tenant_id=%s AND source_type='bank_import' AND source_id=%s FOR UPDATE""", (user["tenant_id"], candidate["bank_transaction_id"])).fetchone()
+        if settlement:
+            require_no_posted_settlement_journal(db, user["tenant_id"], settlement["id"])
+            settlement_id = str(settlement["id"])
+            allocation = db.execute("""SELECT a.id,a.amount FROM settlement_allocations a
+                WHERE a.tenant_id=%s AND a.settlement_id=%s AND a.record_id=%s AND a.status='active'
+                  AND NOT EXISTS (SELECT 1 FROM settlement_allocations reversal
+                    WHERE reversal.tenant_id=a.tenant_id AND reversal.reverses_allocation_id=a.id)
+                ORDER BY a.created_at DESC FOR UPDATE OF a""",
+                (user["tenant_id"], settlement["id"], candidate["record_id"])).fetchone()
+            if allocation:
+                db.execute("""INSERT INTO settlement_allocations
+                    (tenant_id,settlement_id,record_id,amount,status,created_by,reversed_at,reversal_reason,reverses_allocation_id)
+                    VALUES (%s,%s,%s,%s,'reversed',%s,now(),%s,%s)""", (user["tenant_id"], settlement["id"], candidate["record_id"], allocation["amount"], user["id"], data.reason, allocation["id"]))
+    payment = None
+    if data.postPayment:
+        # Same transaction as the match: a refusal (closed period, missing account) leaves nothing confirmed.
+        try:
+            payment = _post_matched_payment(db, user, candidate["bank_transaction_id"], data.journalDate)
+        except RaiseException as error:
+            raise HTTPException(409, error.diag.message_primary) from error
     result = {"id": str(row["id"]), "candidateId": str(row["candidate_id"]),
               "decision": row["decision"], "createdAt": str(row["confirmed_at"]), "settlementId": settlement_id}
     if data.postPayment:
