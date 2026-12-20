@@ -123,6 +123,13 @@ signed-in browser calling `/api/ready`. So an uptime check alone never wakes the
       code and the request ID.
     - The role-matrix row (`security/role_matrix/observability.routes.toml`), which the coordinator asked for.
 
+12. **`.gitleaksignore` (new, outside the Touches).** CI's secret scan flagged two synthetic values in the masking
+    tests of the first commit (`7ee99db`): a `token=` in a seeded access line, and `AUTH_SECRET=`. The next commit
+    rewrote both so they no longer look like keys. Pushed history cannot be rewritten (no force pushes), and the
+    pull request's scan reads every commit in it. So the file lists exactly those two fingerprints, with the
+    reason. The alternative is a fresh branch with one clean commit and this one closed; that is the coordinator's
+    choice.
+
 ## How it was checked
 
 On this laptop: PostgreSQL 18 on 127.0.0.1 (disposable local databases), Python 3.13, synthetic data only,

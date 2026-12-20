@@ -133,13 +133,14 @@ def test_with_no_handler_the_process_writes_json_at_the_configured_level():
         assert handler in root.handlers and root.level == logging.WARNING
         logging.getLogger("obs01.level").info("not written at WARNING")
         logging.getLogger("obs01.level").warning("written password=hunter2")
-        logging.getLogger("uvicorn.access").warning('127.0.0.1 - "GET /api/reset?token=abcdef123456 HTTP/1.1" 200')
+        seeded = "synthetic-reset-value"  # a fixture, not a key
+        logging.getLogger("uvicorn.access").warning('127.0.0.1 - "GET /api/reset?token=%s HTTP/1.1" 200', seeded)
         again = configure(main._request_scope.get, {"LOG_LEVEL": "WARNING"}, stream=stream)
     assert again is None  # the handler is added once
     lines = [json.loads(text) for text in stream.getvalue().splitlines()]
     assert [line["logger"] for line in lines] == ["obs01.level", "uvicorn.access"]  # uvicorn's lines are JSON too
     assert lines[0]["message"] == "written password=[masked]"
-    assert "abcdef123456" not in lines[1]["message"] and "token=[masked]" in lines[1]["message"]
+    assert "synthetic-reset-value" not in lines[1]["message"] and "token=[masked]" in lines[1]["message"]
 
 
 def test_an_unknown_level_falls_back_to_info_and_says_so():
@@ -174,7 +175,7 @@ def test_under_pytest_the_existing_handlers_are_left_alone():
     ("GROQ_API_KEY=gsk_abcdefghijklmnopqrstuvwxyz123", "gsk_abcdefghijklmnop"),
     ("using key gsk_abcdefghijklmnopqrstuvwxyz123 now", "gsk_abcdefghijklmnop"),
     ("aws AKIAIOSFODNN7EXAMPLE in use", "AKIAIOSFODNN7EXAMPLE"),
-    ("AUTH_SECRET=abc123def456ghi789", "abc123def456ghi789"),
+    ("AUTH_SECRET=synthetic-auth-value", "synthetic-auth-value"),
     ("raw_text=INVOICE No 42 Seladah Trading total RM 1,234.00", "Seladah Trading"),
     ('{"ocr_text": "TAX INVOICE \\"Hup Seng\\" total 88.00", "status": "ok"}', "Hup Seng"),
 ])
