@@ -14,6 +14,7 @@ from fastapi import HTTPException
 import main  # noqa: F401  (loads the application before the route modules: they import from it)
 from services.agents import ledger, runner
 from services.agents.actions import bank as bank_actions
+from services.agents.policy import POLICY_UNAVAILABLE
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Registry
 from services.routes.bank.routes import (
@@ -168,7 +169,8 @@ def test_with_no_lane_live_all_three_are_tier_3_proposals(company):
     }
     for name, row in rows.items():
         assert (row["tier"], row["lane"], row["policy_id"]) == ("tier3", None, None), name
-        assert row["reasons"] == ["policy_engine_not_built"] and row["plan_hash"], name
+        # The runner passes no policy snapshot yet, so the engine (AG-05) answers tier 3 with this reason.
+        assert row["reasons"] == [POLICY_UNAVAILABLE] and row["plan_hash"], name
     assert {name: row["effect_class"] for name, row in rows.items()} == {
         "bank.confirm_match": "status", "bank.post_matched_payment": "ledger", "bank.record_charge": "ledger"}
     assert rows["bank.confirm_match"]["proposal"]["postsJournal"] is False
