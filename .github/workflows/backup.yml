@@ -9,7 +9,7 @@
 #   variable BACKUP_S3_URI                 s3://<bucket>/<prefix>
 #   variable BACKUP_S3_ENDPOINT            https:// endpoint of the S3-compatible store
 #   variable BACKUP_S3_REGION              optional, default auto
-#   variable BACKUP_PG_MAJOR               optional, default 17: the database's PostgreSQL major version or newer
+#   variable BACKUP_PG_MAJOR               optional, default 16: keep it equal to Neon's PostgreSQL major version
 name: Nightly database backup
 
 on:
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      PG_MAJOR: ${{ vars.BACKUP_PG_MAJOR || '17' }}
+      PG_MAJOR: ${{ vars.BACKUP_PG_MAJOR || '16' }}
       BACKUP_S3_URI: ${{ vars.BACKUP_S3_URI }}
       BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
       AWS_DEFAULT_REGION: ${{ vars.BACKUP_S3_REGION || 'auto' }}
@@ -55,7 +55,7 @@ jobs:
       - name: Install the PostgreSQL client
         if: steps.gate.outputs.configured == 'true'
         run: |
-          [[ "$PG_MAJOR" =~ ^[0-9]{2}$ ]] || { echo "::error::BACKUP_PG_MAJOR must be a major version such as 17"; exit 1; }
+          [[ "$PG_MAJOR" =~ ^[0-9]{2}$ ]] || { echo "::error::BACKUP_PG_MAJOR must be a major version such as 16"; exit 1; }
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y

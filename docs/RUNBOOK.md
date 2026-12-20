@@ -97,7 +97,7 @@ can read the repository can download them (still encrypted). That is a small cha
    | Variable | `BACKUP_S3_URI` | `s3://<bucket>/<prefix>`, for example `s3://accordai-backups/neon` |
    | Variable | `BACKUP_S3_ENDPOINT` | the endpoint in the table above |
    | Variable | `BACKUP_S3_REGION` | only for B2 |
-   | Variable | `BACKUP_PG_MAJOR` | only when Neon's PostgreSQL is not 17: its major version |
+   | Variable | `BACKUP_PG_MAJOR` | only when Neon's PostgreSQL is not 16: its major version. Keep it equal to Neon's |
 
 5. Run the workflow by hand (Actions > Nightly database backup > Run workflow) and check section 3. Then run
    the drill on that backup (section 5) and record it.
@@ -127,15 +127,17 @@ machine, compares the row count of every table with the backup's manifest (count
 runs the migration check (applies any migration the backup is missing, then checks the schema the API needs),
 prints one result line and drops the drill database. It refuses any server that is not on your machine.
 
-You need: Git Bash; PostgreSQL client tools and a server of the backup's major version or newer (the drill
-prints the `pg_dump` version from the manifest); the repository's `.venv` (for the migration check); the private
+You need: Git Bash; PostgreSQL client tools and a server of the backup's major version or newer. Restore into a
+server at least as new as the dump, with a `pg_restore` no newer than that server: `pg_restore` 17 writes settings
+(`transaction_timeout`) that PostgreSQL 16 rejects. The drill checks both and stops with `result=FAIL at version`
+before it creates anything (it prints the `pg_dump` version from the manifest); the repository's `.venv` (for the migration check); the private
 key in your gpg keyring (`gpg --import accordai-backups-PRIVATE.asc`, once).
 
 ```bash
 # a throwaway server matching Neon's version, on this machine only
-docker run --rm -d --name drill-db -p 127.0.0.1:5434:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+docker run --rm -d --name drill-db -p 127.0.0.1:5434:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
 RESTORE_ADMIN_URL="postgresql://postgres@127.0.0.1:5434/postgres" \
-PG_BIN="C:/Program Files/PostgreSQL/17/bin" \
+PG_BIN="C:/Program Files/PostgreSQL/16/bin" \
 DRILL_LOG=drill-log.txt \
 bash scripts/ops/restore_drill.sh ~/accordai-backups/accordai-20261221T184001Z.tar.gpg
 docker stop drill-db

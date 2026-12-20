@@ -6,8 +6,10 @@ synthetic companies. A throwaway gpg key pair is made for the run. Checks:
 - the three /api/backups routes are gone (no screen called them; they recorded runs that never happened);
 - preflight with no settings is a green notice naming what is missing, and writes configured=false;
 - a dump taken now is encrypted, and the drill restores it, matches every table's row count and passes;
-- the drill fails on a damaged file (even with a matching checksum), on a changed row count, and refuses a server
-  that is not on this machine;
+- the drill fails on a damaged file (even with a matching checksum), on a changed row count, on a dump newer than
+  the server, and refuses a server that is not on this machine;
+
+The two tests that restore are skipped when this pg_restore is newer than the server (the drill refuses that).
 - the backup refuses a private key in place of the public one.
 
 Skipped without TEST_DATABASE_URL, bash, gpg or the PostgreSQL client tools.
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -167,6 +170,35 @@ def _result_line(result):
     return next(line for line in result.stdout.splitlines() if line.startswith("drill "))
 
 
+def _require_restorable(world):
+    """Skip a test that restores when this pg_restore (and the pg_dump beside it) is newer than the server: the drill
+    refuses that combination at "version", so the restore itself cannot be checked on this machine."""
+    client = _run("-c", '"$1/pg_restore" --version', "_", _posix(PG_BIN), check=True).stdout
+    client_major = int(re.search(r"\d+", client).group())
+    with psycopg.connect(world["admin"]) as db:
+        server_major = int(db.execute("SHOW server_version_num").fetchone()[0]) // 10000
+    if client_major > server_major:
+        pytest.skip(f"pg_restore {client_major} is newer than the PostgreSQL {server_major} server; the drill refuses "
+                    "that (result=FAIL at version), so a restore cannot be checked here")
+
+
+def _rewrite_manifest(world, backup, tmp_path, change):
+    """A copy of ``backup`` whose manifest is ``change(text)``, encrypted again to the same public key."""
+    plain = tmp_path / "plain.tar"
+    _run("-c", 'gpg --batch --quiet -o "$1" --decrypt "$2"', "_", _posix(plain), _posix(backup),
+         env=world["gpg"], check=True)
+    with tarfile.open(plain) as archive:
+        archive.extractall(tmp_path / "x", filter="data")
+    manifest = tmp_path / "x/manifest.txt"
+    manifest.write_text(change(manifest.read_text()))
+    altered = tmp_path / "altered.tar.gpg"
+    _run("-c", 'tar -C "$1" -cf - manifest.txt db.dump | gpg --batch --yes --quiet --trust-model always '
+               '--recipient-file "$2" -o "$3" --encrypt',
+         "_", _posix(tmp_path / "x"), _posix(world["keys"] / "public.asc"), _posix(altered), env=world["gpg"],
+         check=True)
+    return altered
+
+
 # ------------------------------------------------------------------------------------------------ the tests
 
 def test_the_backup_routes_are_gone():
@@ -193,6 +225,7 @@ def test_preflight_without_settings_is_a_green_notice(tmp_path):
 
 
 def test_the_drill_passes_on_a_dump_taken_today(world, taken_today):
+    _require_restorable(world)
     data = taken_today.read_bytes()
     assert data[0] & 0x80 and b"ustar" not in data[:1024]  # an OpenPGP packet, not a plain tar
     assert b"OPS03 Synthetic" not in data
@@ -219,24 +252,30 @@ def test_the_drill_fails_on_a_damaged_backup_even_with_a_matching_checksum(world
 
 
 def test_the_drill_fails_when_a_row_count_differs(world, taken_today, tmp_path):
-    plain = tmp_path / "plain.tar"
-    _run("-c", 'gpg --batch --quiet -o "$1" --decrypt "$2"', "_", _posix(plain), _posix(taken_today),
-         env=world["gpg"], check=True)
-    with tarfile.open(plain) as archive:
-        archive.extractall(tmp_path / "x", filter="data")
-    manifest = tmp_path / "x/manifest.txt"
-    text = manifest.read_text()
-    assert "table tenants 2" in text
-    manifest.write_text(text.replace("table tenants 2", "table tenants 3"))
-    altered = tmp_path / "altered.tar.gpg"
-    _run("-c", 'tar -C "$1" -cf - manifest.txt db.dump | gpg --batch --yes --quiet --trust-model always '
-               '--recipient-file "$2" -o "$3" --encrypt',
-         "_", _posix(tmp_path / "x"), _posix(world["keys"] / "public.asc"), _posix(altered), env=world["gpg"],
-         check=True)
-    result = _drill(world, altered)
+    _require_restorable(world)
+
+    def change(text):
+        assert "table tenants 2" in text
+        return text.replace("table tenants 2", "table tenants 3")
+
+    result = _drill(world, _rewrite_manifest(world, taken_today, tmp_path, change))
     assert result.returncode == 1
     assert _result_line(result).endswith("result=FAIL at counts")
     assert "< table tenants 3" in result.stderr and "> table tenants 2" in result.stderr
+
+
+def test_the_drill_fails_at_version_when_the_dump_is_newer_than_the_server(world, taken_today, tmp_path):
+    """A dump from a newer pg_dump than the server is refused before any database is made; nothing is guessed."""
+    def change(text):
+        assert "\npg_dump_version " in text
+        return re.sub(r"(?m)^pg_dump_version .*$", "pg_dump_version pg_dump (PostgreSQL) 99.0", text)
+
+    before = _drill_databases(world["admin"])
+    result = _drill(world, _rewrite_manifest(world, taken_today, tmp_path, change))
+    assert result.returncode == 1
+    assert _result_line(result).endswith("result=FAIL at version"), result.stdout + result.stderr
+    assert "pg_dump is 99" in result.stderr and "at least as new as both" in result.stderr
+    assert _drill_databases(world["admin"]) == before
 
 
 @pytest.mark.parametrize("url", ["postgresql://postgres@db.example.test:5432/postgres",

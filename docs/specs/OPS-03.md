@@ -50,6 +50,9 @@ Plan: `docs/plan/agentic_ai_brainstorm.md`, OPS-03 (approved 17 December; decide
 1. checks the `.sha256` file when it is there;
 2. decrypts with the private key (gpg asks for its passphrase) and unpacks;
 3. checks the dump against the SHA-256 in the manifest;
+3a. checks versions: the manifest's `pg_dump` major and this `pg_restore`'s major must not be newer than the
+   target server's major (`server_version_num`). Otherwise it stops with `result=FAIL at version` and names all
+   three, before it creates anything. An unreadable version is a failure too; nothing is guessed;
 4. creates a new, empty database on a loopback PostgreSQL (`RESTORE_ADMIN_URL`; any other host is refused);
 5. restores with `pg_restore --exit-on-error --no-owner --no-privileges`;
 6. compares the row count of every table with the manifest, the main tables named in the output;
@@ -63,7 +66,7 @@ Plan: `docs/plan/agentic_ai_brainstorm.md`, OPS-03 (approved 17 December; decide
 - Nightly at 18:40 UTC (02:40 in Kuching) and by hand (`workflow_dispatch`). `permissions: contents: read`; one
   run at a time; 30-minute limit.
 - After the checkout, the first step is `backup_db.sh preflight`. With any setting missing it ends there, green, with the notice.
-- Otherwise: installs the PostgreSQL client of `BACKUP_PG_MAJOR` (default 17) from the PostgreSQL apt
+- Otherwise: installs the PostgreSQL client of `BACKUP_PG_MAJOR` (default 16) from the PostgreSQL apt
   repository, dumps, uploads both files with the AWS CLI to the S3-compatible store, then lists the prefix and
   warns when a backup older than 15 days is still there (the 14-day lifecycle rule is missing).
 
@@ -106,12 +109,16 @@ bucket.
 8. **The migration check is `apply_migrations`**, the same function `manage.py migrate` uses, so it applies what a
    restored old dump is missing and then runs `check_runtime_schema`. A dump taken today shows
    `migrations_applied=0`.
-9. **The PostgreSQL client in the job is version `BACKUP_PG_MAJOR` (default 17)** from the PostgreSQL apt
-   repository; `pg_dump` must be the server's major version or newer. The runbook says to set it when Neon's
-   version differs. Not checked against the live database (no hosted connection in this package).
+9. **The PostgreSQL client in the job is version `BACKUP_PG_MAJOR` (default 16)** from the PostgreSQL apt
+   repository. The coordinator checked that the live Neon project runs PostgreSQL 16, and a dump made by `pg_dump` 17
+   fails to restore into Neon 16 (`transaction_timeout`). Keep the variable equal to Neon's major version; the
+   runbook says so. This package made no hosted connection.
 10. **A test outside the Touches:** `tests/integration/test_backup_restore_postgres.py` runs the backup and the
     drill end to end on the disposable local database, so the measure is repeatable. It skips without
     `TEST_DATABASE_URL`, bash, gpg or the PostgreSQL client tools, so CI and laptops without them are unaffected.
+    The two tests that restore also skip, with the reason, when `pg_restore` is newer than the server. CI's runner
+    has client 17 and a PostgreSQL 16 service, and the drill refuses that. The version stage itself is tested on
+    every machine, with a manifest that names a newer `pg_dump`.
 11. **Two scripts in bash**, run by Git Bash on Windows and bash on the runner, because `pg_dump`, `gpg` and `tar`
     are command-line tools and the job runs on Linux. Python is used only for the URL check and the migration
     check.

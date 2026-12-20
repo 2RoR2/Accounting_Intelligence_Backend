@@ -11,10 +11,12 @@
 #   RESTORE_ADMIN_URL  postgresql:// URL of a PostgreSQL on this machine (127.0.0.1, localhost or ::1) whose role
 #                      may create databases. The drill makes restore_drill_<time> there and drops it at the end.
 #                      Any other host is refused: a drill never writes to a hosted database. The server's major
-#                      version must be the source's or newer.
+#                      version must be at least the backup's pg_dump and this pg_restore, or the drill fails at
+#                      "version" before it creates anything.
 #   GNUPGHOME          (optional) the keyring that holds the backup private key; gpg asks for its passphrase.
 #   PYTHON             (optional) a Python with psycopg; default: the repository's .venv, then python3, then python.
-#   PG_BIN             (optional) the folder of psql and pg_restore (version at least the dump's pg_dump).
+#   PG_BIN             (optional) the folder of psql and pg_restore: the dump's pg_dump major or newer, and not
+#                      newer than the server.
 #   KEEP_RESTORED=1    (optional) keep the drill database to look around in it.
 #   DRILL_LOG          (optional) a file the result line is appended to.
 set -euo pipefail
@@ -120,7 +122,25 @@ STAGE="manifest"
 expected_sha="$(awk '$1 == "dump_sha256" {print $2}' "$WORK/manifest.clean")"
 actual_sha="$(sha256sum "$WORK/db.dump" | cut -d' ' -f1)"
 [[ -n "$expected_sha" && "$expected_sha" == "$actual_sha" ]] || fail "db.dump does not match the manifest's SHA-256"
-echo "Backup made $(awk '$1 == "created_utc" {print $2}' "$WORK/manifest.clean") by $(awk '$1 == "pg_dump_version" {$1 = ""; print substr($0, 2)}' "$WORK/manifest.clean")."
+dump_version="$(awk '$1 == "pg_dump_version" {$1 = ""; print substr($0, 2)}' "$WORK/manifest.clean")"
+echo "Backup made $(awk '$1 == "created_utc" {print $2}' "$WORK/manifest.clean") by $dump_version."
+
+STAGE="version"
+# A dump can hold what only its pg_dump's server understands, and pg_restore writes the settings of its own version
+# (pg_restore 17 sets transaction_timeout, which PostgreSQL 16 rejects). So neither may be newer than the server the
+# drill restores into. Nothing is guessed: an unreadable version is a failure too.
+first_number() { sed -E -n 's/^[^0-9]*([0-9]+).*/\1/p' <<<"$1" | head -n 1; }
+dump_major="$(first_number "$dump_version")"
+client_major="$(first_number "$(pg_restore --version | tr -d '\r')")"
+server_num="$(psql "$RESTORE_ADMIN_URL" -X -q -A -t -v ON_ERROR_STOP=1 -c "SHOW server_version_num" | tr -d '\r ')" \
+  || fail "could not read the server's version"
+[[ "$server_num" =~ ^[0-9]{5,6}$ ]] || fail "could not read the server's version (got '$server_num')"
+[[ -n "$dump_major" && -n "$client_major" ]] || fail "could not read the pg_dump or pg_restore version"
+server_major=$((server_num / 10000))
+if ((dump_major > server_major || client_major > server_major)); then
+  fail "the backup's pg_dump is $dump_major and pg_restore is $client_major, but the server is PostgreSQL $server_major; restore into a server at least as new as both (docs/RUNBOOK.md, section 5)"
+fi
+echo "Versions: pg_dump $dump_major, pg_restore $client_major, server $server_major."
 
 STAGE="create"
 psql "$RESTORE_ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$DB\"" >/dev/null || fail "could not create $DB"
