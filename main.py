@@ -54,6 +54,8 @@ from starlette.datastructures import Headers, MutableHeaders
 from services.notifications.mailer import send_login_code, send_reset_code
 from services.routes import router
 from services.queue import inline as queue_inline
+from services.observability import errors as observability_errors, logging_config
+from services.routes.observability import routes as observability_routes
 
 
 PRODUCTION_STORAGE_ERROR = "Production uploads require object storage. Configure S3_BUCKET and install boto3."
@@ -114,22 +116,9 @@ def current_request_id():
     return scope["state"]["request_id"] if scope is not None else "-"
 
 
-_make_record = logging.getLogRecordFactory()
-
-
-def _record_with_request_id(*args, **kwargs):
-    record = _make_record(*args, **kwargs)
-    request_id = current_request_id()
-    # Keep an ID an inner factory already found (main imported twice, as some tests do); never overwrite it with "-".
-    if request_id != "-" or not hasattr(record, "request_id"):
-        record.request_id = request_id
-    return record
-
-
-logging.setLogRecordFactory(_record_with_request_id)
-if not logging.getLogger().handlers:  # uvicorn configures only its own loggers
-    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
-                        format="%(asctime)s %(levelname)s %(name)s request_id=%(request_id)s %(message)s")
+# Every log record gets the request ID, company, user and route; with no handler yet (uvicorn configures only its
+# own loggers) the process writes one JSON object per line, with secrets masked, at LOG_LEVEL (OBS-01).
+logging_config.configure(_request_scope.get)
 
 
 class RequestGuard:
@@ -550,12 +539,13 @@ def _nudge_queue_after(request: Request, response) -> None:
     query). Scanners and bots on the public URL (GET /, /wp-login.php, 404s, 401s) never wake the database (OPS-01).
     """
     if (response.status_code >= 400 or request.method == "OPTIONS" or not request.url.path.startswith("/api/")
-            or request.url.path == "/api/health"):
+            or request.url.path in ("/api/health", "/api/ready")):
         return
     try:
         decode_access_token(request.cookies.get(ACCESS, ""))
     except (jwt.InvalidTokenError, RuntimeError):
         return
+    observability_routes.database_in_use()  # the readiness route may check the database while it is awake (OBS-01)
     queue_inline.nudge()
 
 
@@ -631,17 +621,19 @@ app.add_middleware(RequestGuard)  # added last, so it is outermost and every ans
 
 @app.exception_handler(Exception)
 async def unexpected_error(_request: Request, exc: Exception):
-    # Never return connection strings, credentials or database details to the browser.
+    # Never return connection strings, credentials or database details to the browser: the answer is a code and the
+    # request ID, and the trace goes to the log with the same ID (OBS-01, services/observability/errors.py).
     # This handler runs outside RequestGuard, so the ID is read from the request and set on the answer here.
     request_id = getattr(_request.state, "request_id", None) or uuid.uuid4().hex
-    token = _request_scope.set(_request.scope)  # RequestGuard has already cleared it; the log prefix needs it
+    _request.scope.setdefault("state", {})["request_id"] = request_id
+    token = _request_scope.set(_request.scope)  # RequestGuard has already cleared it; the log fields need it
     try:
-        log.error("API failure at %s: %s request_id=%s", _request.url.path, type(exc).__name__, request_id,
-                  exc_info=(type(exc), exc, exc.__traceback__))
+        route = logging_config.request_fields(_request.scope)["route"]
+        observability_errors.report(exc, request_id=request_id, route=route)
     finally:
         _request_scope.reset(token)
-    return JSONResponse({"detail": "Account service is unavailable. Check the backend configuration.",
-                         "requestId": request_id}, status_code=503, headers={REQUEST_ID_HEADER: request_id})
+    return JSONResponse(observability_errors.response_body(request_id), status_code=observability_errors.STATUS,
+                        headers={REQUEST_ID_HEADER: request_id})
 
 
 def rate_limit(key: str, maximum: int, seconds: int, *, message: str | None = None, code: str | None = None):
@@ -731,6 +723,7 @@ def session_user(db, request):
         (claims["jti"], claims["sub"])).fetchone()
     if not active(user):
         raise HTTPException(401, "Sign in with an active company account.")
+    logging_config.bind_identity(request.state, user)  # the log lines that follow name the user and company (OBS-01)
     return user
 
 
@@ -1083,6 +1076,7 @@ def require_workspace_user(request: Request, roles=None):
         user = dict(user)
         user["tenant_id"] = support_tenant
         user["support_session_id"] = getattr(request.state, "support_session_id", None)
+        logging_config.bind_identity(request.state, user)  # the company the support session acts for (OBS-01)
     if roles and user["role"] not in roles:
         raise HTTPException(403, "You do not have permission for this workspace.")
     return user
@@ -1543,6 +1537,7 @@ _OPENAPI_TAGS = [
 # Register component routes before applying the shared OpenAPI tag policy.
 from services.routes.registry import register_component_routes
 register_component_routes(router, globals())
+observability_routes.register(router)  # GET /api/ready (OBS-01)
 app.include_router(router)
 
 for _route in app.routes:

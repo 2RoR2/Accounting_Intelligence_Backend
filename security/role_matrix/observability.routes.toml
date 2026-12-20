@@ -1,0 +1,7 @@
+# Role matrix for services/routes/observability/routes.py (RBAC-01, docs/specs/RBAC-01.md; OBS-01).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# The readiness route is for an uptime check: no sign-in, and nothing about any company in the answer.
+
+"GET /api/ready" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
