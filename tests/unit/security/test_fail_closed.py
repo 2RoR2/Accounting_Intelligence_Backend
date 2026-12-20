@@ -504,8 +504,9 @@ def test_unexpected_error_answer_holds_the_request_id(monkeypatch, caplog):
         answer = client().get("/api/documents", headers=HEADERS)
     rid = answer.headers["X-Request-ID"]
     assert answer.status_code == 503 and HEX_ID.match(rid)
-    assert answer.json() == {"detail": "Account service is unavailable. Check the backend configuration.",
-                             "requestId": rid}
+    assert answer.json() == {"detail": {"code": "UNEXPECTED_ERROR", "requestId": rid,  # OBS-01: a code, the ID
+                                        "message": answer.json()["detail"]["message"]}}
+    assert "account service" not in answer.text.lower()
     assert "synthetic connection detail" not in answer.text
     failures = [record for record in caplog.records if record.getMessage().startswith("API failure")]
     assert failures and f"request_id={rid}" in failures[-1].getMessage()

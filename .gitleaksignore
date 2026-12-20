@@ -1,0 +1,5 @@
+# Findings gitleaks reports that are not secrets. One fingerprint per line: commit:file:rule:line.
+# OBS-01 (docs/specs/OBS-01.md): synthetic values in the masking tests of commit 7ee99db; the next commit
+# rewrote both lines so they no longer look like keys. Pushed history cannot be rewritten (no force pushes).
+7ee99db90da50c37a361fc7f061d905c264c4d82:tests/unit/observability/test_logging.py:generic-api-key:136
+7ee99db90da50c37a361fc7f061d905c264c4d82:tests/unit/observability/test_logging.py:generic-api-key:177
