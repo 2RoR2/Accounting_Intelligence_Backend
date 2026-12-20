@@ -178,7 +178,22 @@ All checks passed!
   - Refusal codes stayed readable.
   - `/api/ready` answered `{"status":"ready","database":"idle","checkedSecondsAgo":null}` without a query.
 
-FULLSUITE_PENDING
+Full suite, run the same way on both sides: each side in its own scratch worktree, against its own new local
+PostgreSQL 18 database, with no `.env`.
+
+```
+pytest tests -q -p no:cacheprovider -rfE --ignore=tests/acceptance --ignore=tests/live     -p tests.ci_known_failures --known-failures=.github/known-test-failures.txt
+features d33c44f: 6 failed, 3915 passed, 31 skipped, 117 deselected, 1 xfailed
+OBS-01 56c8a10:   4 failed, 3960 passed, 31 skipped, 117 deselected, 1 xfailed
+```
+
+No new failing test name. OBS-01's four failures are also on `features`:
+- `test_lite_extraction::test_lifespan_warms_ocr_after_starting_the_supervisor`;
+- the two `test_schema_remediation::StartupTests` tests;
+- `test_security::test_totp_generation_and_secret_encryption`.
+
+The two `test_statement_of_account_postgres` tests that failed only on the `features` side broke across Malaysian
+midnight; #137 fixed them.
 
 ## Not tested
 
