@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-CHECKED = ('AGENTS.md', 'CLAUDE.md', 'docs/ARCHITECTURE.md')
+CHECKED = ('AGENTS.md', 'CLAUDE.md', 'docs/ARCHITECTURE.md',
+           'docs/SECURITY_ARCHITECTURE.md', 'docs/AI_ARCHITECTURE.md')  # DOC-03's Measure
 EXTENSIONS = ('.py', '.md', '.sql', '.txt', '.yml', '.yaml', '.json', '.ini', '.toml', '.ps1')
 NOT_PATHS = ('origin/', 'refs/', 'http://', 'https://', '/', '$', '.venv', '%')
 
