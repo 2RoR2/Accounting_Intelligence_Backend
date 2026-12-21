@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 import logging
+from contextlib import contextmanager
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -702,26 +703,61 @@ async def upload_document(request: Request, file: UploadFile = File(...), kind: 
         rate_limit(f"upload:{user['id']}", upload_limit, 600,
                    message='Upload limit reached. Try again in a few minutes.',
                    code='UPLOAD_RATE_LIMITED')
-    from services.extraction.persistence.auto_kind import AUTO_KIND, PLACEHOLDER_KIND, pending_document_code
+    _check_upload_kind(kind, category)  # before anything is read, as before
+    data = await file.read(UPLOAD_LIMIT + 1)
+    if len(data) > UPLOAD_LIMIT:  # before the file's name is read, as before
+        raise HTTPException(413, UPLOAD_TOO_LARGE)
+    return receive_upload(user, data, file.filename, file.content_type, kind, category)
+
+
+UPLOAD_LIMIT = 20 * 1024 * 1024
+UPLOAD_TOO_LARGE = "This file exceeds the 20 MB limit. Choose a smaller file."
+SOURCE_CHANNELS = ("upload", "camera", "email")
+
+
+def _check_upload_kind(kind, category):
+    from services.extraction.persistence.auto_kind import AUTO_KIND
     if kind not in {"invoice", "bill", "receipt", "credit_note", "debit_note", AUTO_KIND} or category not in {"accounts_payable", "accounts_receivable"}:
         raise HTTPException(422, "Invalid document kind or category.")
+
+
+@contextmanager
+def _upload_transaction(db):
+    if db is None:
+        with connect() as own:
+            yield own
+    else:
+        with db.transaction():
+            yield db
+
+
+def receive_upload(actor, data: bytes, filename: str | None, content_type: str | None, kind: str = "invoice",
+                   category: str = "accounts_payable", *, source_channel: str = "upload", db=None):
+    """File one document as ``actor``: the body of the upload route (MAIL-02 moved it here unchanged). The route
+    checks the role and the rate limit and reads the file; email intake (services/intake/filing.py) calls this with
+    the sending user or the Intake agent and ``source_channel='email'``.
+
+    With ``db`` the document is written in the caller's transaction (in a savepoint) and processing is not started:
+    the caller starts it after it commits, with ``attempts.dispatch_scheduled(jobId)``."""
+    if source_channel not in SOURCE_CHANNELS:
+        raise ValueError(f"Unknown source channel: {source_channel}")
+    from services.extraction.persistence.auto_kind import AUTO_KIND, PLACEHOLDER_KIND, pending_document_code
+    _check_upload_kind(kind, category)
     # kind=auto: the type is detected during reading. Until then the row keeps an
     # allowed placeholder kind and a neutral DOC_ code, which marks it as not yet typed.
     auto_kind = kind == AUTO_KIND
     stored_kind = PLACEHOLDER_KIND if auto_kind else kind
-    limit = 20 * 1024 * 1024
-    data = await file.read(limit + 1)
-    if len(data) > limit:
-        raise HTTPException(413, "This file exceeds the 20 MB limit. Choose a smaller file.")
-    validate_uploaded_bytes(file.filename or "document", data)
-    tenant_id = user["tenant_id"]
+    if len(data) > UPLOAD_LIMIT:
+        raise HTTPException(413, UPLOAD_TOO_LARGE)
+    validate_uploaded_bytes(filename or "document", data)
+    tenant_id = actor["tenant_id"]
     if not tenant_id:
         raise HTTPException(422, "A tenant workspace is required.")
     file_hash = hashlib.sha256(data).hexdigest()
     # Never allow a client filename to create directories or escape private storage.
-    original_filename = Path(file.filename or "document").name
+    original_filename = Path(filename or "document").name
     upload_id = uuid.uuid4()
-    object_key = document_key(tenant_id, user["id"], user.get("name"), upload_id, original_filename)
+    object_key = document_key(tenant_id, actor["id"], actor.get("name"), upload_id, original_filename)
     from database.object_storage.object_store import enabled as object_storage_enabled
     use_object_storage = object_storage_enabled()
     if is_production() and not use_object_storage:
@@ -730,7 +766,7 @@ async def upload_document(request: Request, file: UploadFile = File(...), kind: 
     storage_uri = None
     if use_object_storage:
         from database.object_storage.object_store import put_bytes
-        storage_uri = put_bytes(object_key, data, file.content_type or "application/octet-stream")
+        storage_uri = put_bytes(object_key, data, content_type or "application/octet-stream")
         storage_value = storage_uri
     else:
         storage_dir = local_storage_root()
@@ -743,19 +779,19 @@ async def upload_document(request: Request, file: UploadFile = File(...), kind: 
         storage_value = str(storage_path)
     from services.queue import attempts
     try:
-        with connect() as db:
-            _lock_upload_identity(db,tenant_id,file_hash)
-            duplicate = db.execute("SELECT id,document_code,original_filename FROM documents WHERE tenant_id=%s AND file_hash_sha256=%s ORDER BY uploaded_at,id LIMIT 1", (tenant_id, file_hash)).fetchone()
+        with _upload_transaction(db) as conn:
+            _lock_upload_identity(conn,tenant_id,file_hash)
+            duplicate = conn.execute("SELECT id,document_code,original_filename FROM documents WHERE tenant_id=%s AND file_hash_sha256=%s ORDER BY uploaded_at,id LIMIT 1", (tenant_id, file_hash)).fetchone()
             if duplicate:
                 raise HTTPException(409, {"message": "This document is already uploaded.", "existingDocumentId": str(duplicate["id"]), "existingDocumentCode": duplicate["document_code"], "existingFilename": duplicate["original_filename"]})
             # An empty document_code lets the trigger assign KIND_100001; auto uploads pass DOC_ instead.
-            row = db.execute("""INSERT INTO documents(id,tenant_id,owner_id,original_filename,kind,category,storage_path,mime_type,file_size_bytes,file_hash_sha256,status,document_code)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'queued',%s) RETURNING *""",
-                (upload_id, tenant_id, user["id"], original_filename, stored_kind, category, storage_value, file.content_type or "application/octet-stream", len(data), file_hash,
-                 pending_document_code(upload_id) if auto_kind else '')).fetchone()
+            row = conn.execute("""INSERT INTO documents(id,tenant_id,owner_id,original_filename,kind,category,storage_path,mime_type,file_size_bytes,file_hash_sha256,status,source_channel,document_code)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'queued',%s,%s) RETURNING *""",
+                (upload_id, tenant_id, actor["id"], original_filename, stored_kind, category, storage_value, content_type or "application/octet-stream", len(data), file_hash,
+                 source_channel, pending_document_code(upload_id) if auto_kind else '')).fetchone()
             # Upload and durable scheduling commit together. Dispatch only when
             # worker capacity is available; waiting is not active extraction.
-            job = attempts.schedule_document(db,str(row['id']),str(tenant_id))
+            job = attempts.schedule_document(conn,str(row['id']),str(tenant_id))
     except Exception:
         if storage_path is not None:
             storage_path.unlink(missing_ok=True)
@@ -766,12 +802,15 @@ async def upload_document(request: Request, file: UploadFile = File(...), kind: 
             except Exception:
                 pass
         raise
-    try:
-        queued = attempts.dispatch_scheduled(str(job['id']))
-    except attempts.AttemptRejected as exc:
-        # The document and durable job remain stored. Include their IDs so the
-        # caller can refresh/retry; do not encourage a duplicate upload.
-        _processing_error(exc,row['id'],job['id'])
+    if db is not None:  # the caller's transaction: it starts processing after it commits
+        queued = {"jobId": str(job["id"])}
+    else:
+        try:
+            queued = attempts.dispatch_scheduled(str(job['id']))
+        except attempts.AttemptRejected as exc:
+            # The document and durable job remain stored. Include their IDs so the
+            # caller can refresh/retry; do not encourage a duplicate upload.
+            _processing_error(exc,row['id'],job['id'])
     return {"id":str(row["id"]),"code":row["document_code"],"name":row["original_filename"],
             "tenantId":str(row["tenant_id"]),"ownerId":str(row["owner_id"]),
             "kind":kind.upper(),"category":category.upper(),"kindDetected":not auto_kind,**queued}
