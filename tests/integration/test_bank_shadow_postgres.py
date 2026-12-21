@@ -334,6 +334,26 @@ def test_the_stored_tier_is_what_decide_gives_with_a_live_lane(company, agents_o
                           (tenant,)).fetchone()["n"] == 0
 
 
+def test_a_person_can_neither_approve_nor_reject_a_bank_shadow_proposal(company, agents_on):
+    """The runner's shadow guard on a real AG-11 row: approving would otherwise confirm the match as the person."""
+    from services.agents import runner
+
+    connect, tenant, users, _, _ = company
+    _rec, lines = _seed(company)
+    playbook.process(tenant, connect=connect)
+    row = _by_line(_proposals(connect, tenant))[lines["exact"]]
+    assert row["arguments"]["recordId"]  # a complete plan: without the guard it would run
+    before = _state(connect, tenant)
+    for person, decision in ((users["admin"], "approved"), (users["accountant"], "rejected")):
+        with pytest.raises(runner.RunnerRefusal) as caught, connect() as db:
+            runner.decide(db, dict(person), row["id"], decision, "SAMPLE reason")
+        assert (caught.value.status, caught.value.code, caught.value.why) == (409, "AGENT_ACTION_SHADOW", "mode:shadow")
+    with connect() as db:
+        assert db.execute("SELECT count(*) AS n FROM agent_action_events WHERE action_id=%s",
+                          (row["id"],)).fetchone()["n"] == 0
+    assert _state(connect, tenant) == before
+
+
 # ------------------------------------------------------------------------------------------------ AGENTS off
 
 def test_with_agents_off_nothing_is_queued_and_nothing_runs(company, database, monkeypatch, http_calls):

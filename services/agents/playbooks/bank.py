@@ -4,8 +4,8 @@ For each line of a confirmed statement that is still waiting to be matched, the 
 the agent log (AG-03's ``agent_actions``, mode ``shadow``): every open record of the line's amount with its labels
 (``services/agents/facts/bank.py``), the record it would pick, and the tier, lane and reasons AG-05's ``decide()``
 gives under the company's policy now. No model runs, and nothing changes: no match is confirmed, no candidate is
-saved, no journal is written. The agent never runs a shadow proposal (the runner runs only live ones for an agent);
-note that AG-04's ``runner.decide`` does not yet refuse a person's approval of one (docs/specs/AG-11.md, known gap).
+saved, no journal is written, and no one can run a shadow proposal: the runner refuses an agent's run and a person's
+approval or rejection of one (``AGENT_ACTION_SHADOW``).
 
 The dispatcher finds this playbook by folder (AG-08). ``queue()`` adds a job for one company; with ``AGENTS`` off it
 adds nothing, and ``run()`` returns before reading anything. A run covers every open line of the company that has no

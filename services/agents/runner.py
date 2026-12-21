@@ -12,6 +12,8 @@ Hard rules, applied whatever the policy answers:
 4. An agent runs an action only on a stored tier 1 or tier 2 decision that names a policy row and a lane, in live
    mode, and only an action it proposed itself.
 5. A ``never`` proposal cannot be approved.
+6. A shadow row (``mode='shadow'``) is a record of what an agent would have done. No one approves, rejects or runs
+   it (AG-11, docs/specs/AG-11.md).
 
 Every decision and every execution runs under an advisory lock per action (``agent_action:<id>``) held until the
 transaction ends, so two approvals of one action are taken one after the other. An action runs inside a savepoint
@@ -134,7 +136,7 @@ def can_decide(person: Mapping, row: Mapping, action: Action | None, status: str
     """Whether this person may approve this proposal now (for the list's ``canDecide``)."""
     return (person.get("role") in PERSON_ROLES and action is not None and person["role"] in action.roles
             and str(person.get("id")) != str(row.get("actor_id")) and status in ("pending", "approved")
-            and row.get("tier") != "never")
+            and row.get("tier") != "never" and row.get("mode") == "live")
 
 
 def _check_person(person: Mapping, row: Mapping, action: Action | None, decision: str) -> None:
@@ -164,6 +166,10 @@ def decide(db, person: Mapping, action_id, decision: str, reason: str | None = N
     with db.transaction():
         _lock(db, action_id)
         row, events = load(db, person.get("tenant_id"), action_id)
+        if row["mode"] != "live":  # checked under the action's lock, before any event is written
+            raise RunnerRefusal(409, "AGENT_ACTION_SHADOW",
+                                "This is a shadow record of what an agent would do. It cannot be approved or rejected.",
+                                why=f"mode:{row['mode']}")
         action = registry.action(row["action"])
         _check_person(person, row, action, decision)
         status = status_of(events)
