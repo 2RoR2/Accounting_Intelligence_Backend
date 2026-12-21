@@ -12,8 +12,8 @@ and no lane is registered yet:
 
 - ``bills.posted_as_proposed`` (AG-10's ``bills.shadow_chain``; lanes ``bill.prepare``, ``bill.known_supplier``,
   ``bill.recurring``). Decided when a person posted the bill or set it aside. Agreed only when a person posted it,
-  the content revision is still the proposed one, no field was edited, and the posted journal's plan hash equals the
-  proposal's (same date, accounts and amounts). A proposal for an older revision of a document that has a newer
+  the content revision is still the proposed one, no field was edited, the posted journal's plan hash equals the
+  proposal's (same date, accounts and amounts), and that posting has not been reversed. A proposal for an older revision of a document that has a newer
   proposal is ``superseded`` and not counted.
 - ``bank.same_record`` (AG-11's ``bank.confirm_match``; lanes ``bank.match.reference``, ``bank.match.unique``).
   Decided when a person matched the line (a confirmed match or an active payment allocation), coded it, recorded it
@@ -55,6 +55,7 @@ MATCHED, CODED, RECORDED, IGNORED = "matched", "coded", "recorded", "ignored"
 REVISION_CHANGED = "revision_changed"
 FIELDS_EDITED = "fields_edited"
 JOURNAL_DIFFERS = "journal_differs"
+POSTING_REVERSED = "posting_reversed"
 NO_JOURNAL_PROPOSED = "no_journal_proposed"
 NOT_POSTED = "not_posted"
 OTHER_RECORD = "other_record"
@@ -138,10 +139,12 @@ def bills_outcome(db, tenant_id, row: Mapping) -> dict | None:
     newer = db.execute("""SELECT 1 FROM agent_actions a WHERE a.tenant_id=%s AND a.action=%s AND a.mode='shadow'
         AND a.subject_type='document' AND a.subject_id=%s AND (a.proposal->>'contentRevision')::int > %s LIMIT 1""",
                        (tenant_id, BILLS_ACTION, row["subject_id"], int(revision or 0))).fetchone()
-    journal = db.execute("""SELECT id, journal_date, posted_by, COALESCE(posted_at, created_at) AS at
-        FROM journal_headers WHERE tenant_id=%s AND source_type='document' AND source_id=%s::uuid
-          AND status IN ('posted','reversed')
-        ORDER BY COALESCE(posted_at, created_at), id LIMIT 1""", (tenant_id, row["subject_id"])).fetchone()
+    journal = db.execute("""SELECT j.id, j.journal_date, j.posted_by, COALESCE(j.posted_at, j.created_at) AS at,
+            EXISTS (SELECT 1 FROM journal_headers rv WHERE rv.tenant_id=j.tenant_id AND rv.reversed_journal_id=j.id)
+            AS reversed
+        FROM journal_headers j WHERE j.tenant_id=%s AND j.source_type='document' AND j.source_id=%s::uuid
+          AND j.status IN ('posted','reversed')
+        ORDER BY COALESCE(j.posted_at, j.created_at), j.id LIMIT 1""", (tenant_id, row["subject_id"])).fetchone()
     base = {"rule": BILLS_RULE, "contentRevision": revision,
             "vendorId": (proposal.get("supplier") or {}).get("id"),
             "proposedAccountId": (proposal.get("account") or {}).get("accountId")}
@@ -158,6 +161,8 @@ def bills_outcome(db, tenant_id, row: Mapping) -> dict | None:
             differences.append(NO_JOURNAL_PROPOSED)
         elif _journal_hash(db, tenant_id, journal) != proposal["planHash"]:
             differences.append(JOURNAL_DIFFERS)
+        if journal["reversed"]:  # posted, then undone by a reversal: never agreement
+            differences.append(POSTING_REVERSED)
         counted, why = _counted(_person(db, tenant_id, journal["posted_by"]), journal["at"], row["created_at"])
         agreed = not differences
         return {**base, "decision": POSTED, "counted": counted, "notCounted": why, "agreed": agreed,

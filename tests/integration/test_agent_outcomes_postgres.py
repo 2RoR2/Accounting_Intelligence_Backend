@@ -331,6 +331,20 @@ def test_the_report_numbers_equal_the_known_outcomes(world):
         assert all(chain.ok for chain in ledger.verify_company(db, world.tenant))
 
 
+def test_a_posting_a_person_reversed_is_never_agreement(world):
+    alpha = _vendor(world, "Alpha Supply Sdn Bhd")
+    bill = _bill(world, alpha, "Alpha Supply Sdn Bhd")
+    with world.connect() as db:
+        posted = db.execute("""SELECT id FROM journal_headers WHERE tenant_id=%s AND source_type='document'
+            AND source_id=%s""", (world.tenant, bill.document)).fetchone()["id"]
+    with world.connect() as db:
+        _journal(db, world, bill.document, world.users["admin"]["id"], reverses=posted)
+    _run(world)
+    (event,) = _events(world)
+    assert event["detail"]["decision"] == "posted" and event["detail"]["counted"] is True
+    assert event["detail"]["agreed"] is False and event["detail"]["differences"] == ["posting_reversed"]
+
+
 def test_levels_step_down_and_need_three_fresh_bills(world, monkeypatch):
     alpha, beta, delta, epsilon = (_vendor(world, name) for name in (
         "Alpha Supply Sdn Bhd", "Beta Trading Sdn Bhd", "Delta Packaging Sdn Bhd", "Epsilon Paper Sdn Bhd"))
