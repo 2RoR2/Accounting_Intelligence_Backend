@@ -9,7 +9,8 @@ settings and lanes, the stop switch and pauses, the review-batch state, and the 
   the company runs on the 4.7 demo defaults and every lane is off. A figure outside the platform ceilings is refused.
 - **Stops** (``agent_lane_state``): ``*`` is the company's stop switch, a lane's name pauses the lane, and
   ``agent.<agent_key>`` pauses one agent. An accountant or a local admin sets one; only a local admin lifts it, with
-  a reason.
+  a reason. A Super Admin's platform hold in force (``platform_holds``, RBAC-03) counts as the stop switch; it is a
+  layer read by ``stops()`` and never written to these rows.
 - **Two people above RM X** is ``validation_rules.approval_limit_amount`` (4.8); no second setting exists.
 
 Every query filters by the company, except those on the one platform row. A refusal is a ``PolicyRefusal`` with a
@@ -229,12 +230,32 @@ def _next_company_version(db, tenant_id) -> int:
     return row["next"]
 
 
+def platform_holds_in_force(db, tenant_id) -> list[dict]:
+    """RBAC-03 (docs/specs/RBAC-03.md): the Super Admin's holds in force over this company, its own and the one on
+    every company. A hold is a layer: it is read here and changes none of the company's rows. If the table cannot be
+    read, ``PolicyUnavailable`` is raised and nothing runs (fail closed)."""
+    try:
+        with db.transaction():  # a savepoint, so a failed read leaves the caller's transaction usable
+            rows = db.execute("""SELECT h.id, h.tenant_id, h.created_at FROM platform_holds h
+                WHERE h.event = 'placed' AND (h.tenant_id = %s OR h.tenant_id IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM platform_holds l WHERE l.event = 'lifted' AND l.hold_id = h.id)
+                ORDER BY h.created_at, h.id""", (tenant_id,)).fetchall()
+    except Exception as exc:
+        log.warning("PLATFORM_HOLD_UNREADABLE tenant=%s", tenant_id, exc_info=True)
+        raise PolicyUnavailable("The platform holds cannot be read.") from exc
+    return [{"id": str(row["id"]), "scope": "company" if row["tenant_id"] else "all",
+             "placedAt": _time(row["created_at"])} for row in rows]
+
+
 def stops(db, tenant_id) -> dict:
+    """The company's stop switch and pauses. A platform hold in force (RBAC-03) counts as the stop switch."""
     rows = db.execute("""SELECT lane, paused_reason, paused_by, paused_at FROM agent_lane_state
                          WHERE tenant_id=%s AND paused ORDER BY lane""", (tenant_id,)).fetchall()
     keys = [row["lane"] for row in rows]
+    held = platform_holds_in_force(db, tenant_id)
     return {
-        "company": policy.COMPANY_STOP in keys,
+        "company": policy.COMPANY_STOP in keys or bool(held),
+        "platformHolds": held,
         "agents": frozenset(key[len(policy.AGENT_PAUSE_PREFIX):] for key in keys
                             if key.startswith(policy.AGENT_PAUSE_PREFIX)),
         "lanes": frozenset(key for key in keys
@@ -721,7 +742,8 @@ def view(db, tenant_id) -> dict:
         "settings": settings_json(settings),
         "platform": {"version": platform["version"], **_platform_json(platform)},
         "lanes": lanes,
-        "stops": {"company": snap["stops"]["company"], "lanes": sorted(snap["stops"]["lanes"]),
+        "stops": {"company": snap["stops"]["company"], "platformHold": bool(snap["stops"]["platformHolds"]),
+                  "lanes": sorted(snap["stops"]["lanes"]),
                   "agents": sorted(snap["stops"]["agents"]), "details": snap["stops"]["details"]},
         "batch": snap["batch"],
         "twoPeopleAbove": policy.money_text(snap["approvalLimit"]),
