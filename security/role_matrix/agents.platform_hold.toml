@@ -1,0 +1,10 @@
+# Role matrix for services/routes/agents/platform_hold.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# RBAC-03 (docs/specs/RBAC-03.md): only a Super Admin lists, places or lifts a platform hold. No company user does,
+# and the company policy routes (agents.policy.toml) still refuse a Super Admin.
+
+"GET /api/agents/policy/platform/holds" = { roles = [], super_admin = "always" }
+"POST /api/agents/policy/platform/holds" = { roles = [], super_admin = "always" }
+"POST /api/agents/policy/platform/holds/lift" = { roles = [], super_admin = "always" }
