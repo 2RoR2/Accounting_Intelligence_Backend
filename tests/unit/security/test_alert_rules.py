@@ -384,7 +384,8 @@ def test_agents_off_queues_and_sends_nothing_and_on_runs_through_the_dispatcher(
     assert _raised(world, foxtrot["id"]) == {} and mail == []
 
     monkeypatch.setenv("AGENTS", "on")
-    found = dispatcher.discover()
+    # Found by folder, as the tick finds it; other packages' scheduled jobs (AG-10's Bills scan) are left out.
+    found = {key: handler for key, handler in dispatcher.discover().items() if key == job.JOB_TYPE}
     with world["connect"]() as db:
         assert dispatcher.schedule_due(db, found) == 1
     ran = dispatcher.run_one(found, connect=world["connect"])
