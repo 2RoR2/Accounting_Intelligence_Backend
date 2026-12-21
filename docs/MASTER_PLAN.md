@@ -69,7 +69,7 @@ Not verified: queue against a real Postgres; accuracy with a real model; memory 
 5. New behaviour needs tests. Tests that use the new defaults carry `pytestmark = pytest.mark.runtime_defaults`.
 6. Never invent numbers. If a key, database or service is missing, stop that step and report it as not verified.
 7. Never put a real secret in a file. `.env` is ignored by git; `.env.example` holds placeholders only.
-8. Keep the safety invariants: `review_required` stays true; nothing is approved, posted or paid automatically; a model value is used only if printed in the source.
+8. Keep the safety invariants: `review_required` stays true on what the reader extracts; nothing is paid automatically; approving, posting and sending happen automatically only under an explicit, logged company policy, in the lanes and tiers of `docs/AGENT_RUNTIME.md` (a lane is off until a local admin of that company switches it on); a model value is used only if printed in the source. (Reworded on 21 December 2026 by AG-14, as agreed on 16 December; it read "nothing is approved, posted or paid automatically".)
 9. End each session with: files changed, tests run and result, what is not verified, next task ID.
 
 How to start a task: open a session in the task's folder and say `Execute task <ID> from docs/MASTER_PLAN.md`.

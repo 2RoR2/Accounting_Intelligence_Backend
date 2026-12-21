@@ -1,8 +1,12 @@
 # AccordAI AI security controls
 
 The following controls are the implementation baseline for document extraction.
-Uploaded files and OCR are untrusted data. AI output is a candidate only; an
-authorised human must approve accounting records before posting.
+Uploaded files and OCR are untrusted data. AI output is a candidate only: a
+model never approves, posts or pays anything. A record is approved and posted
+by an authorised person, or by an agent only where that company's local admin
+has switched a lane on under the company's logged policy (house rule 8 in
+`docs/MASTER_PLAN.md`; the agent controls are below). Nothing is ever paid
+automatically.
 
 | # | Control | Status | Implementation / verification |
 |---:|---|---|---|
@@ -24,7 +28,7 @@ authorised human must approve accounting records before posting.
 | 16 | Explainability | Implemented | Evidence, method, confidence, reason codes, and safe audit metadata are retained |
 | 17 | AI auditability | Implemented | Admin-only `/api/ai-audit` and System/Audit read-only table; no prompt/text exposure |
 | 18 | Adversarial testing | Implemented | Six synthetic fixtures in `tests/security/test_adversarial_ai.py` |
-| 19 | Human approval gate | Implemented | Extraction remains review-required; AI cannot post journals or payments |
+| 19 | Human approval gate | Implemented | Extraction remains review-required; a model cannot approve, post or pay. An agent acts only in a lane a local admin switched on (see "Agents" below); payments are never automatic |
 | 20 | Security headers and deployment hardening | Implemented | Frame, MIME, referrer, permissions headers; CSP is report-only while frontend compatibility is verified |
 | 21 | RapidOCR independent accuracy measurement | Implemented | `scripts/rapidocr_benchmark.py` scores manually verified transcriptions with CER/WER and separates text-layer PDFs from RapidOCR |
 | 22 | Super Admin privileged financial reads | Implemented | Tenant-bound, expiring `READ_ONLY` support sessions gate protected financial APIs; each read is audited |
@@ -38,6 +42,27 @@ issuing admin and tenant, expires automatically, can be revoked, and cannot be
 used for mutations. Every accepted protected request creates a
 `PRIVILEGED_FINANCIAL_READ` audit event without copying query strings or
 financial response data into the log.
+
+## Agents
+
+House rule 8 was reworded on 21 December 2026 (AG-14; agreed on 16 December):
+nothing is paid automatically, and approving, posting and sending happen
+automatically only under an explicit, logged company policy, in the lanes and
+tiers of `docs/AGENT_RUNTIME.md`. The controls that hold it, as built:
+
+| Control | Implementation / verification |
+|---|---|
+| Deny by default | `services/agents/policy.py` answers tier 3 (a person decides) for a missing or malformed policy, a stop, or no lane that passes; `policy_store.evaluate` answers tier 3 when the policy cannot be read |
+| Hard ceilings no setting reaches | The "never" list and the effect-class table in `services/agents/policy.py`: paying or releasing a payment and every `config` action are tier `never` (cannot be approved as an agent proposal); suppliers and their bank details, e-invoices, credit notes, write-offs, periods, tax codes and policy are tier 3 at most |
+| Every lane off until a person switches it on | `policy_store.set_lane`: only a local admin, who confirms the lane's figures and becomes its owner; no lane ships on `features` yet, so every agent proposal is tier 3 |
+| Shadow mode | A shadow proposal (`mode='shadow'`) records what an agent would do; the runner refuses to approve, reject or run it (`AGENT_ACTION_SHADOW`) |
+| Stop switch, pauses and platform hold | `agent_lane_state` (company stop, lane and agent pauses; an accountant or local admin sets one, only a local admin lifts it) and `platform_holds` (a Super Admin's hold, RBAC-03); a hold changes no company setting and an unreadable hold table stops everything |
+| Separation of duties | `services/agents/runner.py`: only a company person decides, never an agent, the system or a Super Admin; the person deciding is not the proposer |
+| Agents are users without sign-in | `services/agents/principals.py`: role `agent`, no password, no authenticator, an address that cannot be delivered |
+| Tamper-evident agent log | `services/agents/ledger.py`: `agent_actions` and `agent_action_events` are append-only and hash-chained per company |
+| Agents off by default | `AGENTS` defaults to `off` (`services/agents/dispatcher.py`): no agent job runs |
+
+The routes are described in `docs/api/agents.md`.
 
 ## OCR benchmark
 
