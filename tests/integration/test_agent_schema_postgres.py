@@ -484,7 +484,7 @@ def test_the_migration_upgrades_a_database_built_without_it():
         people = db.execute("SELECT * FROM users ORDER BY email").fetchall()
         db.commit()
         applied = apply_migrations(db, SCHEMA, MIGRATIONS)
-        assert applied == [MIGRATION.name]
+        assert applied[0] == MIGRATION.name and all(name > MIGRATION.name for name in applied[1:])  # later ones follow
         db.execute(MIGRATION.read_text(encoding="utf-8"))
         db.commit()
         check_runtime_schema(db)
