@@ -124,6 +124,8 @@ How the code works where it is easy to get wrong:
 ## Where to read more
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the one-page map of the system.
+- [docs/SECURITY_ARCHITECTURE.md](docs/SECURITY_ARCHITECTURE.md): sign-in, roles, company isolation, refusals, logs, alerts and the supply chain.
+- [docs/AI_ARCHITECTURE.md](docs/AI_ARCHITECTURE.md): every place a model is called, what leaves the system, the switches, caps and evaluation sets.
 - [docs/adr/](docs/adr/): one record per decision; copy `docs/adr/0000-template.md` for a new one.
 - `docs/specs/`: one spec per package, added by that package's pull request.
 - [docs/LOCALHOST.md](docs/LOCALHOST.md): full laptop setup, demo data and test accounts.

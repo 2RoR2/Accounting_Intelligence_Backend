@@ -1,0 +1,8 @@
+# Role matrix for services/routes/agents/shadow.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# AG-12: the shadow report is read by the company's own local admin and accountant; a Super Admin is refused, with or
+# without a support session, as on the other /api/agents routes (docs/specs/AG-12.md).
+
+"GET /api/agents/shadow/report" = { roles = ["accountant", "local_admin"], super_admin = "no" }
