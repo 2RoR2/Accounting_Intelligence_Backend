@@ -461,6 +461,37 @@ def test_a_never_proposal_cannot_be_approved(world):
     assert _events(world, row["id"]) == []
 
 
+def test_a_shadow_row_is_never_approved_rejected_or_run(world):
+    """AG-11: a shadow row (here a Bills agent row, as AG-10 writes) is a record only. A person can neither approve
+    nor reject it, the list does not offer it, and the agent path refuses it even with a stored tier 1 decision."""
+    a, bills = world["a"], world["a"]["agents"]["bills"]
+    admin, accountant = a["people"]["admin"], a["people"]["accountant"]
+    note = f"shadow-{uuid.uuid4().hex[:8]}"
+    with world["connect"]() as db:
+        tier3 = ledger.append_action(db, bills, action="test.note", effect_class="draft", tier="tier3", mode="shadow",
+                                     subject=("note", note), arguments={"note": note, "amount": "12.50"},
+                                     reasons=["synthetic shadow"], policy=world["platform"])
+        tier1 = ledger.append_action(db, bills, action="test.note", effect_class="draft", tier="tier1", mode="shadow",
+                                     arguments={"note": note, "amount": None}, lane="test.lane",
+                                     lane_owner_id=admin["id"], reasons=["synthetic shadow"],
+                                     policy=world["platform"])
+    for row in (tier3, tier1):
+        _code(_call(world, "POST", _url(row, "approve"), admin["id"], json={"reason": "looks right"}),
+              409, "AGENT_ACTION_SHADOW")
+        _code(_call(world, "POST", _url(row, "reject"), accountant["id"], json={"reason": "not this one"}),
+              409, "AGENT_ACTION_SHADOW")
+        detail = _call(world, "GET", _url(row), admin["id"]).json()
+        assert (detail["mode"], detail["status"], detail["canDecide"]) == ("shadow", "pending", False)
+        with world["connect"]() as db, pytest.raises(runner.RunnerRefusal) as caught:
+            runner.execute_as_agent(db, bills, row["id"])
+        assert caught.value.code == "AGENT_ACTION_NO_POLICY" and "mode:shadow" in caught.value.why
+        assert _events(world, row["id"]) == []
+    assert _effects(world, note) == 0
+    live = _propose(world)  # the live path is unchanged
+    assert _call(world, "GET", _url(live), admin["id"]).json()["canDecide"] is True
+    assert _call(world, "POST", _url(live, "approve"), admin["id"]).json()["status"] == "executed"
+
+
 def test_a_changed_plan_refuses_the_run_and_records_nothing(world):
     row = _propose(world, name="test.planned")
     assert row["plan_hash"] and row["proposal"]["setting"] == "first"
