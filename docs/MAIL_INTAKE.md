@@ -1,0 +1,121 @@
+# Email intake (MAIL-02)
+
+Email intake turns an email into documents in the right company's Inbox, or holds it for a person (plan 5.15).
+The package and its checks are in [docs/specs/MAIL-02.md](specs/MAIL-02.md). Email is untrusted input: anyone can
+send one and write any header.
+
+## Switches
+
+Intake reads nothing unless both are on: `AGENTS` (the agent runtime) and `MAIL_INTAKE`. Each takes `on`, `true` or
+`1`; anything else, or unset, is off. With either one off, the folder reader stops before it opens a file, receiving
+a message is refused, and a held message cannot be released.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `MAIL_INTAKE` | off | Second switch, next to `AGENTS` |
+| `MAIL_INTAKE_ADDRESS` | `intake@intake.world.test` | The intake mailbox `local@domain`; a company's address is `local+CODE@domain` |
+| `MAIL_INTAKE_MESSAGE_BYTES` | 10 MB | A bigger message is not read (its attachments are refused, `too_large`) |
+| `MAIL_INTAKE_DAILY_DOCUMENTS` | 20 | Documents filed per company per day (Asia/Kuala_Lumpur); a message that would pass it is held |
+| `MAIL_INTAKE_ATTACHMENTS_PER_MESSAGE` | 10 | A message with more attachments than this is held |
+
+A file over 20 MB (the upload limit) is refused. The receiving mail service is not part of this package: today the
+only source is a folder of `.eml` files. There is no IMAP, POP or SMTP client anywhere in intake.
+
+## Each company's address and mode
+
+`intake_addresses` holds one row per company: a random 16-character code (the plus-tag) and the **intake mode**.
+The row is made with the mode `staff_only` the first time the company is used. Only a local admin of that company
+changes it (`intake.set_mode`, taken through `services.intake.filing.act`), and each change is an action in the agent
+log under their name.
+
+| Mode | Who may send documents |
+|---|---|
+| `staff_only` (default) | The company's active accountants and local admins, by their sign-in email |
+| `staff_and_known_suppliers` | Those, and a supplier email on the company's supplier list |
+
+The sender is the From address alone. The display name is never read, and a message with no From address, or more
+than one, has no sender.
+
+## What happens to a message
+
+The checks are one pure function (`services.intake.checks.check`), run in this order. The first rule that applies
+decides the whole message, except in row 5, which decides each attachment.
+
+| Row | Check | Outcome |
+|---|---|---|
+| 1 | No recipient carries one company's plus-tag | `not_processed` (`unknown_address`); nothing of the message is kept but a hash of its id |
+| 2 | The receiving service did not pass SPF, DKIM and DMARC | `held` (`sender_not_genuine`) |
+| 3 | The mode does not allow the sender | `held` (`sender_not_allowed`) |
+| 4 | The company already read this Message-ID | `duplicate` (`same_message`) |
+| 5 | Per attachment: message over the size cap → `refused` (`too_large`); a small inline image with a Content-ID → `skipped` (`layout_image`); not PDF, PNG, JPEG or TIFF by both extension and file signature → `refused` (`not_a_document`); over 20 MB → `refused` (`too_large`); the company already has this file → `duplicate` (`same_file`) | per attachment |
+| 6 | More than 10 attachments, or the day's documents would pass 20 | `held` (`attachment_cap`, `daily_cap`) |
+
+The sender-check result comes from the receiving service. For a folder, it comes from the label beside the file.
+It **never** comes from the message's own `Authentication-Results` header.
+
+A `filed` attachment goes through the same function as an upload (`receive_upload` in
+`services/routes/documents/routes.py`). Its `source_channel` is `email` and its type is `auto`, so reading decides
+the type. Its owner is the sending user when that is one of the company's accountants or local admins; otherwise it
+is the company's Intake agent. Processing starts after the message is committed.
+
+### Held messages
+
+A held message files nothing. The Intake agent proposes `intake.release`, and the proposal appears with the other
+agent proposals (`/api/agents/actions`). The proposal holds only the hold reason and the number of attachments. No
+address, subject, body or file name goes into the agent log. The files that are documents are kept in the database
+until a person decides:
+
+- **Release:** an accountant or local admin of that company approves the proposal
+  (`POST /api/agents/actions/{id}/approve`). The release runs as that person and is logged under their name. The
+  files are filed as uploads, and the kept copies are dropped.
+- **Reject:** `services.intake.filing.reject(db, person, messageId, reason)` rejects the proposal and drops the files,
+  both under the person's name. A rejection made through `POST /api/agents/actions/{id}/reject` is recorded on the
+  message when the company's next email arrives.
+
+Another company's people get "not found" for the proposal and for the message.
+
+## The body
+
+The body is stored as shortened plain text, at most 2,000 characters. Text/plain is preferred. HTML is turned into
+text with its scripts, styles and head left out, and control and direction characters are removed. The body is shown
+to people only. It goes to no model and into no log, and an instruction in it changes nothing. Links are never
+followed, remote images are never loaded, and a forwarded message (`message/rfc822`) is not opened.
+
+## Attachment names
+
+A name is cleaned before it is stored or used. It is folded to NFKC and cut to its last path segment, so `../`,
+`..\` and drive letters are lost. Control and direction characters are removed, the characters `<>:"|?*` become
+`_`, and leading and trailing dots and spaces are trimmed. A long name keeps its extension. The **last** extension
+decides the type, so `bill.pdf.exe` is refused, and a file whose bytes do not match its extension is refused too.
+
+## The folder reader
+
+```powershell
+# a dry run on DATA-06's labelled set: no database, scored on the labels (right and wrong counts)
+$env:AGENTS = "on"; $env:MAIL_INTAKE = "on"; $env:APP_ENV = "development"
+.venv\Scripts\python scripts\mail\ingest_folder.py ai\synthetic\output\world_mail\uat --facts world
+
+# a dry run against the local database (read-only), then filing into it
+.venv\Scripts\python scripts\mail\ingest_folder.py C:\path\to\mails
+.venv\Scripts\python scripts\mail\ingest_folder.py C:\path\to\mails --apply
+```
+
+- A **dry run** is the default. `--apply` is needed to write, and it works only with a local database
+  (`APP_ENV=development`, `DATABASE_URL` on this machine, `S3_BUCKET` empty), as the demo seeds require.
+- It **refuses a production host**: `APP_ENV` production (or a misspelt value), or any Render host.
+- It reads `*.eml` files inside the folder (links out of it are skipped) in the order they were received. A file
+  over four times the message cap is not opened.
+- Each file's sender-check result and receive time come from its label. That is `<file>.eml.json`
+  (`{"sender_checks": "pass", "received_at": "2026-08-03T09:00:00+08:00"}`) or DATA-06's `world_mail_truth.json`.
+  Only those two facts are read from a label. A file with no label has sender checks `none`, so it is held.
+- `--results DIR` writes `world_mail_results` files for `ai/evaluation/world_mail_score.py`.
+
+## Tables
+
+| Table | One row per |
+|---|---|
+| `intake_addresses` | company: intake code and mode, who changed it last |
+| `inbound_messages` | message received: sender, subject, shortened body, sender checks, outcome and reason, the release proposal and the decision |
+| `inbound_attachments` | attachment: cleaned name, size, hash, outcome and reason, what the file check found, the document it became, and its bytes only while the message is held |
+
+`documents.source_channel` also allows `email`. The migration is `database/migrations/20261222_mail_intake.sql`.
