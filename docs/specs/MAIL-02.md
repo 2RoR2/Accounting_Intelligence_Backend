@@ -267,7 +267,23 @@ default mode.
 
 ### The full suite
 
-SUITE_RESULTS
+Both sides were run the same way, one after the other, each on its own scratch database: `pytest tests -q -p no:cacheprovider --ignore=tests/acceptance --ignore=tests/live`, with `TEST_DATABASE_URL` on a fresh loopback database, no `DATABASE_URL` and no `.env`.
+
+| Side | Passed | Failed | Errors | Distinct failing names |
+|---|---|---|---|---|
+| origin/features `69ee178` | 4137 | 142 | 0 | 113 |
+| this branch `f2e5c53` | 4298 | 143 | 8 | 122 |
+
+The branch shows 9 names that origin/features does not. None comes from this change:
+- **8 errors in `test_backup_restore_postgres.py`** happen at setup: `gpg-agent` cannot start. The test's `GNUPGHOME` lies
+  under the checkout, and this worktree's path makes the agent's socket path 146 characters long, past the Unix socket
+  limit (about 108). The base checkout's path gives 106. Run again on this branch with a short `--basetemp`, the
+  file gives 8 passed and 2 skipped, the same as origin/features.
+- **`test_document_actions_postgres.py::test_approve_and_post_is_one_transaction`** failed to connect during the full
+  run: `Address already in use (10048)`, Windows running out of local ports. Run again alone on this branch, the file
+  passes (14 passed).
+
+Every other failing name is the same on both sides. The 168 new MAIL-02 tests pass in the full run.
 
 ## What was not tested
 
