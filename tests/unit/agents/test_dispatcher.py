@@ -98,8 +98,13 @@ def test_with_agents_off_the_cycle_is_unchanged(monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ discovery
 
-def test_the_real_folders_are_found_and_hold_only_the_security_digest():
-    assert set(dispatcher.discover()) == {"security.digest"}  # SEC-05's job; later packages add files
+def test_the_real_folders_are_found_with_their_jobs():
+    found = dispatcher.discover()
+    # SEC-05's digest and AG-10's Bills scan are scheduled; AG-10's shadow proposal is queued by the scan.
+    # Later packages add files, so this checks the known ones are there, not that nothing else is.
+    assert {"security.digest", "bills.scan", "bills.shadow"} <= set(found)
+    assert found["bills.scan"].every == timedelta(hours=1) and found["bills.shadow"].every is None
+    assert found["bills.scan"].agent == found["bills.shadow"].agent == "bills"
 
 
 def _package(tmp_path, monkeypatch, name, files):
