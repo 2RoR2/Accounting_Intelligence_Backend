@@ -335,6 +335,59 @@ def score_candidate(line: dict, record: dict, *, rule: bool, memory: set[str]) -
     return basis
 
 
+def bank_amount_key(line: dict) -> tuple:
+    """How a bank line is looked up among open records: its amount, currency and direction."""
+    return abs(line['signed_amount_decimal'] or Decimal(0)), (line['currency'] or '').strip(), line['direction']
+
+
+def bank_records_by_amount(db, tenant) -> dict[tuple, list[dict]]:
+    """Approved invoices and bills with money still owed, by (outstanding amount, currency, direction). Read only;
+    the Bank agent's shadow proposals use the same records (services/agents/facts/bank.py, AG-11)."""
+    records = db.execute(f"""SELECT r.id, r.document_id, r.category, r.invoice_number, r.reference_number, r.invoice_date,
+            r.due_date, r.currency, r.revision_number, d.document_code,
+            CASE WHEN r.category='accounts_payable' THEN r.supplier_name ELSE r.buyer_name END AS party,
+            {OUTSTANDING} AS outstanding
+        FROM standardised_records r JOIN documents d ON d.id=r.document_id AND d.tenant_id=r.tenant_id
+        WHERE r.tenant_id=%s AND {APPROVED_RECORD} AND d.excluded_at IS NULL AND d.kind IN ('invoice','bill')
+          AND {OUTSTANDING} > 0""", (tenant,)).fetchall()
+    by_amount: dict[tuple, list[dict]] = defaultdict(list)
+    for record in records:
+        direction = 'money_out' if record['category'] == 'accounts_payable' else 'money_in'
+        by_amount[(record['outstanding'], (record['currency'] or '').strip(), direction)].append(record)
+    return by_amount
+
+
+def bank_rule_candidates(db, tenant, line_ids: list) -> dict[tuple[str, str], dict]:
+    """The candidates the matching rules proposed and nobody decided yet, by (bank line id, record id). Read only."""
+    rules: dict[tuple[str, str], dict] = {}
+    for row in db.execute("""SELECT id, bank_transaction_id, record_id FROM reconciliation_candidates
+            WHERE tenant_id=%s AND status='proposed' AND bank_transaction_id=ANY(%s)""",
+                          (tenant, line_ids)).fetchall():
+        rules[(str(row['bank_transaction_id']), str(row['record_id']))] = row
+    return rules
+
+
+def bank_match_memory(db, tenant) -> dict[str, set[str]]:
+    """Bank description word -> the parties lines with that word were matched to before. Read only."""
+    memory: dict[str, set[str]] = defaultdict(set)
+    for row in db.execute("""SELECT t.description, CASE WHEN r.category='accounts_payable' THEN r.supplier_name
+                ELSE r.buyer_name END AS party
+            FROM bank_transactions t JOIN settlements s ON s.tenant_id=t.tenant_id AND s.source_type='bank_import'
+                AND s.source_id=t.id
+            JOIN settlement_allocations a ON a.settlement_id=s.id AND a.tenant_id=s.tenant_id AND a.status='active'
+            JOIN standardised_records r ON r.id=a.record_id AND r.tenant_id=a.tenant_id
+            WHERE t.tenant_id=%s AND t.status='matched' ORDER BY t.posted_date DESC NULLS LAST LIMIT 2000""",
+                          (tenant,)).fetchall():
+        for word in _tokens(row['description'], BANK_NOISE):
+            memory[word].add(normalize_vendor_name(row['party'] or ''))
+    return memory
+
+
+def remembered_parties(memory: dict[str, set[str]], line: dict) -> set[str]:
+    """The parties earlier matches remember for the words of this line's description."""
+    return set().union(*(memory.get(word, set()) for word in _tokens(line['description'], BANK_NOISE)))
+
+
 def bank_items(db, user) -> list[dict]:
     tenant = user['tenant_id']
     if not all(_table_exists(db, name) for name in ('bank_transactions', 'reconciliation_candidates', 'settlements')):
@@ -354,38 +407,14 @@ def bank_items(db, user) -> list[dict]:
     lines = [line for line in lines if not line['allocated']]
     if not lines:
         return []
-    records = db.execute(f"""SELECT r.id, r.document_id, r.category, r.invoice_number, r.reference_number, r.invoice_date,
-            r.due_date, r.currency, r.revision_number, d.document_code,
-            CASE WHEN r.category='accounts_payable' THEN r.supplier_name ELSE r.buyer_name END AS party,
-            {OUTSTANDING} AS outstanding
-        FROM standardised_records r JOIN documents d ON d.id=r.document_id AND d.tenant_id=r.tenant_id
-        WHERE r.tenant_id=%s AND {APPROVED_RECORD} AND d.excluded_at IS NULL AND d.kind IN ('invoice','bill')
-          AND {OUTSTANDING} > 0""", (tenant,)).fetchall()
-    by_amount: dict[tuple, list[dict]] = defaultdict(list)
-    for record in records:
-        direction = 'money_out' if record['category'] == 'accounts_payable' else 'money_in'
-        by_amount[(record['outstanding'], (record['currency'] or '').strip(), direction)].append(record)
-    rules: dict[tuple[str, str], dict] = {}
-    for row in db.execute("""SELECT id, bank_transaction_id, record_id FROM reconciliation_candidates
-            WHERE tenant_id=%s AND status='proposed' AND bank_transaction_id=ANY(%s)""",
-                          (tenant, [line['id'] for line in lines])).fetchall():
-        rules[(str(row['bank_transaction_id']), str(row['record_id']))] = row
-    memory: dict[str, set[str]] = defaultdict(set)  # bank description word -> parties matched before
-    for row in db.execute("""SELECT t.description, CASE WHEN r.category='accounts_payable' THEN r.supplier_name
-                ELSE r.buyer_name END AS party
-            FROM bank_transactions t JOIN settlements s ON s.tenant_id=t.tenant_id AND s.source_type='bank_import'
-                AND s.source_id=t.id
-            JOIN settlement_allocations a ON a.settlement_id=s.id AND a.tenant_id=s.tenant_id AND a.status='active'
-            JOIN standardised_records r ON r.id=a.record_id AND r.tenant_id=a.tenant_id
-            WHERE t.tenant_id=%s AND t.status='matched' ORDER BY t.posted_date DESC NULLS LAST LIMIT 2000""",
-                          (tenant,)).fetchall():
-        for word in _tokens(row['description'], BANK_NOISE):
-            memory[word].add(normalize_vendor_name(row['party'] or ''))
+    by_amount = bank_records_by_amount(db, tenant)
+    rules = bank_rule_candidates(db, tenant, [line['id'] for line in lines])
+    memory = bank_match_memory(db, tenant)
     items = []
     for line in lines:
         amount = abs(line['signed_amount_decimal'] or Decimal(0))
-        options = by_amount.get((amount, (line['currency'] or '').strip(), line['direction']), [])
-        remembered = set().union(*(memory.get(word, set()) for word in _tokens(line['description'], BANK_NOISE)))
+        options = by_amount.get(bank_amount_key(line), [])
+        remembered = remembered_parties(memory, line)
         scored = []
         for record in options:
             rule = rules.get((str(line['id']), str(record['id'])))

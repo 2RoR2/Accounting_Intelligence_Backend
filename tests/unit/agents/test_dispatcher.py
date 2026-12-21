@@ -98,8 +98,9 @@ def test_with_agents_off_the_cycle_is_unchanged(monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ discovery
 
-def test_the_real_folders_are_found_and_hold_only_the_security_digest():
-    assert set(dispatcher.discover()) == {"security.digest"}  # SEC-05's job; later packages add files
+def test_the_real_folders_are_found_and_hold_the_shipped_handlers():
+    # SEC-05's job and AG-11's playbook; later packages add files, so this checks the ones shipped so far.
+    assert {"security.digest", "bank.shadow"} <= set(dispatcher.discover())
 
 
 def _package(tmp_path, monkeypatch, name, files):
