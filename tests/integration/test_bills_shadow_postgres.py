@@ -213,6 +213,7 @@ def test_no_model_is_called_including_for_suppliers_with_history(scanned):
     assert scanned["model_calls"] == []
     with_history = [row for row in scanned["proposals"] if row["proposal"]["supplier"]["postedBills"] > 0]
     assert with_history, "the demo company has a supplier with posted bills"
+    assert all(row["evidence"]["modelCalls"] == 0 for row in scanned["proposals"])
     assert len(scanned["runs"]) == len(scanned["proposals"])
     assert {row["run_id"] for row in scanned["proposals"]} == {run["id"] for run in scanned["runs"]}
     for run in scanned["runs"]:

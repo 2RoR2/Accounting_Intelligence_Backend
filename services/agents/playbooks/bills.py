@@ -405,8 +405,8 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
         db, agent, action=ACTION, effect_class=EFFECT_CLASS, tier=chain_tier(steps), mode=MODE,
         subject=(SUBJECT, str(document_id)),
         arguments={"documentId": str(document_id), "contentRevision": int(revision)}, proposal=proposal,
-        evidence={"trigger": TRIGGER, "jobId": str(job_id) if job_id else None, "model": None,
-                  "supplierPostedBills": proposal["supplier"]["postedBills"]},
+        evidence={"trigger": TRIGGER, "jobId": str(job_id) if job_id else None, "modelCalls": 0,
+                  "supplierPostedBills": proposal["supplier"]["postedBills"]},  # modelCalls as AG-11 records it
         lane=None, reasons=[f"{step['step']}:{step['tier']}" + (f":{step['lane']}" if step["lane"] else "")
                             for step in steps],
         policy=ref, run_id=run["id"], plan_hash=proposal["planHash"])
