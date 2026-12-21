@@ -1,4 +1,4 @@
-"""Pre-close review: nine checks, each pass or fail with a fix link.
+"""Pre-close review: nine checks, and a tenth when agents posted in the period, each pass or fail with a fix link.
 
 | key                    | blocking | needs AI_ASSIST | passes when                                                     |
 |------------------------|----------|-----------------|-----------------------------------------------------------------|
@@ -11,10 +11,16 @@
 | suspense_empty         | yes      | no              | suspense / clearing accounts are zero at period end             |
 | recurring_present      | no       | yes             | every regular supplier's bill for the period has arrived        |
 | fraud_explained        | yes      | yes             | each Fraud Shield warning in the period has a recorded reason   |
+| agent_postings_reviewed| yes      | no              | every daily batch of agent postings in the period is closed     |
 
 A non-blocking check is a judgement call (a customer may have paid in advance, a supplier may have stopped), so it
 shows but does not stop the sign-off. With AI_ASSIST off the two AI checks are "off": they are shown greyed and not
 counted in the score. Everything here reads.
+
+``agent_postings_reviewed`` (AG-17, plan 5.10) is listed only for a period that tier 2 agent items or a daily batch
+touch, so a company with no agent posting keeps its nine checks. It fails while a batch of the period is open, or a
+day of the period with agent postings has no batch yet; its evidence is everything the agents posted in the period,
+as totals by account.
 """
 from __future__ import annotations
 
@@ -312,11 +318,32 @@ def fraud_explained(db, tenant, ctx, period: Period, *, ai: bool) -> dict:
                  evidence=evidence)
 
 
+def agent_postings_reviewed(db, tenant, period: Period) -> list[dict]:
+    """AG-17: every daily batch of agent postings touching the period is closed. Empty when none touches it."""
+    if not (table_exists(db, 'agent_review_batches') and table_exists(db, 'agent_action_events')):
+        return []
+    from services.agents import batches
+
+    state = batches.period_state(db, tenant, period.starts_on, period.ends_on)
+    if not state['applies']:
+        return []
+    waiting = [f'batch of {day_label(date.fromisoformat(b["date"]))} is open' for b in state['open']]
+    waiting += [f'{day_label(date.fromisoformat(day))} has agent postings and no batch' for day in state['missing']]
+    evidence = [ev(f'{row["code"]} {row["name"]}', f'debit {rm(Decimal(row["debit"] or "0"))} · '
+                                                   f'credit {rm(Decimal(row["credit"] or "0"))}')
+                for row in state['totals']]
+    return [check('agent_postings_reviewed', 'Agent postings reviewed', not waiting, blocking=True,
+                  detail=(sentence('; '.join(waiting[:MAX_EVIDENCE])) + '. Review and close each daily batch first.'
+                          if waiting else f'Every daily batch of agent postings in {period.label} is closed.'),
+                  count=len(waiting), fix=link('Review the daily batch', 'agents/batches'), evidence=evidence)]
+
+
 def run_checks(db, tenant, period: Period, ctx, missing: list[dict], *, ai: bool) -> list[dict]:
     return [documents_reviewed(ctx, period), records_posted(db, tenant, period), bank_matched(db, tenant, period),
             reconciliation_done(db, tenant, period), bank_cash_positive(db, tenant, period),
             contact_balances(db, tenant, period), suspense_empty(db, tenant, period),
-            recurring_present(missing, period, ai=ai), fraud_explained(db, tenant, ctx, period, ai=ai)]
+            recurring_present(missing, period, ai=ai), fraud_explained(db, tenant, ctx, period, ai=ai),
+            *agent_postings_reviewed(db, tenant, period)]
 
 
 def score(checks: list[dict]) -> dict:
