@@ -1,5 +1,7 @@
 # AccordAI vs Bukku and the best accounting tools: gaps and an AI roadmap (24 Nov 2026)
 
+> **Note, 21 December 2026 (AG-14).** House rule 8 has changed since this document was written. Where it says "a person approves anything that posts", read: nothing is paid automatically, and approving, posting and sending happen automatically only under an explicit, logged company policy, in a lane that company's local admin has switched on (`docs/MASTER_PLAN.md` rule 8, `docs/AGENT_RUNTIME.md`). The rest of this document is unchanged and keeps its date.
+
 **Purpose.** An evidence-based comparison of AccordAI with Malaysian and global accounting tools, focused on where AI
 can cut the accountant's *verification and daily workload* beyond extraction. It is for the team, Dr. Sim and SAIC.
 
