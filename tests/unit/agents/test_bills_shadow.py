@@ -1,9 +1,11 @@
 """AG-10: the Bills agent's shadow proposal without a database (docs/specs/AG-10.md)."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 
-from services.agents import policy, registry
+from services.agents import dispatcher, policy, registry
 from services.agents.facts import suppliers
 from services.agents.facts.policy import FactContext
 from services.agents.jobs import bills_scan
@@ -102,3 +104,10 @@ def test_every_step_is_tier_3_without_a_policy():
 
 def test_the_job_key_names_the_document_and_its_revision():
     assert bills.dedupe_key("d1", 3) == "bills.shadow:d1:3"
+
+
+def test_the_dispatcher_finds_the_hourly_scan_and_the_per_document_job():
+    found = dispatcher.discover()
+    assert found[bills_scan.JOB_TYPE].every == timedelta(hours=1)  # the dispatcher's shortest period
+    assert found[bills.JOB_TYPE].every is None  # queued by the scan, one per document and revision
+    assert found[bills_scan.JOB_TYPE].agent == found[bills.JOB_TYPE].agent == bills.AGENT == "bills"

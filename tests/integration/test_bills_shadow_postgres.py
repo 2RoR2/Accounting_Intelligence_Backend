@@ -37,6 +37,8 @@ from services.extraction.ai import text_llm
 from services.insights import demo_cases as ai_cases
 
 pytestmark = pytest.mark.runtime_defaults
+# The runner refuses the unregistered action today; AG-11's shadow guard (runner.py) refuses any shadow row first.
+REFUSED = {"AGENT_ACTION_UNKNOWN", "AGENT_ACTION_SHADOW"}
 ROOT = Path(__file__).resolve().parents[2]
 HANDLERS = {key: handler for key, handler in dispatcher.discover().items() if key in (bills_scan.JOB_TYPE,
                                                                                          bills.JOB_TYPE)}
@@ -260,13 +262,13 @@ def test_a_person_cannot_approve_a_shadow_proposal(books, scanned):
     with closing(TestClient(main.app, base_url="http://127.0.0.1")) as client:
         response = client.post(f"/api/agents/actions/{row['id']}/approve", json={"reason": "looks right"},
                                headers={**HEADERS, "Cookie": f"{main.ACCESS}={books['admin']}"})
-    assert response.status_code >= 400, response.text[:400]
-    assert "AGENT_ACTION_UNKNOWN" in response.text
+    assert response.status_code == 409, response.text[:400]
+    assert any(code in response.text for code in REFUSED), response.text[:400]
     assert response.headers.get("X-Request-ID")
     with books["connect"]() as db:
         with pytest.raises(runner.RunnerRefusal) as caught:
             runner.decide(db, books["admin_user"], row["id"], "approved", "looks right")
-        assert caught.value.code == "AGENT_ACTION_UNKNOWN"
+        assert caught.value.code in REFUSED
     with books["connect"]() as db:
         events = db.execute("SELECT count(*) AS n FROM agent_action_events WHERE tenant_id=%s AND action_id=%s",
                             (books["tenant"], row["id"])).fetchone()["n"]
