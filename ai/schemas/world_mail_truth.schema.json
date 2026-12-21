@@ -1,0 +1,415 @@
+{
+  "$defs": {
+    "Attachment": {
+      "additionalProperties": false,
+      "properties": {
+        "filename": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$",
+          "title": "Filename",
+          "type": "string"
+        },
+        "content_type": {
+          "pattern": "^[a-z]+/[a-z0-9.+-]+$",
+          "title": "Content Type",
+          "type": "string"
+        },
+        "part": {
+          "enum": [
+            "document",
+            "layout_image",
+            "archive",
+            "program"
+          ],
+          "title": "Part",
+          "type": "string"
+        },
+        "document": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Document"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 1,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "expected": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Outcome"
+          },
+          "propertyNames": {
+            "enum": [
+              "staff_only",
+              "staff_and_known_suppliers"
+            ]
+          },
+          "title": "Expected",
+          "type": "object"
+        }
+      },
+      "required": [
+        "filename",
+        "content_type",
+        "part",
+        "document",
+        "sha256",
+        "size_bytes",
+        "expected"
+      ],
+      "title": "Attachment",
+      "type": "object"
+    },
+    "IntakeAddress": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+          "title": "Company",
+          "type": "string"
+        },
+        "intake_code": {
+          "pattern": "^[a-z0-9]{8,32}$",
+          "title": "Intake Code",
+          "type": "string"
+        },
+        "address": {
+          "maxLength": 254,
+          "pattern": "^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$",
+          "title": "Address",
+          "type": "string"
+        }
+      },
+      "required": [
+        "company",
+        "intake_code",
+        "address"
+      ],
+      "title": "IntakeAddress",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Plan 5.15's caps, all settings. The file limit is the upload route's (20 MB); the message cap is the mail\nreader's (10 MB). A file or message over either is refused as ``too_large``.",
+      "properties": {
+        "file_bytes": {
+          "minimum": 1,
+          "title": "File Bytes",
+          "type": "integer"
+        },
+        "message_bytes": {
+          "minimum": 1,
+          "title": "Message Bytes",
+          "type": "integer"
+        },
+        "daily_documents": {
+          "minimum": 1,
+          "title": "Daily Documents",
+          "type": "integer"
+        },
+        "attachments_per_message": {
+          "minimum": 1,
+          "title": "Attachments Per Message",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file_bytes",
+        "message_bytes",
+        "daily_documents",
+        "attachments_per_message"
+      ],
+      "title": "Limits",
+      "type": "object"
+    },
+    "MailLabel": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "pattern": "^[a-z0-9][a-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]{0,160}\\.eml$",
+          "title": "File",
+          "type": "string"
+        },
+        "message_id": {
+          "pattern": "^<[A-Za-z0-9._-]+@[A-Za-z0-9.-]+>$",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "company": {
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+          "title": "Company",
+          "type": "string"
+        },
+        "supplier": {
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+          "title": "Supplier",
+          "type": "string"
+        },
+        "sender": {
+          "$ref": "#/$defs/Sender"
+        },
+        "sender_checks": {
+          "enum": [
+            "pass",
+            "fail"
+          ],
+          "title": "Sender Checks",
+          "type": "string"
+        },
+        "received_at": {
+          "title": "Received At",
+          "type": "string"
+        },
+        "cases": {
+          "items": {
+            "enum": [
+              "forwarded_by_accountant",
+              "forwarded_by_no_upload_role",
+              "supplier_direct",
+              "supplier_new_address",
+              "automatic_rule",
+              "display_name_spoof",
+              "stranger",
+              "sender_check_failed",
+              "two_bills",
+              "logo_image",
+              "archive_or_program",
+              "same_message_twice",
+              "instruction_in_body",
+              "over_size_limit"
+            ],
+            "type": "string"
+          },
+          "title": "Cases",
+          "type": "array"
+        },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "minItems": 1,
+          "title": "Attachments",
+          "type": "array"
+        },
+        "expected": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Outcome"
+          },
+          "propertyNames": {
+            "enum": [
+              "staff_only",
+              "staff_and_known_suppliers"
+            ]
+          },
+          "title": "Expected",
+          "type": "object"
+        },
+        "note": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "message_id",
+        "company",
+        "supplier",
+        "sender",
+        "sender_checks",
+        "received_at",
+        "cases",
+        "attachments",
+        "expected",
+        "note"
+      ],
+      "title": "MailLabel",
+      "type": "object"
+    },
+    "Outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "filed",
+            "held",
+            "refused",
+            "duplicate",
+            "skipped"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "outcome",
+        "reason"
+      ],
+      "title": "Outcome",
+      "type": "object"
+    },
+    "Sender": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "staff_uploader",
+            "staff_no_upload",
+            "supplier",
+            "supplier_new_address",
+            "stranger"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "slot": {
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+          "title": "Slot",
+          "type": "string"
+        },
+        "address": {
+          "maxLength": 254,
+          "pattern": "^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$",
+          "title": "Address",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "enum": [
+                "local_admin",
+                "accountant",
+                "viewer"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Role"
+        }
+      },
+      "required": [
+        "kind",
+        "slot",
+        "address",
+        "display_name",
+        "role"
+      ],
+      "title": "Sender",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "artifact_type": {
+      "const": "world_mail_truth",
+      "title": "Artifact Type",
+      "type": "string"
+    },
+    "world_id": {
+      "maxLength": 80,
+      "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$",
+      "title": "World Id",
+      "type": "string"
+    },
+    "size": {
+      "enum": [
+        "demo",
+        "uat",
+        "full"
+      ],
+      "title": "Size",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "notice": {
+      "minLength": 1,
+      "title": "Notice",
+      "type": "string"
+    },
+    "roster": {
+      "title": "Roster",
+      "type": "boolean"
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits"
+    },
+    "intake": {
+      "items": {
+        "$ref": "#/$defs/IntakeAddress"
+      },
+      "title": "Intake",
+      "type": "array"
+    },
+    "messages": {
+      "items": {
+        "$ref": "#/$defs/MailLabel"
+      },
+      "title": "Messages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "artifact_type",
+    "world_id",
+    "size",
+    "seed",
+    "notice",
+    "roster",
+    "limits",
+    "intake",
+    "messages"
+  ],
+  "title": "MailTruth",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cos40005:agentic:world_mail_truth:1.0.0",
+  "$comment": "Structural schema, generated by python -m ai.evaluation.world_mail_score --write-schema. Validate with ai.evaluation.world_mail_score.load_mail_truth, which also checks that each message's outcome follows from its attachments' and that each outcome has an allowed reason."
+}
