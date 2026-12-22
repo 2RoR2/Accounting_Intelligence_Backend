@@ -400,32 +400,6 @@ def _lane_live(snap: Mapping | None) -> bool:
     return lane is not None and policy.lane_status(lane, snap)[0]
 
 
-def _value_today(db, tenant_id) -> Decimal:
-    """The total of the bills the lane submitted today (the company day of ``policy_store.usage``).
-
-    ``usage`` sums the ``amount`` argument, which ``document.submit_for_review`` does not take, so for this lane it is
-    always zero. The playbook records the amount in the submission's evidence and counts it here."""
-    day = "(%s AT TIME ZONE %%(zone)s)::date"
-    row = db.execute(f"""SELECT COALESCE(sum((evidence->>'amount')::numeric), 0) AS value FROM agent_actions
-        WHERE tenant_id=%(tenant)s AND lane=%(lane)s AND mode='live' AND tier IN ('tier1','tier2')
-          AND {day % "created_at"} = {day % "now()"}""",
-                     {"tenant": tenant_id, "lane": bill_prepare.NAME, "zone": policy_store.ZONE}).fetchone()
-    return policy.money(row["value"]) or Decimal("0.00")
-
-
-def _live_snapshot(db, tenant_id) -> Mapping | None:
-    """The policy and today's usage, read afresh for one bill. One bill of a company at a time (the lock is held to the
-    end of the transaction), so two workers cannot both take the last of a daily cap."""
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{bill_prepare.NAME}:{tenant_id}",))
-    snap = _snapshot(db, tenant_id)
-    if snap is None:
-        return None
-    usage = dict(snap.get("usage") or {})
-    usage[bill_prepare.NAME] = {"items": 0, **(usage.get(bill_prepare.NAME) or {}),
-                                "value": _value_today(db, tenant_id)}
-    return {**snap, "usage": usage}
-
-
 def runnable(step: Mapping) -> bool:
     """The policy lets the agent submit: tier 1, under a policy row, through ``bill.prepare``."""
     return step["action"] == bill_prepare.ACTION and step["tier"] == "tier1" and bool(step["policy"]) \
@@ -524,7 +498,10 @@ def _snapshot(db, tenant_id) -> Mapping | None:
 
 def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
     """Store the one shadow proposal for this document and revision, in the caller's transaction. Safe to run again:
-    a second call for the same revision stores nothing. Returns what it did."""
+    a second call for the same revision stores nothing. Returns what it did.
+
+    The locks follow ``policy_store.LOCK_ORDER``: the stops, this job's own, the agent log, then the bill's row."""
+    policy_store.share_stops(db, tenant_id)
     _lock(db, tenant_id, document_id)
     if _stopped(db, tenant_id):
         return {"status": STOPPED}
@@ -538,7 +515,10 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
         return {"status": NO_AGENT_USER}
     snap = _snapshot(db, tenant_id)
     if _lane_live(snap):
-        snap = _live_snapshot(db, tenant_id)
+        # One bill of a company at a time from here, so two workers cannot both take the last of a daily cap: the
+        # policy and today's usage are read afresh under the lock every decision is written under.
+        ledger.lock(db, tenant_id)
+        snap = _snapshot(db, tenant_id)
         # No person edits the bill between the facts and the submission.
         db.execute("SELECT id FROM documents WHERE id=%s AND tenant_id=%s FOR UPDATE", (str(document_id), tenant_id))
         document = _eligible(db, tenant_id, document_id, revision)

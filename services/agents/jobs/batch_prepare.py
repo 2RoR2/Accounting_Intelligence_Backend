@@ -20,8 +20,8 @@ def run(job: dict) -> dict:
         return {"prepared": 0, "skipped": "agents_off"}
     tenant_id = job["tenant_id"]
     with _connect() as db:
-        # A stop may have landed since the claim. Hold the shared stop lock through preparation.
-        policy_store._stop_lock(db, tenant_id, shared=True)
+        # A stop or a platform hold may have landed since the claim. Hold both locks, shared, through preparation.
+        policy_store.share_stops(db, tenant_id)
         stops = policy_store.stops(db, tenant_id)
         if stops["company"] or AGENT in stops["agents"]:
             return {"prepared": 0, "skipped": "stopped"}
