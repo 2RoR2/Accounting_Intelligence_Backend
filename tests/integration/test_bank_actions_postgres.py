@@ -17,6 +17,7 @@ from services.agents.actions import bank as bank_actions
 from services.agents.policy import NO_LANE
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Registry
+from services.routes.bank import routes as bank_routes
 from services.routes.bank.routes import (
     BankExpenseInput,
     BankMatchDecisionInput,
@@ -173,11 +174,15 @@ def test_with_no_lane_live_all_three_are_tier_3_proposals(company):
         assert (row["tier"], row["lane"], str(row["policy_id"]), row["policy_version"]) == (
             "tier3", None, platform["id"], platform["version"]), name
         assert row["plan_hash"], name
-    # The runner asks the company's policy (AG-38): the shipped match lane is off, and BANK_ONLY registers no fact; the
-    # two ledger actions have no lane.
+    # The runner asks the company's policy (AG-38): the shipped match and payment lanes are off, and BANK_ONLY registers no
+    # fact; the charge has no lane. The runner gives a payment no amount: its own playbook does (AG-26).
     assert rows["bank.confirm_match"]["reasons"] == [
         "lane:bank.match.reference", "failed:lane_on:off", "passed:under_limit", "failed:bank_reference_match:missing"]
-    assert rows["bank.post_matched_payment"]["reasons"] == rows["bank.record_charge"]["reasons"] == [NO_LANE]
+    assert rows["bank.post_matched_payment"]["reasons"] == [
+        "lane:bank.payment", "failed:lane_on:off", "failed:under_limit:no_amount", *(
+            f"failed:{fact}:missing" for fact in ("payment_one_full_bill", "payment_match_trusted",
+                                                  "payment_line_not_flagged", "period_open"))]
+    assert rows["bank.record_charge"]["reasons"] == [NO_LANE]
     assert {name: row["effect_class"] for name, row in rows.items()} == {
         "bank.confirm_match": "status", "bank.post_matched_payment": "ledger", "bank.record_charge": "ledger"}
     assert rows["bank.confirm_match"]["proposal"]["postsJournal"] is False
@@ -232,6 +237,45 @@ def test_a_person_approves_the_match_then_a_local_admin_posts_its_payment_once(c
     assert _events(company, payment) == ["approved", "executed"]
     with connect() as db:
         assert all(report.ok for report in ledger.verify_company(db, tenant))
+
+
+@pytest.mark.parametrize("moment", ["after the runner's check", "after the action's own check"])
+def test_an_account_changed_before_the_payment_is_written_is_refused(company, monkeypatch, moment):
+    """AG-26: the payable account has no lock, so it can change after the plan was compared. The payment compares its
+    plan again after its locks, and the lines it wrote with that plan: the journal nobody saw is not kept."""
+    connect, tenant, users, _, _ = company
+    line, candidate = proposed_match(company)
+    with connect() as db:
+        decide_match(db, users["admin"], _decision(candidate, "confirmed"))
+    payment = _propose(company, _agent(company), "bank.post_matched_payment", {"bankTransactionId": line})
+    target, name = ((runner, "check_plan") if moment == "after the runner's check"
+                    else (bank_routes, "_post_matched_payment"))
+    original = getattr(target, name)
+
+    def change():
+        with connect() as db:
+            other = db.execute("""INSERT INTO ledger_accounts(tenant_id,code,name,account_type)
+                VALUES (%s,'2010','Trade payables','liability') RETURNING id""", (tenant,)).fetchone()["id"]
+            db.execute("INSERT INTO erp_posting_accounts(tenant_id,purpose,account_id) VALUES (%s,'payable',%s)",
+                       (tenant, other))
+
+    def around(*args):
+        if target is runner:
+            original(*args)
+            return change()
+        change()
+        return original(*args)
+    monkeypatch.setattr(target, name, around)
+    outcome = _decide(company, users["admin"], payment)
+    assert (outcome.status, outcome.error_code) == ("failed", "HTTP_409")
+    assert "journal changed" in outcome.event["detail"]["message"]
+    assert _bank_journals(connect, line) == []
+    monkeypatch.undo()
+    # The allocation still waits for its payment: a new proposal shows the new account, and posts to it.
+    again = _propose(company, _agent(company), "bank.post_matched_payment", {"bankTransactionId": line})
+    assert len(again["proposal"]["allocations"]) == 1
+    posted = _decide(company, users["admin"], again)
+    assert _codes(connect, posted.result["journalId"])[1] == [("2010", "100.00", "0.00"), ("1010", "0.00", "100.00")]
 
 
 def test_a_reversed_payment_is_not_posted_again_by_an_action(company):

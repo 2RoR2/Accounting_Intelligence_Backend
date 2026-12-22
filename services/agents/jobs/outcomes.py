@@ -19,16 +19,25 @@ and no lane is registered yet:
   Decided when a person matched the line (a confirmed match or an active payment allocation), coded it, recorded it
   as a money document, or ignored it. Agreed when the person matched the line to exactly the record the agent
   picked, or, when the agent picked none, did not match it to a record.
+- ``bank.payment_as_proposed`` (AG-26's ``bank.post_matched_payment``; lane ``bank.payment``). Decided when a person
+  posted the payment of the proposed allocations, or undid one of them first. Agreed when the posted journal has the
+  proposed date, accounts and amounts and was not reversed. A proposal whose allocations a newer one covers too is
+  ``superseded``.
 
 An outcome is **counted** only when the decision was a person's (an agent's own step never counts, 4.4 point 4) and
-came after the proposal. ``wouldBeAutomatic`` is true when the policy gave a step tier 1 or 2 (a lane passed). Each
-outcome records its evidence kind (``live`` or ``replay``, ``levels.evidence_kind``).
+came after the proposal. ``wouldBeAutomatic`` is true when a lane passed: it gave a step tier 1 or 2, or it is in
+shadow and nothing but its mode failed (the engine's reason ``shadow:<lane>``, AG-26). Each outcome records its evidence
+kind (``live`` or ``replay``, ``levels.evidence_kind``).
+
+**Decided proposals are read first** (``DECIDED``, AG-26). A run reads ``LIMIT`` proposals; an open one never gets an
+outcome, so in the order they were written enough open ones would hide every later decision for good.
 """
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 JOB_TYPE = "agents.outcomes"
 AGENT = "controls"
@@ -36,14 +45,17 @@ EVERY = timedelta(days=1)  # nightly: one run per company per UTC day (08:00 in 
 
 BILLS_ACTION = "bills.shadow_chain"
 BANK_ACTION = "bank.confirm_match"
+PAYMENT_ACTION = "bank.post_matched_payment"
 BILLS_RULE = "bills.posted_as_proposed"
 BANK_RULE = "bank.same_record"
-RULES_BY_ACTION = {BILLS_ACTION: BILLS_RULE, BANK_ACTION: BANK_RULE}
+PAYMENT_RULE = "bank.payment_as_proposed"
+RULES_BY_ACTION = {BILLS_ACTION: BILLS_RULE, BANK_ACTION: BANK_RULE, PAYMENT_ACTION: PAYMENT_RULE}
 LANE_RULES = {  # plan 5.5: the lane, and the outcome rule its shadow evidence is judged by
     "bank.match.reference": BANK_RULE, "bank.match.unique": BANK_RULE,
+    "bank.payment": PAYMENT_RULE,
     "bill.prepare": BILLS_RULE, "bill.known_supplier": BILLS_RULE, "bill.recurring": BILLS_RULE,
 }
-AUTOMATIC_TIERS = ("tier1", "tier2")
+SHADOW_REASON = "shadow:"  # policy.decide: only the mode of the lane named after it kept the action with a person
 PEOPLE = ("local_admin", "accountant")
 LIMIT = 1000  # proposals compared per company per run; the rest wait for the next night
 EVENT = "outcome_recorded"
@@ -51,6 +63,7 @@ EVENT = "outcome_recorded"
 # Decisions.
 POSTED, SET_ASIDE, SUPERSEDED = "posted", "set_aside", "superseded"
 MATCHED, CODED, RECORDED, IGNORED = "matched", "coded", "recorded", "ignored"
+UNMATCHED = "unmatched"
 # Differences between the proposal and what the person did.
 REVISION_CHANGED = "revision_changed"
 FIELDS_EDITED = "fields_edited"
@@ -61,6 +74,7 @@ NOT_POSTED = "not_posted"
 OTHER_RECORD = "other_record"
 NOT_MATCHED = "not_matched"
 MATCHED_WITHOUT_PICK = "matched_without_pick"
+MATCH_UNDONE = "match_undone"
 # Why an outcome is not counted.
 NOT_A_PERSON = "not_a_person"
 DECIDED_BEFORE_PROPOSAL = "decided_before_proposal"
@@ -91,19 +105,28 @@ def _counted(decided_by_person: bool, decided_at, proposed_at) -> tuple[bool, st
     return True, None
 
 
+def _passed(step: Mapping) -> dict[str, str]:
+    """The lane that gave this step its tier, or the lanes in shadow that would have, with the tier each has live."""
+    from services.agents import lanes
+    if step.get("lane"):
+        return {step["lane"]: step["tier"]}
+    names = [str(reason).removeprefix(SHADOW_REASON) for reason in step.get("reasons") or []
+             if str(reason).startswith(SHADOW_REASON)]
+    return {name: lanes.registry()[name].tier for name in names if name in lanes.registry()}
+
+
 def lanes_of(row: Mapping) -> dict[str, str]:
-    """The lanes that passed for this proposal, with the tier each gave (empty when every step was tier 3)."""
-    proposal = row.get("proposal") or {}
+    """The lanes that passed for this proposal, live or in shadow, with their tier (empty when none did)."""
     if row["action"] == BILLS_ACTION:
-        return {step["lane"]: step["tier"] for step in proposal.get("steps") or [] if step.get("lane")}
-    return {row["lane"]: row["tier"]} if row.get("lane") else {}
+        found: dict[str, str] = {}
+        for step in (row.get("proposal") or {}).get("steps") or []:
+            found.update(_passed(step))
+        return found
+    return _passed(row)
 
 
 def would_be_automatic(row: Mapping) -> bool:
-    proposal = row.get("proposal") or {}
-    if row["action"] == BILLS_ACTION:
-        return any(step.get("tier") in AUTOMATIC_TIERS for step in proposal.get("steps") or [])
-    return row.get("tier") in AUTOMATIC_TIERS
+    return bool(lanes_of(row))
 
 
 # ------------------------------------------------------------------------------------------------ bills
@@ -180,20 +203,23 @@ def bills_outcome(db, tenant_id, row: Mapping) -> dict | None:
 
 # ------------------------------------------------------------------------------------------------ bank
 
-def _matched_records(db, tenant_id, line_id) -> list[Mapping]:
-    """The records a person or agent matched this line to: confirmed matches and active payment allocations."""
-    return db.execute("""
+_MATCHED = """
         SELECT c.record_id, d.reviewer_id AS actor, d.confirmed_at AS at FROM reconciliation_candidates c
         JOIN LATERAL (SELECT * FROM reconciliation_decisions x WHERE x.candidate_id=c.id AND x.tenant_id=c.tenant_id
             ORDER BY x.confirmed_at DESC, x.id DESC LIMIT 1) d ON d.decision='confirmed'
-        WHERE c.tenant_id=%(t)s AND c.bank_transaction_id=%(line)s::uuid AND c.status='confirmed'
+        WHERE c.tenant_id={tenant} AND c.bank_transaction_id={line}::uuid AND c.status='confirmed'
         UNION ALL
-        SELECT a.record_id, a.created_by AS actor, a.created_at AS at FROM settlements s
-        JOIN settlement_allocations a ON a.settlement_id=s.id AND a.tenant_id=s.tenant_id AND a.status='active'
-        WHERE s.tenant_id=%(t)s AND s.source_type='bank_import' AND s.source_id=%(line)s::uuid AND s.status='recorded'
-          AND NOT EXISTS (SELECT 1 FROM settlement_allocations undo WHERE undo.tenant_id=a.tenant_id
-              AND undo.reverses_allocation_id=a.id)
-        ORDER BY at""", {"t": tenant_id, "line": str(line_id)}).fetchall()
+        SELECT l.record_id, l.created_by AS actor, l.created_at AS at FROM settlements s
+        JOIN settlement_allocations l ON l.settlement_id=s.id AND l.tenant_id=s.tenant_id AND l.status='active'
+        WHERE s.tenant_id={tenant} AND s.source_type='bank_import' AND s.source_id={line}::uuid AND s.status='recorded'
+          AND NOT EXISTS (SELECT 1 FROM settlement_allocations undo WHERE undo.tenant_id=l.tenant_id
+              AND undo.reverses_allocation_id=l.id)"""
+
+
+def _matched_records(db, tenant_id, line_id) -> list[Mapping]:
+    """The records a person or agent matched this line to: confirmed matches and active payment allocations."""
+    return db.execute(_MATCHED.format(tenant="%(t)s", line="%(line)s") + " ORDER BY at",
+                      {"t": tenant_id, "line": str(line_id)}).fetchall()
 
 
 def bank_outcome(db, tenant_id, row: Mapping) -> dict | None:
@@ -247,18 +273,101 @@ def bank_outcome(db, tenant_id, row: Mapping) -> dict | None:
             "decidedBy": str(decided_by) if decided_by else None, "vendorId": vendor, "accountId": None}
 
 
-RULES: dict[str, Callable[..., dict | None]] = {BILLS_ACTION: bills_outcome, BANK_ACTION: bank_outcome}
+# ------------------------------------------------------------------------------------------------ bank payments
+
+# The payment journals of a line that cover one of the proposed allocations ({ids}, an array of text). The two prefixes
+# are the posting's own (accounting.BANK_PAYMENT_KEY_PREFIX and BANK_ALLOCATION_SOURCE_PREFIX); a journal with another
+# key is from before them and covers the whole settlement.
+_PAYMENT = """SELECT j.id, j.status, j.journal_date, j.posted_by, COALESCE(j.posted_at, j.created_at) AS at
+    FROM settlements s JOIN journal_headers j ON j.tenant_id=s.tenant_id AND j.source_type='settlement'
+        AND j.source_id=s.id AND j.status IN ('posted','reversed')
+    WHERE s.tenant_id={tenant} AND s.source_type='bank_import' AND s.source_id={line}::uuid
+      AND (NOT starts_with(j.idempotency_key, 'bank-payment:') OR EXISTS (SELECT 1 FROM journal_lines pl
+          WHERE pl.tenant_id=j.tenant_id AND pl.journal_id=j.id AND starts_with(pl.source_field, 'bank-allocation:')
+            AND substr(pl.source_field, 17)=ANY({ids})))"""
+_UNDONE = """SELECT u.created_by, u.created_at AS at FROM settlement_allocations u
+    WHERE u.tenant_id={tenant} AND u.reverses_allocation_id::text=ANY({ids})"""
+
+
+def payment_outcome(db, tenant_id, row: Mapping) -> dict | None:
+    """What people did with the payment the Bank agent proposed; None while it is neither posted nor undone."""
+    proposal = row["proposal"] or {}
+    ids = [item["id"] for item in proposal.get("allocations") or []]
+    values = {"t": tenant_id, "line": row["subject_id"], "ids": ids}
+    names = {"tenant": "%(t)s", "line": "%(line)s", "ids": "%(ids)s::text[]"}
+    journal = db.execute(_PAYMENT.format(**names) + " ORDER BY at, j.id LIMIT 1", values).fetchone()
+    undone = None if journal else db.execute(_UNDONE.format(**names) + " ORDER BY at LIMIT 1", values).fetchone()
+    if journal is None and undone is None:
+        return None
+    vendor = db.execute("""SELECT r.vendor_id FROM settlement_allocations l
+        JOIN standardised_records r ON r.id=l.record_id AND r.tenant_id=l.tenant_id
+        WHERE l.tenant_id=%(t)s AND l.id::text=ANY(%(ids)s::text[]) AND r.vendor_id IS NOT NULL
+        ORDER BY l.created_at, l.id LIMIT 1""", values).fetchone()
+    base = {"rule": PAYMENT_RULE, "allocationIds": ids, "vendorId": str(vendor["vendor_id"]) if vendor else None,
+            "accountId": None}
+    newer = db.execute("""SELECT 1 FROM agent_actions a WHERE a.tenant_id=%s AND a.action=%s AND a.mode='shadow'
+          AND a.subject_id=%s AND a.seq > (SELECT seq FROM agent_actions WHERE id=%s AND tenant_id=%s)
+          AND a.proposal->'allocations' @> (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x)), '[]'::jsonb)
+              FROM unnest(%s::text[]) x) LIMIT 1""",
+                       (tenant_id, PAYMENT_ACTION, row["subject_id"], row["id"], tenant_id, ids)).fetchone()
+    if newer is not None:
+        return {**base, "decision": SUPERSEDED, "counted": False, "notCounted": NEWER_PROPOSAL, "agreed": None,
+                "differences": [], "decidedAt": None, "decidedBy": None}
+    if journal is not None:
+        decision, person, at = POSTED, journal["posted_by"], journal["at"]
+        differences = [] if _payment_as_proposed(db, tenant_id, journal, proposal.get("journal") or {}) \
+            else [JOURNAL_DIFFERS]
+        if journal["status"] == "reversed":
+            differences.append(POSTING_REVERSED)
+    else:
+        decision, person, at, differences = UNMATCHED, undone["created_by"], undone["at"], [MATCH_UNDONE]
+    counted, why = _counted(_person(db, tenant_id, person), at, row["created_at"])
+    return {**base, "decision": decision, "counted": counted, "notCounted": why, "agreed": not differences,
+            "differences": differences, "decidedAt": _iso(at), "decidedBy": str(person) if person else None}
+
+
+def _payment_as_proposed(db, tenant_id, journal: Mapping, proposed: Mapping) -> bool:
+    lines = db.execute("SELECT account_id, debit, credit FROM journal_lines WHERE journal_id=%s AND tenant_id=%s",
+                       (journal["id"], tenant_id)).fetchall()
+    written = sorted((str(line["account_id"]), Decimal(line["debit"]), Decimal(line["credit"])) for line in lines)
+    planned = sorted((str(line["accountId"]), Decimal(line["debit"]), Decimal(line["credit"]))
+                     for line in proposed.get("lines") or [])
+    return _iso(journal["journal_date"]) == proposed.get("journalDate") and written == planned
+
+
+RULES: dict[str, Callable[..., dict | None]] = {BILLS_ACTION: bills_outcome, BANK_ACTION: bank_outcome,
+                                                PAYMENT_ACTION: payment_outcome}
+_PROPOSED_IDS = "ARRAY(SELECT x->>'id' FROM jsonb_array_elements(COALESCE(a.proposal->'allocations', '[]')) x)"
+
+# When each rule above has an answer, as a condition on the proposal ``a``. Only the order of reading depends on it: if
+# the two ever differed, a proposal would be read later, not lost.
+DECIDED = {
+    BILLS_ACTION: """EXISTS (SELECT 1 FROM documents d WHERE d.tenant_id=a.tenant_id AND d.id=a.subject_id::uuid
+        AND (d.excluded_at IS NOT NULL OR EXISTS (SELECT 1 FROM journal_headers j WHERE j.tenant_id=a.tenant_id
+            AND j.source_type='document' AND j.source_id=d.id AND j.status IN ('posted','reversed'))))""",
+    BANK_ACTION: f"""EXISTS (SELECT 1 FROM bank_transactions t WHERE t.tenant_id=a.tenant_id AND t.id=a.subject_id::uuid
+        AND (t.status='ignored' OR t.recorded_document_id IS NOT NULL
+            OR EXISTS (SELECT 1 FROM current_bank_coding b WHERE b.tenant_id=a.tenant_id AND b.bank_transaction_id=t.id)
+            OR EXISTS ({_MATCHED.format(tenant="a.tenant_id", line="a.subject_id")})))""",
+    PAYMENT_ACTION: " OR ".join(
+        f"EXISTS ({sql.format(tenant='a.tenant_id', line='a.subject_id', ids=_PROPOSED_IDS)})"
+        for sql in (_PAYMENT, _UNDONE)),
+}
+DECIDED_SQL = "CASE a.action " + " ".join(f"WHEN '{action}' THEN ({sql})" for action, sql in DECIDED.items()) + \
+    " ELSE false END"
 
 
 # ------------------------------------------------------------------------------------------------ the run
 
 def _waiting(db, tenant_id, limit: int) -> list[Mapping]:
-    return db.execute("""SELECT a.id, a.action, a.subject_type, a.subject_id, a.tier, a.lane, a.proposal, a.created_at
+    """The proposals with no outcome, the decided ones first (``DECIDED``), then in the order they were written."""
+    return db.execute(f"""SELECT a.id, a.action, a.subject_type, a.subject_id, a.tier, a.lane, a.reasons, a.proposal,
+            a.created_at
         FROM agent_actions a
         WHERE a.tenant_id=%s AND a.mode='shadow' AND a.action = ANY(%s)
           AND NOT EXISTS (SELECT 1 FROM agent_action_events e WHERE e.tenant_id=a.tenant_id AND e.action_id=a.id
               AND e.event_type=%s)
-        ORDER BY a.seq LIMIT %s""", (tenant_id, list(RULES), EVENT, limit)).fetchall()
+        ORDER BY {DECIDED_SQL} DESC, a.seq LIMIT %s""", (tenant_id, list(RULES), EVENT, limit)).fetchall()
 
 
 def _evidence(db, tenant_id, row: Mapping, company: str) -> str:
@@ -267,7 +376,7 @@ def _evidence(db, tenant_id, row: Mapping, company: str) -> str:
         return levels.REPLAY
     if row["action"] == BILLS_ACTION and levels.document_is_replay(db, tenant_id, row["subject_id"]):
         return levels.REPLAY
-    if row["action"] == BANK_ACTION and levels.bank_line_is_replay(db, tenant_id, row["subject_id"]):
+    if row["action"] in (BANK_ACTION, PAYMENT_ACTION) and levels.bank_line_is_replay(db, tenant_id, row["subject_id"]):
         return levels.REPLAY
     return levels.LIVE
 

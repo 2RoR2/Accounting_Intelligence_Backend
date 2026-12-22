@@ -15,7 +15,8 @@ settings and lanes, the stop switch and pauses, the review-batch state, and the 
 - **The readers a lane was confirmed with** (AG-38): confirming a lane live records the readers in use, those that
   read the company's documents of the last ``READERS_DAYS`` days, in the lane's entry (``readers``). The fact
   ``model_unchanged`` compares a document's readers with them (``settings.confirmedModels`` in the snapshot the facts
-  read): the readers every live lane of the action was confirmed with.
+  read): the readers every live lane of the action was confirmed with. A lane switched to shadow records them too, and
+  they are used only while no lane of the action is live (AG-26).
 - **A stop and an agent's run are taken one after the other** (AG-38): a pause, and switching a lane off, take the
   company's stop lock; placing a platform hold takes the hold lock; ``stopped()`` reads the stops under both, shared.
   An action an agent runs after a stop is refused, and a stop set while an agent's run is in progress waits for that
@@ -72,6 +73,7 @@ READERS_DAYS = 30
 HOLD_LOCK = "platform_holds"
 STOP_LOCK = "agent_stops:"
 POLICY_LOCK = "autonomy_policies:"
+SOURCE_LOCK = "bank_payment_sources:"
 # The one order of the agents' advisory locks (docs/specs/AG-38.md, "The lock order"). A transaction takes the ones it
 # needs from left to right and never goes back, so two of them cannot wait for each other:
 #   the platform hold, the company's stops, its policy versions, its review batch, one action, its agent log;
@@ -80,7 +82,7 @@ POLICY_LOCK = "autonomy_policies:"
 # third shared too (``share_policy``, AG-42); a save of the settings or a lane takes it exclusive. A job's own lock
 # (``agent_bank_shadow:`` and the like) comes after the first two and before the action. The payee check's lock
 # (``payee_check:``, SEC-06) comes after the document's row, and nothing that holds it takes one of these.
-LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, "agent_batch:", "agent_action:", "agent_log:")
+LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, SOURCE_LOCK, "agent_batch:", "agent_action:", "agent_log:")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
 STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
 
@@ -311,9 +313,12 @@ def working_days_after(day: date, today: date) -> int:
 
 def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
     """The daily review batch (5.10). A day before today with tier 2 items executed live needs a closed batch: with
-    no batch row at all it is missing; with an open one it is overdue after ``lapse_days`` working days."""
-    today = db.execute("SELECT (COALESCE(%s::timestamptz, clock_timestamp()) AT TIME ZONE %s)::date AS today",
-                       (at, ZONE)).fetchone()["today"]
+    no batch row at all it is missing from 12:00 on the next calendar day (AG-26: the batch job starts at 08:00, so a
+    day counted from midnight stopped every lane each morning); with an open one it is overdue after ``lapse_days``
+    working days. ``unreviewedDays`` lists the day from midnight."""
+    clock = db.execute("""SELECT local::date AS today, (local - interval '12 hours')::date AS due_before
+        FROM (SELECT %s::timestamptz AT TIME ZONE %s AS local) moment""", (at or _clock(db), ZONE)).fetchone()
+    today = clock["today"]
     rows = db.execute("""
         WITH days AS (
             SELECT DISTINCT (e.created_at AT TIME ZONE %(zone)s)::date AS day
@@ -324,7 +329,7 @@ def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
         LEFT JOIN agent_review_batches b ON b.tenant_id = %(tenant)s AND b.batch_date = d.day
         WHERE d.day < %(today)s AND b.status IS DISTINCT FROM 'closed'
         ORDER BY d.day""", {"zone": ZONE, "tenant": tenant_id, "today": today}).fetchall()
-    missing = [row["day"] for row in rows if row["status"] is None]
+    missing = [row["day"] for row in rows if row["status"] is None and row["day"] < clock["due_before"]]
     overdue = [row["day"] for row in rows if row["status"] == "open"
                and working_days_after(row["day"], today) >= lapse_days]
     return {"missing": bool(missing), "overdue": bool(overdue), "today": today.isoformat(),
@@ -333,18 +338,27 @@ def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
 
 # An action's amount for the daily value cap: the ``amount`` argument, or the bank line's amount in the stored plan,
 # which the action worked out from the database (a match's arguments name no amount), or the bill's total that the Bills
-# playbook writes in the evidence of its own submissions (AG-28; no other row's evidence counts). The largest of them.
+# playbook writes in the evidence of its own submissions (AG-28; no other row's evidence counts), or the debits of a
+# bill's journal in the stored plan (AG-26; no amount if one figure is not the posting code's text). The largest of them.
 _AMOUNT = """GREATEST(
         CASE WHEN a.arguments->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.arguments->>'amount')::numeric END,
         CASE WHEN a.proposal->'bankLine'->>'amount' ~ '^-?[0-9]{1,12}(\\.[0-9]{1,2})?$'
              THEN abs((a.proposal->'bankLine'->>'amount')::numeric) END,
         CASE WHEN a.lane = 'bill.prepare' AND a.agent_key = 'bills' AND a.action = 'document.submit_for_review'
-              AND a.evidence->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.evidence->>'amount')::numeric END)"""
+              AND a.evidence->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.evidence->>'amount')::numeric END,
+        CASE WHEN a.action = 'document.post_bill' AND jsonb_typeof(a.proposal->'lines') = 'array' THEN (
+            SELECT CASE WHEN bool_and(COALESCE(l.item->>'debit', '') ~ '^[0-9]{1,12}\\.[0-9]{2}$'
+                                  AND COALESCE(l.item->>'credit', '') ~ '^[0-9]{1,12}\\.[0-9]{2}$')
+                        THEN sum(CASE WHEN l.item->>'debit' ~ '^[0-9]{1,12}\\.[0-9]{2}$'
+                                      THEN (l.item->>'debit')::numeric END) END
+            FROM jsonb_array_elements(a.proposal->'lines') AS l(item)) END)"""
 
 
 def usage(db, tenant_id, at=None, *, before: Mapping | None = None) -> dict:
     """Today's automatic decisions per lane: how many, and the sum of their amounts (``_AMOUNT``).
 
+    A lane's figure counts the action it is registered for, so the covered steps of one bill are one item (AG-26); a
+    lane that is no longer registered counts them all. ``*posted`` is what all tier 2 posting lanes used together.
     With ``before`` (an ``agent_actions`` row about to run) it is what that row's run has to fit beside: the other
     actions decided today ahead of it, and those that ran today whenever they were decided."""
     params = {"zone": ZONE, "tenant": tenant_id, "at": at or _clock(db)}
@@ -357,31 +371,64 @@ def usage(db, tenant_id, at=None, *, before: Mapping | None = None) -> dict:
               AND e.event_type = 'executed' AND e.created_at >= {start}
               AND e.created_at < {start} + interval '1 day'))"""
     rows = db.execute(f"""
-        SELECT a.lane, count(*) AS items, COALESCE(sum({_AMOUNT}), 0) AS value,
-               count(*) FILTER (WHERE left(a.action, 8) = 'message.') AS messages
+        SELECT a.lane, a.action, a.tier, count(*) AS items, COALESCE(sum({_AMOUNT}), 0) AS value
         FROM agent_actions a
         WHERE a.tenant_id = %(tenant)s AND a.lane IS NOT NULL AND a.mode = 'live' AND a.tier IN ('tier1', 'tier2')
           AND {counted}
-        GROUP BY a.lane""", params).fetchall()
-    found: dict = {row["lane"]: {"items": row["items"], "value": policy.money(row["value"]) or Decimal("0.00")}
-                   for row in rows}
-    found["*messages"] = {"items": sum(row["messages"] for row in rows), "value": Decimal("0.00")}
+        GROUP BY a.lane, a.action, a.tier""", params).fetchall()
+    lanes = lane_registry.registry()
+
+    def total(chosen) -> dict:
+        return {"items": sum(row["items"] for row in chosen),
+                "value": policy.money(sum((row["value"] for row in chosen), Decimal(0))) or Decimal("0.00")}
+    found = {name: total([row for row in rows if row["lane"] == name
+                          and (name not in lanes or lanes[name].action == row["action"])])
+             for name in sorted({row["lane"] for row in rows})}
+    found["*messages"] = {"items": sum(row["items"] for row in rows if row["action"].startswith("message.")),
+                          "value": Decimal("0.00")}
+    found["*posted"] = total([row for row in rows if policy.is_posting(row["tier"], row["action"])])
     return found
+
+
+def _stored_plan_hash(action_name: str, proposal) -> str | None:
+    """The hash of a posting's stored plan, by the function its action hashed it with. None if it cannot be read."""
+    try:
+        if action_name == "document.post_bill":
+            import main  # noqa: F401  (the route modules import from main, so it is loaded first)
+            from services.routes.erp import documents
+            return documents._scanned_plan_hash(date.fromisoformat(proposal["journalDate"]), [
+                (line["accountId"], line["debit"], line["credit"]) for line in proposal["lines"]])
+        if action_name in ("bank.post_matched_payment", "bank.record_charge"):
+            from services.agents.actions import bank
+            return bank._hash(proposal) if proposal else None
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+    return None
 
 
 def cap_reached(db, tenant_id, row: Mapping) -> str | None:
     """Why this decided action no longer fits its lane's limit and daily caps, or None. Read when the agent runs it,
     under the company's log lock: every decision is written under that lock, so two workers that decided at once are
-    counted one after the other here."""
+    counted one after the other here.
+
+    A posting is checked twice more (AG-26). The amount is read from the stored plan, so that plan must be the one its
+    ``plan_hash`` names. And the two-person amount is read again: it may have been lowered since the decision."""
     definition = lane_registry.registry().get(row["lane"])
     if definition is None:
         return "lane_unknown"
+    if definition.action != row["action"]:
+        return "lane_action"  # it would run without being counted
+    posting = policy.is_posting(row["tier"], row["action"])
+    if posting and (not row["plan_hash"] or _stored_plan_hash(row["action"], row["proposal"]) != row["plan_hash"]):
+        return "stored_plan"
     at = _clock(db)
     _version, settings, _lanes = _company_state(db, tenant_id, at)
-    amount = db.execute(f"SELECT {_AMOUNT} AS amount FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s",
-                        (row["id"], tenant_id)).fetchone()["amount"]
+    amount = policy.money(db.execute(f"SELECT {_AMOUNT} AS amount FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s",
+                                     (row["id"], tenant_id)).fetchone()["amount"])
+    if posting and not policy.below_two_people(amount, approval_limit(db, tenant_id)):
+        return "two_people"
     fits, why = policy.limit_status(definition, {"settings": settings, "platform": active_platform(db, at),
-                                                 "usage": usage(db, tenant_id, at, before=row)}, policy.money(amount))
+                                                 "usage": usage(db, tenant_id, at, before=row)}, amount)
     return None if fits else why
 
 
@@ -435,12 +482,14 @@ def readers_in_use(db, tenant_id, days: int = READERS_DAYS) -> list[str]:
 def confirmed_readers(snap: Mapping, action_name: str) -> list[str] | None:
     """The readers every live lane of the action was confirmed with, or None when one names none (deny by default:
     a document then fails ``model_unchanged``). One list of facts serves all of an action's lanes, so a reader passes
-    only if each live lane was confirmed with it."""
+    only if each live lane was confirmed with it.
+
+    With no live lane for the action, the readers its lanes in shadow were switched to shadow with (AG-26): without
+    them a lane in shadow could never collect evidence. It cannot run anything: ``lane_on`` fails for each of them."""
+    entries = [snap["lanes"].get(name) or {} for name, lane in snap["definitions"].items() if lane.action == action_name]
     found = []
-    for name, lane in snap["definitions"].items():
-        entry = snap["lanes"].get(name) or {}
-        if lane.action != action_name or entry.get("mode") != "live":
-            continue
+    for entry in ([entry for entry in entries if entry.get("mode") == "live"]
+                  or [entry for entry in entries if entry.get("mode") == "shadow"]):
         readers = entry.get("readers")
         if not isinstance(readers, list) or not readers or not all(isinstance(item, str) and item for item in readers):
             return None
@@ -515,6 +564,17 @@ def share_policy(db, tenant_id) -> None:
     transaction ends. The settings, the lane and its owner that the run posts under cannot be replaced before it
     commits: a save waits for the run, and a save that came first is read by it (AG-42)."""
     db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (POLICY_LOCK + str(tenant_id),))
+
+
+def share_sources(db, tenant_id) -> None:
+    """What the payment job takes before it asks who made a match (AG-26), shared and kept until the transaction ends."""
+    db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (SOURCE_LOCK + str(tenant_id),))
+
+
+def undo_match(db, tenant_id) -> None:
+    """What a person's undo of a match takes first, before any record. It waits for a payment that has read the
+    matches already, and a payment after it sees the undo (AG-26)."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (SOURCE_LOCK + str(tenant_id),))
 
 
 def lane_owner(db, tenant_id, lane: str) -> str | None:
@@ -760,7 +820,8 @@ def _effect_class(action_name: str) -> str:
 
 def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, note=None) -> dict:
     """A local admin switches a lane off, to shadow, or live. Live needs ``confirm`` equal to the lane's figures now;
-    the admin who confirms becomes its owner. Switching off or to shadow clears the owner and the confirmation."""
+    the admin who confirms becomes its owner. Switching off or to shadow clears the owner and the confirmation; to
+    shadow, it stores the readers in use, which the lane's evidence then belongs to."""
     _require(user, ADMIN_ROLES, "switch a lane")
     note = _note(note)
     lane = lane_registry.registry().get(lane_name) if isinstance(lane_name, str) else None
@@ -807,8 +868,8 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
     else:
         if (current.get("mode") or "off") == mode:
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", f"The lane is already {mode}.", why="no_change")
-        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None, "readers": None,
-                 "changedInVersion": version}
+        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None,
+                 "readers": readers_in_use(db, tenant_id) if mode == "shadow" else None, "changedInVersion": version}
     _insert_company(db, user, tenant_id, version, settings, {**lanes, lane.name: entry}, note)
     _audit(db, user, tenant_id, "agent_policy.lane_set", f"agent_lane:{lane.name}",
            {"version": version, "lane": lane.name, "mode": mode, "previousMode": current.get("mode") or "off",
@@ -828,6 +889,7 @@ def set_two_people(db, user: Mapping, tenant_id, amount, note=None) -> dict:
     elif not note:
         raise PolicyRefusal(422, "AGENT_POLICY_NOTE_REQUIRED", "Clearing the two-person limit needs a note of the "
                                                                "reason.", why="clear_without_note")
+    _lock(db, str(tenant_id))  # a run that decided under the old amount and holds this shared posts first (AG-26)
     before = approval_limit(db, tenant_id)
     if before == limit:
         raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "That is the limit already saved.", why="no_change")
