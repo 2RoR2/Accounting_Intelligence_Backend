@@ -9,7 +9,7 @@ content revision, validation, set-aside, the reviewer who is not the submitter, 
 - ``document.approve_under_policy`` (status) ``_decide_document_review`` with ``approved``.
 - ``document.post_bill``          (ledger)  standardise, then ``_post_scanned_record``.
 - ``document.approve_and_post``   (ledger)  approve, standardise and post in one transaction, as the local admin who
-  approves. Never an agent.
+  approves. Never an agent; the Bills agent may only propose it (AG-28).
 
 The two ledger actions show the journal before anything is written: ``plan`` runs the same steps in a savepoint that
 is always rolled back and returns the journal and its hash (the posting preview's ``planHash``). The runner compares
@@ -86,6 +86,12 @@ def _never_an_agent(actor: Mapping) -> None:
     if actor.get("role") == AGENT_ROLE:
         raise RunnerRefusal(403, "AGENT_ACTION_NEVER_AN_AGENT", "An agent cannot approve and post.",
                             why="approve_and_post_by_agent")
+
+
+def _may_ask(actor: Mapping) -> bool:
+    """The Bills agent may put this proposal in a local admin's queue (AG-28). It still never approves or runs it:
+    ``run_approve_and_post`` refuses every agent, and the policy keeps the action at tier 3."""
+    return actor.get("role") == AGENT_ROLE and actor.get("agent_key") == "bills"
 
 
 def _lock_bill(db, actor: Mapping, document_id) -> Mapping:
@@ -258,7 +264,8 @@ def _simulate_approval(db, actor: Mapping, args: ApproveAndPostArgs) -> None:
 
 
 def plan_approve_and_post(db, actor: Mapping, args: Any):
-    _never_an_agent(actor)
+    if not _may_ask(actor):
+        _never_an_agent(actor)
     try:
         _lock_bill(db, actor, args.documentId)
 
