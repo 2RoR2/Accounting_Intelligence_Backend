@@ -1,5 +1,6 @@
 """The platform hold (plan 15.5 rule 4, 9.2 RBAC-03; docs/specs/RBAC-03.md).
 
+GET  /api/agents/policy/platform/lanes                  configured mode counts and platform holds    (Super Admin)
 GET  /api/agents/policy/platform/holds                  the holds, newest first, in force or lifted   (Super Admin)
 POST /api/agents/policy/platform/holds                  place a hold on one company or on all, reason (Super Admin)
 POST /api/agents/policy/platform/holds/lift            lift one hold by its id, with a reason        (Super Admin)
@@ -22,11 +23,13 @@ import uuid
 from collections.abc import Mapping
 from typing import Annotated, Literal
 
+import psycopg
 from fastapi import Body, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from main import connect, require_workspace_user
 from security.refusals import refuse, request_id
+from services.agents import lanes as lane_registry
 from services.agents import policy
 from services.agents.policy_store import PolicyRefusal
 
@@ -161,13 +164,50 @@ def lift(db, user: Mapping, hold_id, reason, request: str | None = None) -> dict
 
 def holds(db, limit: int = LIST_LIMIT) -> list[dict]:
     rows = db.execute("""SELECT h.*, t.name AS company_name, l.id AS lifted_id, l.actor_id AS lifted_by,
-                                l.created_at AS lifted_at, l.reason AS lift_reason
+                                l.created_at AS lifted_at, l.reason AS lift_reason,
+                                placer.name AS placed_by_name, lifter.name AS lifted_by_name
                          FROM platform_holds h
                          LEFT JOIN tenants t ON t.id = h.tenant_id
                          LEFT JOIN platform_holds l ON l.event = 'lifted' AND l.hold_id = h.id
+                         LEFT JOIN users placer ON placer.id = h.actor_id
+                         LEFT JOIN users lifter ON lifter.id = l.actor_id
                          WHERE h.event = 'placed'
                          ORDER BY h.created_at DESC, h.id DESC LIMIT %s""", (limit,)).fetchall()
-    return [_hold_json(row) for row in rows]
+    return [{**_hold_json(row), "placedByName": row["placed_by_name"], "liftedByName": row["lifted_by_name"]}
+            for row in rows]
+
+
+def platform_lanes(db) -> list[dict]:
+    """Read configured modes and holds in one snapshot, independent of execution stops."""
+    rows = db.execute("""
+        WITH active_policy AS (
+            SELECT DISTINCT ON (tenant_id) tenant_id, lanes
+            FROM autonomy_policies WHERE effective_from <= now()
+            ORDER BY tenant_id, version DESC
+        ), held AS (
+            SELECT DISTINCT h.tenant_id FROM platform_holds h
+            WHERE h.event = 'placed' AND NOT EXISTS (
+                SELECT 1 FROM platform_holds l WHERE l.event = 'lifted' AND l.hold_id = h.id
+            )
+        )
+        SELECT t.id, t.name, p.lanes,
+               (h.tenant_id IS NOT NULL OR EXISTS (SELECT 1 FROM held WHERE tenant_id IS NULL)) AS held
+        FROM tenants t
+        LEFT JOIN active_policy p ON p.tenant_id = t.id
+        LEFT JOIN held h ON h.tenant_id = t.id
+        WHERE t.status = 'active' ORDER BY t.name, t.id
+    """).fetchall()
+    definitions = lane_registry.registry()
+    items = []
+    for row in rows:
+        counts = {"off": 0, "shadow": 0, "live": 0}
+        configured = row["lanes"] or {}
+        for name in definitions:
+            mode = (configured.get(name) or {}).get("mode") or "off"
+            counts[mode] += 1
+        items.append({"tenantId": str(row["id"]), "companyName": row["name"], "held": row["held"],
+                      "lanes": counts})
+    return items
 
 
 # ------------------------------------------------------------------------------------------------ the routes
@@ -198,6 +238,15 @@ def _run(request: Request, work):
         raise refuse(request, exc.status, exc.code, exc.message, why=exc.why) from None
 
 
+def list_platform_lanes(request: Request):
+    _platform_admin(request)
+    try:
+        return _run(request, lambda db: {"items": platform_lanes(db)})
+    except psycopg.Error:
+        raise refuse(request, 503, "AGENT_POLICY_UNAVAILABLE", "Platform lane status is unavailable.",
+                     why="platform_lanes_unreadable") from None
+
+
 def list_platform_holds(request: Request):
     _platform_admin(request)
     return _run(request, lambda db: {"items": holds(db)})
@@ -218,6 +267,7 @@ def lift_platform_hold(request: Request, data: JsonBody = None):
 
 
 def register(router, handlers):
+    router.add_api_route("/api/agents/policy/platform/lanes", list_platform_lanes, methods=["GET"])
     router.add_api_route("/api/agents/policy/platform/holds", list_platform_holds, methods=["GET"])
     router.add_api_route("/api/agents/policy/platform/holds", place_platform_hold, methods=["POST"])
     router.add_api_route("/api/agents/policy/platform/holds/lift", lift_platform_hold, methods=["POST"])
