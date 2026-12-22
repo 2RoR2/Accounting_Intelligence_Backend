@@ -312,9 +312,12 @@ def working_days_after(day: date, today: date) -> int:
 
 def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
     """The daily review batch (5.10). A day before today with tier 2 items executed live needs a closed batch: with
-    no batch row at all it is missing; with an open one it is overdue after ``lapse_days`` working days."""
-    today = db.execute("SELECT (COALESCE(%s::timestamptz, clock_timestamp()) AT TIME ZONE %s)::date AS today",
-                       (at, ZONE)).fetchone()["today"]
+    no batch row at all it is missing from 12:00 on the next calendar day (AG-26: the batch job starts at 08:00, so a
+    day counted from midnight stopped every lane each morning); with an open one it is overdue after ``lapse_days``
+    working days. ``unreviewedDays`` lists the day from midnight."""
+    clock = db.execute("""SELECT local::date AS today, (local - interval '12 hours')::date AS due_before
+        FROM (SELECT %s::timestamptz AT TIME ZONE %s AS local) moment""", (at or _clock(db), ZONE)).fetchone()
+    today = clock["today"]
     rows = db.execute("""
         WITH days AS (
             SELECT DISTINCT (e.created_at AT TIME ZONE %(zone)s)::date AS day
@@ -325,7 +328,7 @@ def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
         LEFT JOIN agent_review_batches b ON b.tenant_id = %(tenant)s AND b.batch_date = d.day
         WHERE d.day < %(today)s AND b.status IS DISTINCT FROM 'closed'
         ORDER BY d.day""", {"zone": ZONE, "tenant": tenant_id, "today": today}).fetchall()
-    missing = [row["day"] for row in rows if row["status"] is None]
+    missing = [row["day"] for row in rows if row["status"] is None and row["day"] < clock["due_before"]]
     overdue = [row["day"] for row in rows if row["status"] == "open"
                and working_days_after(row["day"], today) >= lapse_days]
     return {"missing": bool(missing), "overdue": bool(overdue), "today": today.isoformat(),
