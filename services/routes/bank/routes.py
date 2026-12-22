@@ -804,6 +804,8 @@ def post_bank_payment(transaction_id: str, request: Request, data: BankPaymentIn
 
 
 def match_bank_transaction_many(transaction_id: str, data: BankMatchManyInput, request: Request):
+    from services.agents.playbooks import bank_payments
+
     user = require_workspace_user(request, {"local_admin", "accountant"})
     tenant_id = user["tenant_id"]
     transaction_id = _uuid_or_422(transaction_id, "transaction id")
@@ -840,7 +842,7 @@ def match_bank_transaction_many(transaction_id: str, data: BankMatchManyInput, r
             for record in records:
                 if not direction_matches(record["category"], bank["direction"]):
                     raise HTTPException(422, "Money-in transactions must match receivables; money-out transactions must match payables.")
-                record_settlement_allocation(db, user, settlement_id, record["id"], allocations[record["id"]])
+                made = record_settlement_allocation(db, user, settlement_id, record["id"], allocations[record["id"]])
             status = bank["status"]
             if remaining == 0:
                 status = "matched"
@@ -849,6 +851,7 @@ def match_bank_transaction_many(transaction_id: str, data: BankMatchManyInput, r
                         {"settlementId": settlement_id, "allocated": money(total), "remaining": money(remaining),
                          "allocations": [{"recordId": record_id, "amount": money(amount)}
                                          for record_id, amount in allocations.items()]})
+            bank_payments.queue(db, tenant_id, transaction_id, made["id"], created_by=user["id"])
     except RaiseException as error:
         raise HTTPException(409, error.diag.message_primary) from error
     return {"settlementId": str(settlement_id), "allocated": money(total), "remaining": money(remaining),
@@ -920,7 +923,12 @@ def decide_match(db, user, data: BankMatchDecisionInput):
     The company is the actor's. The caller applies the role rule; this applies the input rules again, and keeps the
     one rule that is about posting: only a local admin posts the payment with the match (``postPayment``).
     """
+    from services.agents import policy_store
+    from services.agents.playbooks import bank_payments
+
     candidate_id = _decision_checks(user, data)
+    if data.decision == "reversed":
+        policy_store.undo_match(db, user["tenant_id"])
     if data.decision == "confirmed":
         lock_confirm_lines(db, user["tenant_id"], candidate_id)  # before any of them alone: two confirmations can meet
     candidate = db.execute("""SELECT b.id bank_transaction_id,c.record_id,b.direction,b.posted_date,b.signed_amount_decimal,b.currency,
@@ -1028,6 +1036,8 @@ def decide_match(db, user, data: BankMatchDecisionInput):
               "decision": row["decision"], "createdAt": str(row["confirmed_at"]), "settlementId": settlement_id}
     if data.postPayment:
         result.update(alreadyConfirmed=False, payment=payment)
+    elif data.decision == "confirmed":
+        bank_payments.queue(db, user["tenant_id"], candidate["bank_transaction_id"], row["id"], created_by=user["id"])
     return result
 
 def decide_reconciliation_candidate(candidate_id: str, data: BankMatchDecisionInput, request: Request):

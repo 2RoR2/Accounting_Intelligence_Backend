@@ -228,7 +228,7 @@ def test_every_lane_is_off_by_default_so_everything_is_tier_3():
     # AG-05 shipped no lane file; AG-15 and AG-28 add the first two. A registered lane is still off until a local admin
     # confirms it, so with no company settings (an empty ``lanes``) its action stays at tier 3.
     shipped = lane_registry.registry()
-    assert set(shipped) == {"bank.match.reference", "bill.prepare"}
+    assert set(shipped) == {"bank.match.reference", "bank.payment", "bill.prepare"}
     no_settings = {**snap(lanes={}), "definitions": shipped}
     bank_match = SimpleNamespace(name="bank.confirm_match", effect_class="status")
     decision = policy.decide(bank_match, facts(bank_reference_match=True), no_settings)

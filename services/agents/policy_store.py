@@ -73,6 +73,7 @@ READERS_DAYS = 30
 HOLD_LOCK = "platform_holds"
 STOP_LOCK = "agent_stops:"
 POLICY_LOCK = "autonomy_policies:"
+SOURCE_LOCK = "bank_payment_sources:"
 # The one order of the agents' advisory locks (docs/specs/AG-38.md, "The lock order"). A transaction takes the ones it
 # needs from left to right and never goes back, so two of them cannot wait for each other:
 #   the platform hold, the company's stops, its policy versions, its review batch, one action, its agent log;
@@ -81,7 +82,7 @@ POLICY_LOCK = "autonomy_policies:"
 # third shared too (``share_policy``, AG-42); a save of the settings or a lane takes it exclusive. A job's own lock
 # (``agent_bank_shadow:`` and the like) comes after the first two and before the action. The payee check's lock
 # (``payee_check:``, SEC-06) comes after the document's row, and nothing that holds it takes one of these.
-LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, "agent_batch:", "agent_action:", "agent_log:")
+LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, SOURCE_LOCK, "agent_batch:", "agent_action:", "agent_log:")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
 STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
 
@@ -563,6 +564,17 @@ def share_policy(db, tenant_id) -> None:
     transaction ends. The settings, the lane and its owner that the run posts under cannot be replaced before it
     commits: a save waits for the run, and a save that came first is read by it (AG-42)."""
     db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (POLICY_LOCK + str(tenant_id),))
+
+
+def share_sources(db, tenant_id) -> None:
+    """What the payment job takes before it asks who made a match (AG-26), shared and kept until the transaction ends."""
+    db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (SOURCE_LOCK + str(tenant_id),))
+
+
+def undo_match(db, tenant_id) -> None:
+    """What a person's undo of a match takes first, before any record. It waits for a payment that has read the
+    matches already, and a payment after it sees the undo (AG-26)."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (SOURCE_LOCK + str(tenant_id),))
 
 
 def lane_owner(db, tenant_id, lane: str) -> str | None:
