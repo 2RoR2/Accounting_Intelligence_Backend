@@ -36,22 +36,24 @@ def workspace():
     try:
         with connect() as db:
             db.execute('''
-              CREATE TABLE documents(id uuid PRIMARY KEY,tenant_id uuid,owner_id uuid,assigned_to uuid,kind text,category text,status text,content_revision int,page_count int,document_code text,updated_at timestamptz,excluded_at timestamptz);
-              CREATE TABLE raw_extractions(id uuid PRIMARY KEY,document_id uuid,raw_json jsonb,is_current bool,run_number int);
+              CREATE TABLE documents(id uuid PRIMARY KEY,tenant_id uuid,owner_id uuid,assigned_to uuid,kind text,category text,status text,content_revision int,page_count int,document_code text,updated_at timestamptz,excluded_at timestamptz,file_hash_sha256 text);
+              CREATE TABLE raw_extractions(id uuid PRIMARY KEY,document_id uuid,raw_json jsonb,is_current bool,run_number int,service_run_id text);
               CREATE TABLE field_predictions(id uuid DEFAULT gen_random_uuid(),document_id uuid,extraction_id uuid,field_key text,field_label text,current_value text,normalized_value text,raw_value text,extraction_state text,resolution text,evidence jsonb,candidates jsonb,corrected_by uuid,corrected_at timestamptz);
               CREATE TABLE line_items(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),document_id uuid,extraction_id uuid,line_number int,description text,quantity numeric(14,3),unit_price numeric(14,4),amount numeric(14,2),field_states jsonb,evidence jsonb,candidates jsonb, UNIQUE(extraction_id,line_number));
               CREATE TABLE line_item_corrections(line_item_id uuid,document_id uuid,field_key text,old_value text,new_value text,corrected_by uuid,corrected_at timestamptz DEFAULT now());
               CREATE TABLE audit_logs(tenant_id uuid,user_id uuid,user_name text,role text,action text,resource text,details text,created_at timestamptz DEFAULT now());
-              CREATE TABLE vendors(id uuid DEFAULT gen_random_uuid(),tenant_id uuid,vendor_name text,is_active bool NOT NULL DEFAULT true);
+              CREATE TABLE vendors(id uuid DEFAULT gen_random_uuid(),tenant_id uuid,vendor_name text,is_active bool NOT NULL DEFAULT true,created_at timestamptz DEFAULT now());
               CREATE TABLE ai_supplier_memory(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid,observed_name text,normalized_name text,vendor_id uuid,approved_count int NOT NULL DEFAULT 1,status text NOT NULL DEFAULT 'active',source_document_id uuid,last_approved_by uuid,created_at timestamptz DEFAULT now(),last_approved_at timestamptz DEFAULT now(),UNIQUE(tenant_id,normalized_name));
               CREATE TABLE exceptions(id uuid DEFAULT gen_random_uuid(),document_id uuid,tenant_id uuid,type text,status text DEFAULT 'open',severity text,message text,note text,created_at timestamptz DEFAULT now(),resolved_at timestamptz);
               CREATE TABLE validation_results(document_id uuid,tenant_id uuid,content_revision int,rule_id text,rule_source text,rule_version text,document_type text,status text,severity text,field_key text,actual_value text,expected_value text,difference numeric,prevents_approval bool,requires_review bool,message text);
               CREATE TABLE validation_rules(tenant_id uuid,require_supplier bool,require_invoice_number_for_invoice bool,require_reference_for_bill bool,require_receipt_identifier bool);
               CREATE TABLE review_submissions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),document_id uuid,tenant_id uuid,submitted_by uuid,decision text,note text,content_revision int,created_at timestamptz DEFAULT now());
               CREATE TABLE review_decisions(id uuid DEFAULT gen_random_uuid(),submission_id uuid,document_id uuid,tenant_id uuid,reviewed_by uuid,decision text,note text,approved_content_revision int,reviewed_at timestamptz DEFAULT now());
-              CREATE TABLE users(id uuid,tenant_id uuid,role text);
+              CREATE TABLE users(id uuid,tenant_id uuid,role text,name text);
+              CREATE TABLE workspace_settings(tenant_id uuid,timezone text);
+              CREATE TABLE field_corrections(field_prediction_id uuid,corrected_by uuid,corrected_at timestamptz DEFAULT now());
               CREATE TABLE notifications(tenant_id uuid,user_id uuid,type text,title text,message text,resource text);
-              CREATE TABLE standardised_records(id uuid DEFAULT gen_random_uuid(),document_id uuid,tenant_id uuid,category text,vendor_id uuid,vendor_match_confidence numeric,supplier_name text,invoice_number text,reference_number text,buyer_name text,invoice_date date,due_date date,currency text,total_amount numeric,subtotal numeric,tax_amount numeric,discount numeric,validation_status text,snapshot jsonb,created_by uuid,created_at timestamptz DEFAULT now());
+              CREATE TABLE standardised_records(id uuid DEFAULT gen_random_uuid(),document_id uuid,tenant_id uuid,category text,vendor_id uuid,vendor_match_confidence numeric,supplier_name text,invoice_number text,reference_number text,buyer_name text,invoice_date date,due_date date,currency text,total_amount numeric,subtotal numeric,tax_amount numeric,discount numeric,validation_status text,snapshot jsonb,created_by uuid,created_at timestamptz DEFAULT now(),is_current bool DEFAULT true);
               -- Columns the duplicate-reference read uses (validation/documents/references.py invoice_references).
               ALTER TABLE documents ADD COLUMN uploaded_at timestamptz DEFAULT now();
               ALTER TABLE standardised_records ADD COLUMN record_code text, ADD COLUMN revision_number int DEFAULT 1;
