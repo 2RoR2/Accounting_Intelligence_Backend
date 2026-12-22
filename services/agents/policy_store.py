@@ -15,7 +15,8 @@ settings and lanes, the stop switch and pauses, the review-batch state, and the 
 - **The readers a lane was confirmed with** (AG-38): confirming a lane live records the readers in use, those that
   read the company's documents of the last ``READERS_DAYS`` days, in the lane's entry (``readers``). The fact
   ``model_unchanged`` compares a document's readers with them (``settings.confirmedModels`` in the snapshot the facts
-  read): the readers every live lane of the action was confirmed with.
+  read): the readers every live lane of the action was confirmed with. A lane switched to shadow records them too, and
+  they are used only while no lane of the action is live (AG-26).
 - **A stop and an agent's run are taken one after the other** (AG-38): a pause, and switching a lane off, take the
   company's stop lock; placing a platform hold takes the hold lock; ``stopped()`` reads the stops under both, shared.
   An action an agent runs after a stop is refused, and a stop set while an agent's run is in progress waits for that
@@ -477,12 +478,14 @@ def readers_in_use(db, tenant_id, days: int = READERS_DAYS) -> list[str]:
 def confirmed_readers(snap: Mapping, action_name: str) -> list[str] | None:
     """The readers every live lane of the action was confirmed with, or None when one names none (deny by default:
     a document then fails ``model_unchanged``). One list of facts serves all of an action's lanes, so a reader passes
-    only if each live lane was confirmed with it."""
+    only if each live lane was confirmed with it.
+
+    With no live lane for the action, the readers its lanes in shadow were switched to shadow with (AG-26): without
+    them a lane in shadow could never collect evidence. It cannot run anything: ``lane_on`` fails for each of them."""
+    entries = [snap["lanes"].get(name) or {} for name, lane in snap["definitions"].items() if lane.action == action_name]
     found = []
-    for name, lane in snap["definitions"].items():
-        entry = snap["lanes"].get(name) or {}
-        if lane.action != action_name or entry.get("mode") != "live":
-            continue
+    for entry in ([entry for entry in entries if entry.get("mode") == "live"]
+                  or [entry for entry in entries if entry.get("mode") == "shadow"]):
         readers = entry.get("readers")
         if not isinstance(readers, list) or not readers or not all(isinstance(item, str) and item for item in readers):
             return None
@@ -802,7 +805,8 @@ def _effect_class(action_name: str) -> str:
 
 def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, note=None) -> dict:
     """A local admin switches a lane off, to shadow, or live. Live needs ``confirm`` equal to the lane's figures now;
-    the admin who confirms becomes its owner. Switching off or to shadow clears the owner and the confirmation."""
+    the admin who confirms becomes its owner. Switching off or to shadow clears the owner and the confirmation; to
+    shadow, it stores the readers in use, which the lane's evidence then belongs to."""
     _require(user, ADMIN_ROLES, "switch a lane")
     note = _note(note)
     lane = lane_registry.registry().get(lane_name) if isinstance(lane_name, str) else None
@@ -849,8 +853,8 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
     else:
         if (current.get("mode") or "off") == mode:
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", f"The lane is already {mode}.", why="no_change")
-        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None, "readers": None,
-                 "changedInVersion": version}
+        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None,
+                 "readers": readers_in_use(db, tenant_id) if mode == "shadow" else None, "changedInVersion": version}
     _insert_company(db, user, tenant_id, version, settings, {**lanes, lane.name: entry}, note)
     _audit(db, user, tenant_id, "agent_policy.lane_set", f"agent_lane:{lane.name}",
            {"version": version, "lane": lane.name, "mode": mode, "previousMode": current.get("mode") or "off",

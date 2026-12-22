@@ -15,7 +15,8 @@ live section only; the replay section carries no gate.
 The numbers, for counted outcomes only (a person's decision made after the proposal):
 - ``decided``: outcomes; ``agreed``: those where the person did what the agent proposed;
 - ``agreementRate``: agreed / decided (4 decimal places, ``null`` with nothing decided);
-- ``wouldBeAutomatic``: outcomes where a lane would have acted (the policy gave tier 1 or 2);
+- ``wouldBeAutomatic``: outcomes where a lane would have acted (it gave tier 1 or 2, or only its shadow mode kept the
+  action with a person);
 - ``wouldBeAutomaticErrors``: of those, the ones where the person decided differently;
 - ``coverage``: wouldBeAutomatic / decided, the share of the work a lane would have taken.
 
