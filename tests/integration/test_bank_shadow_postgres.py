@@ -34,7 +34,7 @@ from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest f
 )
 
 pytestmark = pytest.mark.runtime_defaults
-UNIQUE_LANE = "bank.match.unique"
+UNIQUE_LANE = "bank.match.ag11_test"  # not AG-25's bank.match.unique, which has facts of its own
 TEST_LANES = lane_registry.build([Lane(UNIQUE_LANE, "bank.confirm_match", "tier1", facts=("bank_unique_match",),
                                        description="AG-11 test lane")], {"bank.confirm_match": "status"})
 UNCHANGED = ("reconciliation_candidates", "reconciliation_decisions", "settlements", "settlement_allocations",
