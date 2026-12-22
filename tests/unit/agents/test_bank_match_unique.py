@@ -187,3 +187,29 @@ def test_a_search_too_large_to_finish_is_not_an_answer():
 ])
 def test_a_document_number_in_a_line(text, number, names):
     assert facts.names_number(text, facts.number_marks(number)) is names
+
+
+# ------------------------------------------------------------------------------------------------ the replay's scorer
+
+@pytest.mark.parametrize("answer, confirmed, result", [
+    ({"A": "100.00"}, {"A": "100.00"}, "correct"),
+    ({"A": "60.00", "B": "40.00"}, {"A": "100.00"}, "wrong"),  # part of the answer
+    ({"A": "100.00"}, {"B": "100.00"}, "wrong"),
+    ({"A": "99.00"}, {"A": "100.00"}, "wrong"),  # the right document, the wrong amount
+    ({}, {"A": "100.00"}, "wrong"),  # a line with no document
+    ({"A": "100.00"}, {}, "left"),
+    ({}, {}, "left"),
+])
+def test_the_replay_counts_only_the_whole_answer_as_correct(answer, confirmed, result):
+    from evaluation.agents.bank_match_replay import score
+    counts = score({"L1": {k: Decimal(v) for k, v in answer.items()}},
+                   {"L1": {k: Decimal(v) for k, v in confirmed.items()}} if confirmed else {})
+    assert (counts["correct"], counts["wrong"]) == (int(result == "correct"), int(result == "wrong"))
+    assert counts["lines"] == 1 and counts["withDocuments"] == int(bool(answer))
+
+
+def test_the_replay_refuses_a_database_that_is_not_on_this_machine():
+    from evaluation.agents.bank_match_replay import main
+    from evaluation.agents.runner import ReplayError
+    with pytest.raises(ReplayError):
+        main(["--admin-url", "postgresql://user@db.example.test/books"])
