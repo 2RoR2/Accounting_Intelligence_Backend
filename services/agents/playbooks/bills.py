@@ -1,6 +1,7 @@
-"""The Bills agent: a shadow proposal for every ready bill (AG-10), and clean bills prepared for one approver (AG-28).
+"""The Bills agent: a shadow proposal for every ready bill (AG-10), clean bills prepared for one approver (AG-28), and
+clean bills of known suppliers posted (AG-16).
 
-Plan 4.5 item 1, 5.5, 5.7, 9.3; docs/specs/AG-10.md and docs/specs/AG-28.md. By default it records what the agent would
+Plan 4.5 item 1, 5.5, 5.7, 9.3; docs/specs/AG-10.md, AG-28.md and AG-16.md. By default it records what the agent would
 do and changes nothing.
 
 For each supplier bill that is ready (read, unedited, waiting to be submitted), the agent stores ONE shadow proposal
@@ -28,9 +29,16 @@ of the lane, the agent also, in the same transaction and with the document locke
 - puts one ``document.approve_and_post`` proposal (tier 3) in the local admin's queue, with the journal, the pages, the
   verified fields and the reasons.
 
-Both are kept or neither is. The agent never approves or posts. The shadow proposal is stored as before, because the
-outcomes and supplier levels (AG-12) are read from it; its evidence says what the agent did, or why it did not
-(``notActed``). A bill the agent does not submit waits for an accountant, as today.
+Both are kept or neither is, and the agent does not approve or post on this path. The shadow proposal is stored as
+before, because the outcomes and supplier levels (AG-12) are read from it; its evidence says what the agent did, or why
+it did not (``notActed``). A bill the agent does not submit waits for an accountant, as today.
+
+**Posting (AG-16).** This path is tried first. When the policy answers ``document.post_bill`` with tier 2 in a lane that
+covers the submission and the approval (``bill.known_supplier``, off for every company until a local admin switches it
+on), the Bills agent submits, the Controls agent approves and the Bills agent posts one journal, in one savepoint. The
+playbook names no lane, so a later lane with the same ``covers`` needs no change here. The facts were read once, with
+the bill's row locked, and each step asks for the stops and caps again (``runner.execute_as_agent``). If a step is
+refused or fails, all three are undone, the reason is kept (``notPosted``) and the bill takes the path above.
 
 With ``AGENTS`` off nothing runs. While the company's stop switch is set or the Bills agent is paused, nothing is
 queued or proposed.
@@ -70,8 +78,8 @@ READY_STATUSES = ("extracted", "exception")  # read and checked, waiting to be s
 SCAN_LIMIT = 200  # documents queued per company per scan; the rest wait for the next scan
 LEDGER_CURRENCY = "MYR"
 
-STEPS = (("submit", "document.submit_for_review"), ("approve", "document.approve_under_policy"),
-         ("post", "document.post_bill"))
+POST_ACTION = "document.post_bill"
+STEPS = (("submit", "document.submit_for_review"), ("approve", "document.approve_under_policy"), ("post", POST_ACTION))
 COMMON_FACTS = ("lane_on", "supplier_known", "fields_verified", "no_flags", "under_limit", "period_open",
                 "not_sampled", "model_unchanged")  # plan 5.5, in its order
 COMPUTED = ("lane_on", "under_limit")  # per lane; the engine works them out for each step
@@ -83,7 +91,8 @@ NO_AGENT_USER = "no_agent_user"
 STOPPED = "stopped"
 AGENTS_OFF = "agents_off"
 
-# Why a bill the lane would let through was not submitted (the shadow proposal's evidence, ``notActed``).
+# Why a bill a lane would let through was not submitted (the shadow proposal's evidence, ``notActed``) or not posted
+# (``notPosted``).
 NO_JOURNAL = "no_journal"  # posting would refuse it, so one approver could not finish it
 SENT_BACK_BEFORE = "sent_back_before"  # a person returned or rejected this document in review
 JOURNAL_DIFFERS = "journal_differs"
@@ -165,10 +174,10 @@ def _proposed(db, tenant_id, document_id, revision: int) -> bool:
     return row is not None
 
 
-def _agent(db, tenant_id) -> Mapping | None:
-    """The company's Bills agent user, if it is active. Never created here: shadow mode writes only agent tables."""
+def _agent(db, tenant_id, key: str = AGENT) -> Mapping | None:
+    """The company's agent user, if it is active. Never created here: shadow mode writes only agent tables."""
     row = db.execute("""SELECT * FROM users WHERE tenant_id=%s AND role='agent' AND agent_key=%s
-        AND status='active'""", (tenant_id, AGENT)).fetchone()
+        AND status='active'""", (tenant_id, key)).fetchone()
     return dict(row) if row else None
 
 
@@ -359,7 +368,7 @@ def build(db, tenant_id, document: Mapping, snap: Mapping | None) -> dict:
     amount = _money(values.get("total"))
     inputs = {"documentId": document_id, "contentRevision": revision, "agent_key": AGENT,
               "amount": None if amount is None else f"{amount:.2f}", "date": _day(values.get("date")),
-              "currency": values.get("currency")}
+              "currency": values.get("currency"), "accountId": account["accountId"] if account else None}
     steps = decide_steps(db, tenant_id, inputs, snap, account)
     # The readers the live lane was confirmed with (AG-38), so model_unchanged here is the lane's own answer.
     reader_snap = policy_store._facts_snapshot(snap, bill_prepare.ACTION) if snap else snap
@@ -389,15 +398,25 @@ def chain_tier(steps) -> str:
     return max((step["tier"] for step in steps), key=lambda tier: policy.RANK[tier])
 
 
-# ------------------------------------------------------------------------------------------------ acting (AG-28)
+# ------------------------------------------------------------------------------------------------ acting
 
 class _NotActed(Exception):
-    """The bill cannot be prepared for one approver: everything written for it is rolled back."""
+    """The bill cannot be posted, or prepared for one approver: everything written for it is rolled back."""
 
 
 def _lane_live(snap: Mapping | None) -> bool:
-    lane = (snap or {}).get("definitions", {}).get(bill_prepare.NAME)
-    return lane is not None and policy.lane_status(lane, snap)[0]
+    """Whether any lane that could act on a bill, by submitting or by posting it, is live."""
+    return any(policy.lane_status(lane, snap)[0] for lane in (snap or {}).get("definitions", {}).values()
+               if lane.action in (bill_prepare.ACTION, POST_ACTION))
+
+
+def _posting_lane(step: Mapping, snap: Mapping | None):
+    """The lane that lets the agents post this bill: tier 2, under a policy row, and covering the two steps before the
+    posting. None when there is none."""
+    lane = (snap or {}).get("definitions", {}).get(step["lane"])
+    if step["tier"] != "tier2" or not step["policy"] or lane is None or lane.action != POST_ACTION:
+        return None
+    return lane if set(dict(lane.covers)) == {name for _step, name in STEPS if name != POST_ACTION} else None
 
 
 def runnable(step: Mapping) -> bool:
@@ -428,14 +447,61 @@ def verified_fields(document: Mapping, fields) -> list[dict]:
     return out
 
 
-def _act(db, tenant_id, agent: Mapping, document: Mapping, proposal: Mapping, evidence: Mapping, run_id) -> dict:
-    """Submit the bill as the agent and ask a local admin to approve and post it. Raises when either cannot be done."""
-    from services.agents import runner
-    submit = proposal["steps"][0]
+def _check_for_people(db, tenant_id, document: Mapping, proposal: Mapping) -> None:
+    """What only a person may take further, whichever lane would act."""
     if not proposal["planHash"]:
         raise _NotActed(NO_JOURNAL)
     if _sent_back(db, tenant_id, document["id"]):
         raise _NotActed(SENT_BACK_BEFORE)
+
+
+def _post(db, tenant_id, agent: Mapping, document: Mapping, proposal: Mapping, evidence: Mapping, run_id,
+          lane) -> dict:
+    """Submit, approve and post the bill, each step by its own agent. Raises when any of them cannot be done. The three
+    rows are stored first: a covered step runs only beside its own posting, still pending."""
+    from services.agents import runner
+    _check_for_people(db, tenant_id, document, proposal)
+    registry, plan = default_registry(), proposal["journal"]
+    [posting] = [step for step in proposal["steps"] if step["action"] == POST_ACTION]
+    decided = policy.Decision(tier=posting["tier"], lane=posting["lane"], reasons=tuple(posting["reasons"]),
+                              lane_owner_id=posting["laneOwnerId"], policy=posting["policy"])
+    rows = []
+    for step in proposal["steps"]:
+        action, last = registry.action(step["action"]), step is posting
+        actor = agent if last else _agent(db, tenant_id, dict(lane.covers)[step["action"]])
+        if action is None or actor is None:
+            raise _NotActed(f"{step['action']}:unavailable")
+        decision = decided if last else policy.cover(decided, lane, action)
+        rows.append((actor, ledger.append_action(
+            db, actor, action=action.name, effect_class=action.effect_class, tier=decision.tier, mode=LIVE,
+            subject=(SUBJECT, str(document["id"])), arguments=step["arguments"],
+            # The journal is what the daily caps read the amount from, and what the posting has to match.
+            proposal={"documentId": str(document["id"]), "journalDate": plan["journalDate"],
+                      "lines": plan["lines"]} if last else None,
+            plan_hash=proposal["planHash"] if last else None,
+            evidence={**evidence, **({"facts": proposal["facts"], "supplier": proposal["supplier"],
+                                      "account": proposal["account"]} if last else {})},
+            lane=decision.lane, lane_owner_id=decision.lane_owner_id, reasons=decision.reasons,
+            policy=decision.policy, run_id=run_id)))
+    for actor, row in rows:
+        try:
+            done = runner.execute_as_agent(db, actor, row["id"])
+        except runner.RunnerRefusal as refused:
+            raise _NotActed(f"{row['action']}:refused:{refused.code}") from None
+        if done.status != "executed":
+            raise _NotActed(f"{row['action']}:failed:{done.error_code}")
+    submitted, approved, posted = (str(row["id"]) for _actor, row in rows)
+    return {"submitActionId": submitted, "approveActionId": approved, "postActionId": posted,
+            "journalId": str(done.result["journalId"])}
+
+
+def _act(db, tenant_id, agent: Mapping, document: Mapping, proposal: Mapping, evidence: Mapping, run_id,
+         not_posted: str | None) -> dict:
+    """Submit the bill as the agent and ask a local admin to approve and post it. Raises when either cannot be done.
+    ``not_posted``: why the agents tried to post it and could not."""
+    from services.agents import runner
+    submit = proposal["steps"][0]
+    _check_for_people(db, tenant_id, document, proposal)
     current = suppliers.current_fields(db, tenant_id, document["id"])
     fields, amount = verified_fields(document, current), _money(_values(current).get("total"))
     if amount is None or amount <= 0:  # it could not be counted against the daily total
@@ -459,20 +525,19 @@ def _act(db, tenant_id, agent: Mapping, document: Mapping, proposal: Mapping, ev
                                            "pageCount": document["page_count"],
                                            "file": f"/api/documents/{document['id']}/file"},
                   "fields": fields, "facts": proposal["facts"], "submittedBecause": list(submit["reasons"]),
+                  "notPostedBecause": [not_posted] if not_posted else list(proposal["steps"][-1]["reasons"]),
                   "supplier": proposal["supplier"], "account": account, "submitActionId": str(row["id"])})
     if ask["plan_hash"] != proposal["planHash"]:
         raise _NotActed(JOURNAL_DIFFERS)
     return {"submitActionId": str(row["id"]), "approvalActionId": str(ask["id"])}
 
 
-def _try_to_act(db, tenant_id, agent, document, proposal, evidence, run_id) -> tuple[dict | None, str | None]:
-    """(what was done, or None; why not, or None). When it is not done, its savepoint leaves nothing behind."""
+def _attempt(db, tenant_id, document: Mapping, work) -> tuple[dict | None, str | None]:
+    """(what ``work`` did, or None; why not, or None). When it is not done, its savepoint leaves nothing behind."""
     from services.agents import runner
-    if not runnable(proposal["steps"][0]):
-        return None, None
     try:
         with db.transaction():
-            return _act(db, tenant_id, agent, document, proposal, evidence, run_id), None
+            return work(), None
     except _NotActed as why:
         reason = str(why)
     except runner.RunnerRefusal as refused:
@@ -500,8 +565,11 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
     """Store the one shadow proposal for this document and revision, in the caller's transaction. Safe to run again:
     a second call for the same revision stores nothing. Returns what it did.
 
-    The locks follow ``policy_store.LOCK_ORDER``: the stops, this job's own, the agent log, then the bill's row."""
+    The locks follow ``policy_store.LOCK_ORDER``: the stops, the policy, this job's own, the agent log, then the bill's
+    row. The policy's is shared and taken for every bill: whether a lane is live is not known yet, and a lock that comes
+    earlier in the order cannot be taken later."""
     policy_store.share_stops(db, tenant_id)
+    policy_store.share_policy(db, tenant_id)
     _lock(db, tenant_id, document_id)
     if _stopped(db, tenant_id):
         return {"status": STOPPED}
@@ -519,7 +587,7 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
         # policy and today's usage are read afresh under the lock every decision is written under.
         ledger.lock(db, tenant_id)
         snap = _snapshot(db, tenant_id)
-        # No person edits the bill between the facts and the submission.
+        # No person edits the bill between the facts and the last step.
         db.execute("SELECT id FROM documents WHERE id=%s AND tenant_id=%s FOR UPDATE", (str(document_id), tenant_id))
         document = _eligible(db, tenant_id, document_id, revision)
         if document is None:
@@ -532,7 +600,14 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
     steps = proposal["steps"]
     evidence = {"trigger": TRIGGER, "jobId": str(job_id) if job_id else None, "modelCalls": 0,
                 "supplierPostedBills": proposal["supplier"]["postedBills"]}  # modelCalls as AG-11 records it
-    acted, why_not = _try_to_act(db, tenant_id, agent, document, proposal, evidence, run["id"])
+    args = (db, tenant_id, agent, document, proposal, evidence, run["id"])
+    posted = acted = not_posted = why_not = None
+    lane = _posting_lane(steps[-1], snap)
+    if lane is not None:
+        posted, not_posted = _attempt(db, tenant_id, document, lambda: _post(*args, lane))
+    if not posted and runnable(steps[0]):
+        acted, why_not = _attempt(db, tenant_id, document, lambda: _act(*args, not_posted))
+    acted = posted or acted
     if acted:
         db.execute("UPDATE agent_runs SET mode=%s WHERE id=%s AND tenant_id=%s", (LIVE, run["id"], tenant_id))
     ref = next((step["policy"] for step in steps if step["policy"]), None)
@@ -540,12 +615,13 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
         db, agent, action=ACTION, effect_class=EFFECT_CLASS, tier=chain_tier(steps), mode=MODE,
         subject=(SUBJECT, str(document_id)),
         arguments={"documentId": str(document_id), "contentRevision": int(revision)}, proposal=proposal,
-        evidence={**evidence, **({"acted": acted} if acted else {}), **({"notActed": why_not} if why_not else {})},
+        evidence={**evidence, **({"acted": acted} if acted else {}), **({"notActed": why_not} if why_not else {}),
+                  **({"notPosted": not_posted} if not_posted else {})},
         lane=None, reasons=[f"{step['step']}:{step['tier']}" + (f":{step['lane']}" if step["lane"] else "")
                             for step in steps],
         policy=ref, run_id=run["id"], plan_hash=proposal["planHash"])
     return {"status": "proposed", "actionId": str(row["id"]), "runId": str(run["id"]), "tier": row["tier"],
-            **({"submitted": True, **acted} if acted else {})}
+            **({"submitted": True, **acted} if acted else {}), **({"posted": True} if posted else {})}
 
 
 def _connect():

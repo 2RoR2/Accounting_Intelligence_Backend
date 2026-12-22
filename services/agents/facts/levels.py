@@ -5,6 +5,10 @@ Passes when the document links to an active supplier whose stored level for ``do
 ``services/agents/levels.py``), and the agent proposes the same account now: ``accountId`` in the inputs is the one
 account those 3 bills were posted to.
 
+The stored level changes once a night. So when it passes, the level is worked out again from the recorded outcomes and
+today's step-downs (``levels.fresh``, AG-16): a supplier flagged, reversed or edited a minute ago fails now. Both must
+pass, so the second look can only stop an action.
+
 Same form as the other facts (``fact(ctx) -> bool``, ``ctx`` a ``FactContext``, the document in
 ``ctx.inputs["documentId"]``). Deny by default: a missing document, no linked supplier, no stored level, an
 unreadable source, or no ``accountId`` in the inputs fails the fact. Nothing here writes; the nightly job keeps the
@@ -60,6 +64,9 @@ def result(db, tenant_id, inputs) -> dict:
             history = levels.bill_outcomes(db, tenant_id, evidence).get(str(vendor["id"]), [])
             if levels.qualifying_account(history) != str(account):
                 return _result([ACCOUNT_DIFFERS], supplierId=str(vendor["id"]))
+            now, why = levels.fresh(db, tenant_id, vendor, history, evidence)  # last: it reads the company's documents
+            if now < levels.QUALIFIED:
+                return _result([LEVEL_TOO_LOW], supplierId=str(vendor["id"]), reason=why)
             return _result([], supplierId=str(vendor["id"]), reason=stored["reason"])
     except Exception:  # an unreadable source is a failed fact, never a pass
         log.warning("supplier_level: the level could not be read", exc_info=True)

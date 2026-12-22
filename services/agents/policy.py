@@ -236,6 +236,20 @@ def _text(name: str, ok: bool, detail: str | None) -> str:
     return f"{'passed' if ok else 'failed'}:{name}{f':{detail}' if detail and not ok else ''}"
 
 
+def cover(decision: Decision, lane, action) -> Decision:
+    """The decision for a step that ``lane`` covers, from the passed tier 2 ``decision`` for the lane's own action
+    (AG-16): tier 1, in the same lane, under the same owner and policy version. Raises ValueError for anything else, so
+    a caller can never make a step automatic without the posting it belongs to."""
+    if (decision.tier != "tier2" or decision.lane != lane.name or not decision.policy
+            or decision.lane_owner_id is None):
+        raise ValueError(f"{lane.name}: only its own passed tier 2 decision covers another step.")
+    if action.name not in {name for name, _agent in lane.covers} or (
+            ceiling(action.name, action.effect_class)[0] != "tier1"):
+        raise ValueError(f"{lane.name} does not cover {action.name}.")
+    return Decision(tier="tier1", lane=lane.name, reasons=(f"covered_by:{lane.action}",),
+                    lane_owner_id=decision.lane_owner_id, policy=decision.policy)
+
+
 def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
     """The tier, the lane and the reasons for one action (plan 5.5), from the facts and the policy snapshot."""
     facts = dict(facts or {})

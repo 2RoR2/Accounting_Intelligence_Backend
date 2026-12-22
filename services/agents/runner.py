@@ -19,6 +19,8 @@ Hard rules, applied whatever the policy answers:
    company's stop switch or a platform hold, the agent paused, the review batch missing or overdue, the lane no
    longer live): a decision taken before a stop does not run after it. And it still fits the lane's limit and daily
    caps beside what was decided before it (``policy_store.cap_reached``), also when two workers run at once.
+   The lane must be for that action. The one exception is a step the lane covers (AG-16): the agent the lane names
+   runs it, and only beside the lane's own posting, decided for the same record in the same run and still pending.
 5. A ``never`` proposal cannot be approved.
 6. A shadow row (``mode='shadow'``) is a record of what an agent would have done. No one approves, rejects or runs
    it (AG-11, docs/specs/AG-11.md).
@@ -165,7 +167,11 @@ def propose(db, actor: Mapping, name: str, arguments: Mapping | None = None, *, 
     if ledger.mask_arguments(stored) != stored:
         raise RunnerRefusal(422, "AGENT_ACTION_ARGUMENTS", "The action's arguments are not valid.",
                             why="argument_would_be_masked")
-    proposal, plan_hash = action.plan(db, actor, args) if action.plan else (None, None)
+    proposal = plan_hash = None
+    if action.plan is not None:
+        # A plan may lock its record, and an agent's run takes the log's lock before its record: the same order here.
+        ledger.lock(db, actor.get("tenant_id"))
+        proposal, plan_hash = action.plan(db, actor, args)
     decision = policy_store.evaluate(db, actor.get("tenant_id"), action, policy_inputs(actor, stored),
                                      registry=registry)
     subject = ((action.subject_type, str(action.subject(args)))
@@ -424,6 +430,13 @@ def _error_detail(exc: Exception) -> tuple[str, dict]:
     return type(exc).__name__[:100], {}
 
 
+def _names_its_subject(row: Mapping, action: Action, args) -> bool:
+    """Whether the row's arguments name the record it is filed under. The log stores the two separately."""
+    if action.subject is None or action.subject_type is None:
+        return True
+    return (row["subject_type"], str(row["subject_id"])) == (action.subject_type, str(action.subject(args)))
+
+
 def lock_subject(db, actor: Mapping, row: Mapping) -> None:
     """Lock the action's record until the transaction ends. The savepoint only lets a malformed id fail safely: a
     released savepoint keeps its row locks (only a rolled-back one lets them go). Refused when the record is not the
@@ -471,6 +484,9 @@ def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
     except ValidationError:
         raise RunnerRefusal(409, "AGENT_ACTION_UNKNOWN", "This action has changed since it was proposed.",
                             why="stored_arguments_invalid") from None
+    if not _names_its_subject(row, action, args):
+        raise RunnerRefusal(409, "AGENT_ACTION_SUBJECT", "This action is filed under another record.",
+                            why="arguments_name_another_subject")
     if action.plan is not None:
         check_plan(db, actor, row, action, args, row["plan_hash"])
     try:
@@ -489,6 +505,43 @@ def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
     return Outcome(row, "executed", event, stored)
 
 
+def _pending_posting(db, row: Mapping, lane, registry: Registry) -> dict | None:
+    """The one tier 2 row a covered step belongs to: the lane's own action by an agent, decided in the same run, for
+    the same record, in the same lane, under the same owner and policy version, live, naming that record in its
+    arguments, and not decided or carried out yet. Read under the log's lock, so none of it can change meanwhile."""
+    found = db.execute("""SELECT id FROM agent_actions WHERE tenant_id=%(tenant_id)s AND action=%(posting)s
+        AND tier='tier2' AND mode='live' AND actor_role='agent' AND run_id=%(run_id)s AND lane=%(lane)s
+        AND subject_type=%(subject_type)s AND subject_id=%(subject_id)s AND policy_id=%(policy_id)s
+        AND policy_version=%(policy_version)s AND lane_owner_id=%(lane_owner_id)s""",
+                       {**row, "posting": lane.action}).fetchall()
+    action = registry.action(lane.action)
+    if len(found) != 1 or action is None:
+        return None
+    posting, events = load(db, row["tenant_id"], found[0]["id"])
+    try:
+        args = action.args.model_validate(posting["arguments"])
+    except ValidationError:
+        return None
+    return posting if status_of(events) == "pending" and _names_its_subject(posting, action, args) else None
+
+
+def _decided_in_lane(db, agent: Mapping, row: Mapping, registry: Registry) -> Mapping:
+    """The row that the lane's limit and caps are checked on: this one when its action is the lane's own, or the
+    posting beside it when the lane covers its action. Anything else is refused."""
+    lane = lane_registry.registry()[row["lane"]]  # ``policy_store.stopped`` has refused an unknown lane
+    if row["action"] == lane.action:
+        return row
+    by = dict(lane.covers).get(row["action"])
+    posting, why = None, f"lane:{lane.name} action:{row['action']}"
+    if by is not None and (row["tier"] != "tier1" or agent.get("agent_key") != by or row["agent_key"] != by):
+        why = f"covered:agent:{agent.get('agent_key')}"
+    elif by is not None:
+        posting, why = _pending_posting(db, row, lane, registry), "covered:no_posting"
+    if posting is None:
+        raise RunnerRefusal(403, "AGENT_ACTION_NO_POLICY", "This action needs a person's approval.", why=why)
+    return posting
+
+
 def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None = None) -> Outcome:
     """An agent runs its own proposal, only on a stored tier 1 or tier 2 decision (hard rule 4)."""
     if agent.get("role") != AGENT_ROLE or not agent.get("id"):
@@ -497,8 +550,11 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
     registry = registry or default_registry()
     with db.transaction():
         policy_store.share_stops(db, agent.get("tenant_id"))  # first in policy_store.LOCK_ORDER
-        # Read before the action's lock, to keep the lock order: a row of the log never changes.
-        if db.execute("SELECT 1 FROM agent_actions WHERE id=%s AND tenant_id=%s AND tier='tier2'",
+        # Read before the action's lock, to keep the lock order: a row of the log never changes. A posting takes this
+        # lock, and so does a step a lane covers: a posting of its record was decided in the same run and lane.
+        if db.execute("""SELECT 1 FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s AND (a.tier='tier2' OR EXISTS (
+                SELECT 1 FROM agent_actions p WHERE p.tenant_id=a.tenant_id AND p.subject_type=a.subject_type
+                    AND p.subject_id=a.subject_id AND p.run_id=a.run_id AND p.lane=a.lane AND p.tier='tier2'))""",
                       (action_id, agent.get("tenant_id"))).fetchone():
             policy_store.share_policy(db, agent["tenant_id"])
         _lock(db, action_id)
@@ -518,14 +574,16 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
         if action is None:
             raise RunnerRefusal(409, "AGENT_ACTION_UNKNOWN", "This action is no longer available.",
                                 why=f"unregistered:{row['action']}")
+        # Before the stops are read: every decision is written under this lock, so the caps are counted one at a time,
+        # and a lane paused after two reversals (``batches._pause_lane``) is read here or waits for this run.
+        ledger.lock(db, row["tenant_id"])
         stops = policy_store.stopped(db, row["tenant_id"], agent_key=row.get("agent_key") or agent.get("agent_key"),
                                      lane=row["lane"])
         if stops:
             raise RunnerRefusal(409, "AGENT_ACTION_STOPPED",
                                 "The agents are stopped or paused here, so this action waits for a person.",
                                 why=",".join(stops))
-        ledger.lock(db, row["tenant_id"])  # every decision is written under it, so the caps are counted one at a time
-        over = policy_store.cap_reached(db, row["tenant_id"], row)
+        over = policy_store.cap_reached(db, row["tenant_id"], _decided_in_lane(db, agent, row, registry))
         if over:
             raise RunnerRefusal(409, "AGENT_ACTION_DAILY_CAP",
                                 "The lane's limit or daily cap is reached, so this action waits for a person.", why=over)

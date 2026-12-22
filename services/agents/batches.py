@@ -23,7 +23,7 @@ parts 1 and 2 is marked. A mark is a ``reviewed`` or ``flagged`` event by that p
 Two reversals in 30 days of journals one lane posted pause that lane until a local admin restarts it. Reversals before
 the lane's last restart are not counted again. A batch still open after the company's lapse (2 working days by
 default) stops tier 2: ``policy_store.batch_state`` reports it overdue and ``policy.decide`` answers tier 3; a day
-with no batch at all stops it too. The close check "Agent postings reviewed" blocks period sign-off while a batch in
+with no batch at all stops it too, from 12:00 noon on the next calendar day (AG-26). The close check "Agent postings reviewed" blocks period sign-off while a batch in
 the period is open or missing (``services/close/checks.py``).
 
 Every query filters by the company. A refusal is a ``BatchRefusal`` with a status, a reason code and a message.
@@ -432,6 +432,9 @@ def lane_reversals(db, tenant_id, *, at=None) -> dict[str, int]:
 
 def _pause_lane(db, tenant_id, lane: str, reversals: int) -> bool:
     controls = agent_actor(db, tenant_id, CONTROLS)
+    # The agent log's lock before the lane's row (AG-16): a run holds it from before it reads the lane until it
+    # commits, so the pause waits for a run in progress, and a run that starts later reads the pause.
+    ledger.lock(db, tenant_id)
     current = db.execute("SELECT paused FROM agent_lane_state WHERE tenant_id=%s AND lane=%s FOR UPDATE",
                          (tenant_id, lane)).fetchone()
     if current and current["paused"]:

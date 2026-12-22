@@ -14,14 +14,17 @@ document never lifts a real company's supplier.
 
 **Step-downs marked AG-12 in 5.9.** The supplier returns to level 0 until 3 fresh agreeing bills, decided after the
 event, when:
-- a person flags or undoes an agent's live action on one of its documents, or reverses a journal an agent posted;
+- a person flags or undoes an agent's live action on one of its documents, or reverses a journal an agent posted.
+  A payment counts too (AG-16): every supplier whose bills the bank line was matched to when it was posted steps down,
+  also when the match is undone later;
 - the supplier's details are edited (the contact audit does not say which field changed, so any edit counts:
   ``contact.supplier_updated``);
 - Fraud Shield flags a bank account change (``FS-BANK-CHANGE``) on one of its documents.
 
 Levels are records. Nothing here changes a lane, a tier or a mode; ``agent_supplier_levels`` is read by the
-``supplier_level`` fact (``services/agents/facts/levels.py``) and shown in the shadow report. Every query filters by
-the company.
+``supplier_level`` fact (``services/agents/facts/levels.py``) and shown in the shadow report. The nightly job stores
+them; the fact also works one supplier's level out again (``fresh``), so a step-down counts at once. Every query
+filters by the company.
 """
 from __future__ import annotations
 
@@ -155,6 +158,37 @@ def _agent_actions_flagged(db, tenant_id, found) -> None:
         _later(found, row["vendor_id"], row["at"], AGENT_ACTION_FLAGGED)
 
 
+# The suppliers a bank line's payment covered: the settlement's allocations made by the time the agent posted it. An
+# undone allocation keeps its row, so undoing the match does not hide the supplier.
+_PAID = """JOIN settlement_allocations sa ON sa.tenant_id=s.tenant_id AND sa.settlement_id=s.id
+        JOIN standardised_records r ON r.tenant_id=sa.tenant_id AND r.id=sa.record_id AND r.vendor_id IS NOT NULL"""
+
+
+def _agent_payments_reversed(db, tenant_id, found) -> None:
+    rows = db.execute(f"""SELECT r.vendor_id, rv.created_at AS at FROM journal_headers j
+        JOIN users u ON u.id=j.posted_by AND u.tenant_id=j.tenant_id AND u.role='agent'
+        JOIN journal_headers rv ON rv.tenant_id=j.tenant_id AND rv.reversed_journal_id=j.id
+        JOIN settlements s ON s.tenant_id=j.tenant_id AND s.id=j.source_id
+        {_PAID} AND sa.created_at <= j.created_at
+        WHERE j.tenant_id=%s AND j.source_type='settlement'""", (tenant_id,)).fetchall()
+    for row in rows:
+        _later(found, row["vendor_id"], row["at"], AGENT_POSTING_REVERSED)
+
+
+def _agent_payments_flagged(db, tenant_id, found) -> None:
+    rows = db.execute(f"""SELECT r.vendor_id, e.created_at AS at FROM agent_action_events e
+        JOIN agent_actions a ON a.id=e.action_id AND a.tenant_id=e.tenant_id
+        LEFT JOIN agent_action_events done ON done.tenant_id=a.tenant_id AND done.action_id=a.id
+            AND done.event_type='executed'
+        JOIN settlements s ON s.tenant_id=a.tenant_id AND s.source_type='bank_import' AND s.source_id::text=a.subject_id
+        {_PAID} AND sa.created_at <= COALESCE(done.created_at, e.created_at)
+        WHERE e.tenant_id=%s AND a.mode='live' AND a.subject_type='bank_transaction'
+          AND e.event_type IN ('flagged','undone') AND e.actor_role IN ('local_admin','accountant')""",
+                      (tenant_id,)).fetchall()
+    for row in rows:
+        _later(found, row["vendor_id"], row["at"], AGENT_ACTION_FLAGGED)
+
+
 def _suppliers_edited(db, tenant_id, found) -> None:
     rows = db.execute("""SELECT details, created_at FROM audit_logs
         WHERE tenant_id=%s AND action=%s""", (tenant_id, SUPPLIER_EDIT_AUDIT)).fetchall()
@@ -192,6 +226,8 @@ def step_downs(db, tenant_id, vendors: Iterable[Mapping]) -> dict[str, tuple[dat
     found: dict[str, tuple[datetime, str]] = {}
     _agent_postings_reversed(db, tenant_id, found)
     _agent_actions_flagged(db, tenant_id, found)
+    _agent_payments_reversed(db, tenant_id, found)
+    _agent_payments_flagged(db, tenant_id, found)
     _suppliers_edited(db, tenant_id, found)
     _bank_changes(db, tenant_id, vendors, found)
     return found
@@ -274,6 +310,13 @@ def compute(db, tenant_id) -> dict[str, tuple[int, str]]:
     return {str(vendor["id"]): level_for(outcomes.get(str(vendor["id"]), []), downs.get(str(vendor["id"])),
                                          bool(vendor["is_active"]), evidence)
             for vendor in wanted}
+
+
+def fresh(db, tenant_id, vendor: Mapping, outcomes: list[Outcome], evidence: str) -> tuple[int, str]:
+    """(level, reason) of one supplier now, from its outcomes and every step-down until this moment. Stores nothing.
+    Raises when a step-down source cannot be read."""
+    down = step_downs(db, tenant_id, [vendor]).get(str(vendor["id"]))
+    return level_for(outcomes, down, bool(vendor["is_active"]), evidence)
 
 
 def refresh(db, tenant_id) -> dict:
