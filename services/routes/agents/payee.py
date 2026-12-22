@@ -51,7 +51,7 @@ def _caller(request: Request, roles) -> dict:
         raise refuse(request, 403, "SUPER_ADMIN_NOT_ALLOWED",
                      "The bank account hold is open to the company's own users only.", why="no_company_for_this_user")
     if user["role"] not in roles:
-        raise refuse(request, 403, "PAYEE_ROLE", "Your role cannot do this.", why=f"route_role:{user['role']}")
+        raise refuse(request, 403, "AGENT_POLICY_ROLE", "Your role cannot do this.", why=f"route_role:{user['role']}")
     return {**user, "tenant_id": tenant}
 
 

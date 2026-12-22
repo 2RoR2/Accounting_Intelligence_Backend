@@ -166,7 +166,7 @@ def record_call_back(db, person: Mapping, document: Mapping, *, number_id, calle
     digits they asked about, so a call about one account is never stored against another."""
     tenant_id = person["tenant_id"]
     if person.get("role") not in RECORD_ROLES:
-        raise PayeeRefusal(403, "PAYEE_ROLE", "Only the company's own people record a call-back.", why="record_role")
+        raise PayeeRefusal(403, "AGENT_POLICY_ROLE", "Only the company's own people record a call-back.", why="record_role")
     try:
         finding = find_change(db, tenant_id, document["id"])
     except NotChecked:
@@ -247,7 +247,7 @@ def hold_state(db, tenant_id) -> dict:
 def set_hold(db, person: Mapping, enabled: bool, reason: str, request: str | None = None) -> dict:
     tenant_id, reason = person["tenant_id"], (reason or "").strip()
     if person.get("role") not in SWITCH_ROLES:
-        raise PayeeRefusal(403, "PAYEE_ROLE", "Only a local administrator switches the hold.", why="switch_role")
+        raise PayeeRefusal(403, "AGENT_POLICY_ROLE", "Only a local administrator switches the hold.", why="switch_role")
     if not reason:
         raise PayeeRefusal(422, "PAYEE_INVALID", "Give a reason.", why="reason_missing")
     db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"payee_check:{tenant_id}",))

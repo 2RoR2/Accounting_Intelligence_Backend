@@ -391,7 +391,7 @@ def test_roles_and_document_access(company):
     path = f"/api/agents/payee/documents/{document}"
     coded(request("GET", path, "colleague"), 404, "PAYEE_DOCUMENT_NOT_FOUND")  # neither owner nor assigned
     coded(request("POST", f"{path}/call-backs", "colleague", json=body), 404, "PAYEE_DOCUMENT_NOT_FOUND")
-    coded(switch(company, False, "accountant"), 403, "PAYEE_ROLE")
+    coded(switch(company, False, "accountant"), 403, "AGENT_POLICY_ROLE")
     coded(switch(company, False, reason="  "), 422, "PAYEE_INVALID")
     ok(call(company, document, actor="admin"), 201)
     # The database holds the same lines: an agent is never the caller, and only a local admin switches.
