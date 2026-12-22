@@ -71,6 +71,8 @@ PLATFORM_WRITES = {
 # Super Admin platform reads that list companies by design, each with the reason it may name company A.
 PLATFORM_READS = {
     ("GET", "/api/tenants"): "the company list is platform administration",
+    ("GET", "/api/agents/policy/platform/lanes"): "the platform stop screen names each company and counts its lanes by "
+                                                  "mode (FE-11); no other company data",
     ("GET", "/api/account-limit-requests"): "seat requests are reviewed by the platform",
 }
 

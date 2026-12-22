@@ -1,5 +1,15 @@
 # RBAC-03 · Platform hold at run time
 
+## Added for FE-11
+
+22 December 2026. Super Admins can read `GET /api/agents/policy/platform/lanes` with the same access as the
+holds list. One query returns active companies in name and ID order with their latest effective policies and
+unlifted holds. Each response item contains only `tenantId`, `companyName`, `held` and `lanes`. Counts cover
+registered lanes in off, shadow and live modes. Unset lanes count as off. Pauses, company stops and holds leave
+counts unchanged. Company and global holds both set `held`. A failed database read returns 503.
+The holds list also includes nullable `placedByName` and `liftedByName`. The PostgreSQL tests in
+`tests/integration/test_platform_hold_postgres.py` cover both reads and the fixed query count.
+
 ## Package text (agreed plan, `docs/plan/agentic_ai_brainstorm.md`, section 9.2)
 
 > **RBAC-03 · Platform hold at run time** (S, risk: medium; **new, decided 17 December**; core)
