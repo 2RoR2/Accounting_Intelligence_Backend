@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from main import *
+from services.controls.payee_check import CODES as PAYEE_CODES, require_clear
 from services.set_aside import record_not_set_aside, refuse_set_aside
 
 review_logger = logging.getLogger(__name__)
@@ -1592,6 +1593,7 @@ def _decide_document_review(db, user, document_id, data):
         raise _SameReviewer()
     if data.decision == 'approved':
         _require_approvable_document(db, document, user)
+        require_clear(db, user, document)  # SEC-06: a changed bank account waits for a call-back, on every path here
     db.execute("SELECT set_config('app.user_id',%s,true), set_config('app.status_reason',%s,true)", (str(user['id']), 'Independent review: ' + data.decision))
     db.execute("""INSERT INTO review_decisions(submission_id,document_id,tenant_id,reviewed_by,decision,note,approved_content_revision)
         SELECT %s,%s,%s,%s,%s,%s,content_revision FROM documents WHERE id=%s AND tenant_id=%s""", (submission["id"], document_id, user["tenant_id"], user["id"], data.decision, data.note, document_id, user["tenant_id"]))
@@ -1632,7 +1634,11 @@ def _bulk_review(user, data, action, review_type, decision):
         except _SameReviewer:
             result.update(ok=False, reason="Someone else must review this document because you submitted it for approval.")
         except HTTPException as error:
-            result.update(ok=False, reason=error.detail)
+            detail = error.detail
+            if isinstance(detail, dict) and detail.get("code") in PAYEE_CODES:  # the reason stays text for the screen
+                result.update(ok=False, reason=detail["message"], code=detail["code"], requestId=detail["requestId"])
+            else:
+                result.update(ok=False, reason=detail)
         except Exception:
             review_logger.exception("Bulk %s failed for document %s", decision, item.documentId)
             result.update(ok=False, reason="The document review could not be saved. Check the document and review note.")
