@@ -175,11 +175,12 @@ def _same_journal(written, planned) -> bool:
     return [[line[key] for key in keys] for line in written] == [[line[key] for key in keys] for line in planned]
 
 
-def post_matched_payment(db, actor, args: BaseModel, plan_hash):
+def post_matched_payment(db, actor, args: BaseModel, plan_hash: str | None = None):
     """Post the payment ``plan_hash`` describes, or refuse. The payables account comes from the bill's journal or the
     company's setting, which nothing locks here, so another transaction may change it after the runner compared the
     plan. The plan is therefore compared again after the locks, and the lines that were written are compared with it
-    (AG-26); a refusal undoes the journal with the runner's savepoint."""
+    (AG-26); a refusal undoes the journal with the runner's savepoint. The runner always passes the stored hash; without
+    one, only the written lines are compared, as ``document.post_bill`` does."""
     from psycopg.errors import RaiseException
 
     args = _as(args, PostMatchedPaymentArgs)
@@ -196,7 +197,7 @@ def post_matched_payment(db, actor, args: BaseModel, plan_hash):
         raise HTTPException(409, "The payment for this bank line was posted and then reversed. A person posts it "
                                  "again from the bank line if that is meant.")
     proposal, now = plan_post_matched_payment(db, actor, args)
-    if now != plan_hash:
+    if plan_hash is not None and now != plan_hash:
         raise HTTPException(409, PLAN_CHANGED)
     try:
         result = bank._post_matched_payment(db, actor, str(args.bankTransactionId), args.journalDate)
