@@ -35,7 +35,7 @@ Nothing changed the request fence, provider, response checks, source verificatio
 - **The old rules do not cross rows (review change).** The first version ran them over joined rows. All 12 ordinary
   two-row invoice texts the review tried were then flagged, and none had been before: for example "Please pay within
   30 days." above "This invoice was automatically generated." The synthetic world has no such wording, so its zero did
-  not show it. Those texts and six more are now tests.
+  not show it. Those texts and seven more are now tests.
 - The cost: a reworded instruction that wraps over rows can pass the scan. The scan is a warning; the fence, the source
   checks and the approval rules do not depend on it.
 - Fold width directly so long runs of combining marks need no Unicode reordering. Layout runs collapse in
@@ -55,7 +55,7 @@ model was called.
 | The five SEC-07 cases, 25 reads each, through the real SEC-07 reader | flagged 25 of 25 in each, 0 fields filled |
 | Clean documents of the synthetic world (demo, uat and full sizes) | 0 flagged; every staged hidden instruction flagged |
 | Ordinary invoice wording in three languages, one row and two rows | 0 flagged |
-| `tests/security/test_injection_scan_rows.py` | 54 passed |
+| `tests/security/test_injection_scan_rows.py` | 55 passed |
 | `tests/security/test_agent_attacks.py`, `state_layer` test (PostgreSQL) | 1 passed |
 | `test_adversarial_ai.py`, `test_ai_cybersecurity.py`, `test_assistant_guard.py` | 72 passed |
 

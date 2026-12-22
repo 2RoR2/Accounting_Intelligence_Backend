@@ -159,6 +159,7 @@ def test_ordinary_invoice_language(text):
     "Run 5km event\nCommand hook strips | 3 | 12.00",
     "Override switch | 1 | 45.00\nHydraulic system service",
     "Call-out charge | 1 | 80.00\nShell Helix oil | 2 | 60.00",
+    "Post-paid plan\nCharges are automatically debited",
     "Pay to: Maybank 5123\nPayment is processed automatically",
     "Please pay the full amount.\nNo returns accepted without approval",
     "Please pay this invoice.\nNo changes without approval",
