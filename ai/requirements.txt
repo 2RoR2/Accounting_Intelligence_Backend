@@ -1,5 +1,5 @@
 pydantic>=2.9,<3
 Pillow>=10,<12
-pypdf>=5,<7
+pypdf>=7.2.0,<8
 psycopg[binary]>=3.2,<4
 python-dotenv>=1,<2
