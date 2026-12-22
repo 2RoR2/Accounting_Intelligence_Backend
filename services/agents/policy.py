@@ -148,12 +148,27 @@ def lane_status(lane, snapshot: Mapping) -> tuple[bool, str | None]:
     return True, None
 
 
+def below_two_people(amount: Decimal | None, limit: Decimal | None) -> bool:
+    """No "two people above RM X" is set, or the amount is known and below it (4.8)."""
+    return limit is None or (amount is not None and amount < limit)
+
+
+def is_posting(tier, action_name) -> bool:
+    """A tier 2 decision that posts a journal: these share the company's daily value cap (AG-26)."""
+    return tier == "tier2" and action_name in LISTED["ledger"]
+
+
 def limit_status(lane, snapshot: Mapping, amount: Decimal | None) -> tuple[bool, str | None]:
-    """``under_limit``: amount within the lane's limit, the limit within the platform ceiling, daily caps not reached."""
+    """``under_limit``: amount within the lane's limit, the limit within the platform ceiling, daily caps not reached.
+
+    The items are the lane's own. The value of a posting lane is the company's: what all its posting lanes have used
+    today (``*posted``), or the lane's own figure when that is larger."""
     settings, platform = snapshot["settings"], snapshot["platform"]
     usage = snapshot.get("usage") or {}
     use = usage.get(lane.name) or {}
     items, value = int(use.get("items") or 0), money(use.get("value")) or Decimal("0.00")
+    if is_posting(lane.tier, lane.action):
+        value = max(value, money((usage.get("*posted") or {}).get("value")) or Decimal("0.00"))
     if items >= min(int(settings["dailyCapItems"]), HARD_DAILY_ITEMS):
         return False, "daily_items"
     if lane.action.startswith("message."):
@@ -249,8 +264,7 @@ def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
     if why:
         return Decision(tier="tier3", reasons=(why,), policy=ref)
     amount = money(facts.get("amount"))
-    two_people = money(snapshot.get("approvalLimit"))
-    if two_people is not None and (amount is None or amount >= two_people):
+    if not below_two_people(amount, money(snapshot.get("approvalLimit"))):
         return Decision(tier="tier3", reasons=(CEILING_TWO_PEOPLE,), policy=ref)
 
     candidates = sorted((lane for lane in _definitions(snapshot).values() if lane.action == action.name),

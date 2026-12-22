@@ -93,6 +93,31 @@ def test_lanes_and_would_be_automatic_for_a_bank_line():
     assert outcomes.would_be_automatic({**row, "tier": "tier3", "lane": None}) is False
 
 
+def test_a_lane_in_shadow_is_evidence_by_the_engines_shadow_reason():
+    """AG-26: the engine gives a lane in shadow no lane, only the reason ``shadow:<lane>`` when nothing else failed."""
+    row = {"action": outcomes.BANK_ACTION, "tier": "tier3", "lane": None, "proposal": {},
+           "reasons": ["lane:bank.match.reference", "failed:lane_on:shadow", "shadow:bank.match.reference"]}
+    assert outcomes.lanes_of(row) == {"bank.match.reference": "tier1"}  # the tier the lane has when it is live
+    assert outcomes.would_be_automatic(row) is True
+    second = {**row, "reasons": ["lane:bank.match.reference", "failed:lane_on:shadow", "failed:bank_one_exact_match"]}
+    assert outcomes.lanes_of(second) == {} and outcomes.would_be_automatic(second) is False
+    gone = {**row, "reasons": ["shadow:bank.no_such_lane"]}
+    assert outcomes.lanes_of(gone) == {} and outcomes.would_be_automatic(gone) is False
+
+
+def test_a_lane_in_shadow_is_evidence_for_a_bills_step():
+    row = {"action": outcomes.BILLS_ACTION, "tier": "tier3", "lane": None, "reasons": ["shadow:bank.match.reference"],
+           "proposal": {"steps": [
+               {"step": "submit", "tier": "tier3", "lane": None, "reasons": ["shadow:bill.prepare"]},
+               {"step": "approve", "tier": "tier3", "lane": None, "reasons": ["no_lane"]}]}}
+    assert outcomes.lanes_of(row) == {"bill.prepare": "tier1"}  # the steps' own reasons, not the row's
+    assert outcomes.would_be_automatic(row) is True
+
+
+def test_every_waiting_rule_says_in_sql_when_it_is_decided():
+    assert set(outcomes.DECIDED) == set(outcomes.RULES)
+
+
 def test_only_a_persons_later_decision_counts():
     assert outcomes._counted(True, T0 + timedelta(hours=1), T0) == (True, None)
     assert outcomes._counted(False, T0 + timedelta(hours=1), T0) == (False, outcomes.NOT_A_PERSON)
@@ -148,10 +173,20 @@ def test_the_gate_needs_enough_items_95_percent_and_no_automatic_error():
     ok = {"decided": 50, "agreementRate": "0.9600", "wouldBeAutomaticErrors": 0}
     assert shadow.meets_threshold("bank.match.unique", ok) is True
     assert shadow.meets_threshold("bank.match.unique", {**ok, "decided": 49}) is False
+    assert shadow.meets_threshold("bank.match.unique", {**ok, "agreementRate": "0.9500"}) is True
     assert shadow.meets_threshold("bank.match.unique", {**ok, "agreementRate": "0.9499"}) is False
     assert shadow.meets_threshold("bank.match.unique", {**ok, "wouldBeAutomaticErrors": 1}) is False
     assert shadow.meets_threshold("receipt.small", ok) is False  # small receipts need 100
     assert shadow.meets_threshold("receipt.small", {**ok, "decided": 100}) is True
+
+
+def test_one_disagreement_in_a_lane_is_an_automatic_error_and_fails_its_gate():
+    lane = {"bank.match.reference": "tier1"}
+    right = [{"agent": "bank", "detail": _detail(True, automatic=True, lanes=lane)} for _ in range(99)]
+    wrong = {"agent": "bank", "detail": _detail(False, automatic=True, lanes=lane)}
+    assert shadow.section(right, "live", {}, {})["lanes"][0]["meetsThreshold"] is True
+    (entry,) = shadow.section([*right, wrong], "live", {}, {})["lanes"]
+    assert (entry["agreementRate"], entry["wouldBeAutomaticErrors"], entry["meetsThreshold"]) == ("0.9900", 1, False)
 
 
 # ------------------------------------------------------------------------------------------------ levels

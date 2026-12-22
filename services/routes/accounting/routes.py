@@ -1099,7 +1099,9 @@ def _lock_allocation_bank_line(db, tenant_id, settlement_id):
 def reverse_allocation(allocation_id: str, request: Request):
     user = require_workspace_user(request, {"local_admin", "accountant"})
     allocation_id = _uuid_or_422(allocation_id, "allocation id")
+    from services.agents import policy_store
     with connect() as db:
+        policy_store.undo_match(db, user["tenant_id"])
         original = db.execute("""SELECT a.* FROM settlement_allocations a
             JOIN settlements s ON s.id=a.settlement_id AND s.tenant_id=a.tenant_id
             WHERE a.id=%s AND a.tenant_id=%s AND a.status='active'""",
