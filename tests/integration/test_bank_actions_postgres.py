@@ -12,9 +12,9 @@ import pytest
 from fastapi import HTTPException
 
 import main  # noqa: F401  (loads the application before the route modules: they import from it)
-from services.agents import ledger, runner
+from services.agents import ledger, policy_store, runner
 from services.agents.actions import bank as bank_actions
-from services.agents.policy import POLICY_UNAVAILABLE
+from services.agents.policy import NO_LANE
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Registry
 from services.routes.bank.routes import (
@@ -167,10 +167,17 @@ def test_with_no_lane_live_all_three_are_tier_3_proposals(company):
         "bank.record_charge": _propose(company, agent, "bank.record_charge",
                                        {"bankTransactionId": fee, "ledgerAccountId": str(accounts["5000"])}),
     }
+    with connect() as db:  # the company has no policy row of its own, so the decision names the platform's (AG-38)
+        platform = policy_store.active_platform(db)
     for name, row in rows.items():
-        assert (row["tier"], row["lane"], row["policy_id"]) == ("tier3", None, None), name
-        # The runner passes no policy snapshot yet, so the engine (AG-05) answers tier 3 with this reason.
-        assert row["reasons"] == [POLICY_UNAVAILABLE] and row["plan_hash"], name
+        assert (row["tier"], row["lane"], str(row["policy_id"]), row["policy_version"]) == (
+            "tier3", None, platform["id"], platform["version"]), name
+        assert row["plan_hash"], name
+    # The runner asks the company's policy (AG-38): the shipped match lane is off, and BANK_ONLY registers no fact; the
+    # two ledger actions have no lane.
+    assert rows["bank.confirm_match"]["reasons"] == [
+        "lane:bank.match.reference", "failed:lane_on:off", "passed:under_limit", "failed:bank_reference_match:missing"]
+    assert rows["bank.post_matched_payment"]["reasons"] == rows["bank.record_charge"]["reasons"] == [NO_LANE]
     assert {name: row["effect_class"] for name, row in rows.items()} == {
         "bank.confirm_match": "status", "bank.post_matched_payment": "ledger", "bank.record_charge": "ledger"}
     assert rows["bank.confirm_match"]["proposal"]["postsJournal"] is False

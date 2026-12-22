@@ -12,6 +12,13 @@ settings and lanes, the stop switch and pauses, the review-batch state, and the 
   a reason. A Super Admin's platform hold in force (``platform_holds``, RBAC-03) counts as the stop switch; it is a
   layer read by ``stops()`` and never written to these rows.
 - **Two people above RM X** is ``validation_rules.approval_limit_amount`` (4.8); no second setting exists.
+- **The readers a lane was confirmed with** (AG-38): confirming a lane live records the readers in use, those that
+  read the company's documents of the last ``READERS_DAYS`` days, in the lane's entry (``readers``). The fact
+  ``model_unchanged`` compares a document's readers with them (``settings.confirmedModels`` in the snapshot the facts
+  read): the readers every live lane of the action was confirmed with.
+- **A stop and an agent's run are taken one after the other** (AG-38): a pause, and switching a lane off, take the
+  company's stop lock; ``stopped()`` reads the stops under the same lock, shared. An action an agent runs after a
+  stop is refused, and a stop set while an agent's run is in progress waits for that run to finish.
 
 Every query filters by the company, except those on the one platform row. A refusal is a ``PolicyRefusal`` with a
 status, a reason code and a message; the routes add the request ID.
@@ -58,6 +65,10 @@ MODES = ("off", "shadow", "live")
 SET_STOP_ROLES = frozenset({"local_admin", "accountant"})
 ADMIN_ROLES = frozenset({"local_admin"})
 NOTE_MAX = 2000
+READERS_DAYS = 30
+STOP_LOCK = "agent_stops:"
+STOP_LANE_UNKNOWN = "stop:lane_unknown"
+STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
 
 
 class PolicyRefusal(Exception):
@@ -351,21 +362,64 @@ def snapshot(db, tenant_id, at=None) -> dict:
     }
 
 
-def gather_facts(db, tenant_id, action, inputs: Mapping, snap: Mapping) -> dict:
+def readers_in_use(db, tenant_id, days: int = READERS_DAYS) -> list[str]:
+    """The readers of the company's current extractions of the last ``days`` days, as ``model_unchanged`` names a
+    field's reader: its ``model_name`` when a model read it, else its ``model_version`` (the lite reader's version for
+    a field found by rules). Fields a person typed are left out, as the fact leaves them out."""
+    rows = db.execute("""SELECT DISTINCT COALESCE(NULLIF(BTRIM(p.model_name), ''), NULLIF(BTRIM(p.model_version), ''))
+            AS reader
+        FROM field_predictions p
+        JOIN raw_extractions e ON e.id=p.extraction_id AND e.document_id=p.document_id AND e.is_current
+        JOIN documents d ON d.id=p.document_id AND d.tenant_id=%s AND d.excluded_at IS NULL
+        WHERE p.extraction_method <> 'MANUAL_CORRECTION' AND e.created_at >= now() - (%s * interval '1 day')""",
+                      (tenant_id, int(days))).fetchall()
+    return sorted({row["reader"] for row in rows if row["reader"]})
+
+
+def confirmed_readers(snap: Mapping, action_name: str) -> list[str] | None:
+    """The readers every live lane of the action was confirmed with, or None when one names none (deny by default:
+    a document then fails ``model_unchanged``). One list of facts serves all of an action's lanes, so a reader passes
+    only if each live lane was confirmed with it."""
+    found = []
+    for name, lane in snap["definitions"].items():
+        entry = snap["lanes"].get(name) or {}
+        if lane.action != action_name or entry.get("mode") != "live":
+            continue
+        readers = entry.get("readers")
+        if not isinstance(readers, list) or not readers or not all(isinstance(item, str) and item for item in readers):
+            return None
+        found.append(set(readers))
+    if not found:
+        return None
+    return sorted(set.intersection(*found)) or None
+
+
+def _facts_snapshot(snap: Mapping, action_name: str) -> Mapping:
+    """The snapshot the facts of one action read: the company's with the readers its lanes were confirmed with."""
+    readers = confirmed_readers(snap, action_name)
+    if readers is None:
+        return snap
+    return {**snap, "settings": {**snap["settings"], "confirmedModels": readers}}
+
+
+def gather_facts(db, tenant_id, action, inputs: Mapping, snap: Mapping, *, registry=None) -> dict:
     """The value of each fact the action's lanes need, plus the inputs ``decide`` reads. A fact that is not
-    registered is left out (so it fails); one that raises an error is logged and counts as failed."""
+    registered is left out (so it fails); one that raises an error is logged and counts as failed. ``registry`` is
+    the action registry whose facts are used (the default registry when None)."""
     from services.agents.registry import default_registry
     facts = {key: inputs[key] for key in policy.INPUTS if key in inputs}
-    functions = default_registry().facts
+    functions = (registry or default_registry()).facts
     needed = sorted({name for lane in snap["definitions"].values() if lane.action == action.name
                      for name in lane.facts})
+    fact_snap = _facts_snapshot(snap, action.name)
     for name in needed:
         function = functions.get(name)
         if function is None:
             continue
         try:
             with db.transaction():
-                value = function(FactContext(db=db, tenant_id=tenant_id, snapshot=snap, lane=None, inputs=inputs))
+                value = function(FactContext(db=db, tenant_id=tenant_id, snapshot=fact_snap, lane=None,
+                                             inputs=inputs))
         except Exception:  # a broken fact never lets an action through
             log.warning("agent fact %s failed for action %s", name, action.name, exc_info=True)
             value = False
@@ -373,17 +427,57 @@ def gather_facts(db, tenant_id, action, inputs: Mapping, snap: Mapping) -> dict:
     return facts
 
 
-def evaluate(db, tenant_id, action, inputs: Mapping | None = None, *, at=None) -> policy.Decision:
+def evaluate(db, tenant_id, action, inputs: Mapping | None = None, *, at=None, registry=None) -> policy.Decision:
     """Decide one action for one company. If the policy or a fact cannot be loaded, nothing runs automatically."""
     inputs = dict(inputs or {})
     try:
         with db.transaction():
             snap = snapshot(db, tenant_id, at)
-            facts = gather_facts(db, tenant_id, action, inputs, snap)
+            facts = gather_facts(db, tenant_id, action, inputs, snap, registry=registry)
     except Exception:
         log.warning("agent policy could not be loaded for company %s", tenant_id, exc_info=True)
         return policy.decide(action, {}, None)
     return policy.decide(action, facts, snap)
+
+
+def _stop_lock(db, tenant_id, *, shared: bool) -> None:
+    """The company's stop lock: exclusive for a stop, shared for an agent's run, held until the transaction ends."""
+    function = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+    db.execute(f"SELECT {function}(hashtextextended(%s, 0))", (STOP_LOCK + str(tenant_id),))
+
+
+def stopped(db, tenant_id, *, agent_key: str | None, lane: str | None) -> tuple[str, ...]:
+    """Why an agent cannot run a decided action now, or ``()``. Read when the agent runs it, so a decision taken
+    before a stop does not run after it. The same stops as ``policy.decide``: the company's stop switch or a platform
+    hold, the agent paused, the review batch missing or overdue. And the lane: still registered, live, confirmed at
+    today's figures, owned by an active local admin and not paused. A policy that cannot be read stops everything.
+
+    The company's stop lock is taken shared first and kept until the transaction ends: a pause waits for a run in
+    progress, and a run after a pause sees it."""
+    _stop_lock(db, tenant_id, shared=True)
+    try:
+        with db.transaction():
+            snap = snapshot(db, tenant_id)
+    except Exception:
+        log.warning("AGENT_STOPS_UNREADABLE tenant=%s", tenant_id, exc_info=True)
+        return (policy.POLICY_UNAVAILABLE,)
+    reasons = []
+    if snap["stops"]["company"]:
+        reasons.append(policy.STOP_COMPANY)
+    if snap["stops"]["agents"] and (not agent_key or agent_key in snap["stops"]["agents"]):
+        reasons.append(policy.STOP_AGENT)
+    if snap["batch"]["missing"]:
+        reasons.append(policy.STOP_BATCH_MISSING)
+    if snap["batch"]["overdue"]:
+        reasons.append(policy.STOP_BATCH_OVERDUE)
+    definition = snap["definitions"].get(lane) if lane else None
+    if definition is None:
+        reasons.append(STOP_LANE_UNKNOWN)
+    else:
+        on, why = policy.lane_status(definition, snap)
+        if not on:
+            reasons.append(STOP_LANE_PREFIX + (why or "off"))
+    return tuple(reasons)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -624,15 +718,19 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
                                     "A tier 2 lane cannot go live while the daily review batch is missing or overdue.",
                                     why="batch_missing" if batch["missing"] else "batch_overdue")
         owner = str(user["id"])
-        if current.get("mode") == "live" and current.get("owner") == owner and current.get("confirmed") == figures:
+        readers = readers_in_use(db, tenant_id)
+        if (current.get("mode") == "live" and current.get("owner") == owner and current.get("confirmed") == figures
+                and current.get("readers") == readers):
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "You already confirmed this lane at these figures.",
                                 why="no_change")
         entry = {"mode": "live", "owner": owner, "confirmed": figures, "confirmedAt": _time(_now(db)),
-                 "changedInVersion": version}
+                 "readers": readers, "changedInVersion": version}
     else:
         if (current.get("mode") or "off") == mode:
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", f"The lane is already {mode}.", why="no_change")
-        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None, "changedInVersion": version}
+        _stop_lock(db, tenant_id, shared=False)  # switching a lane off stops it: after any agent run in progress
+        entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None, "readers": None,
+                 "changedInVersion": version}
     _insert_company(db, user, tenant_id, version, settings, {**lanes, lane.name: entry}, note)
     _audit(db, user, tenant_id, "agent_policy.lane_set", f"agent_lane:{lane.name}",
            {"version": version, "lane": lane.name, "mode": mode, "previousMode": current.get("mode") or "off",
@@ -690,6 +788,7 @@ def pause(db, user: Mapping, tenant_id, key: str, reason) -> dict:
     already set keeps its first reason; nothing is written again."""
     _require(user, SET_STOP_ROLES, "pause the agents")
     reason = _reason(reason)
+    _stop_lock(db, tenant_id, shared=False)  # waits for an agent run in progress; a later run sees the pause
     row = db.execute("SELECT paused FROM agent_lane_state WHERE tenant_id=%s AND lane=%s FOR UPDATE",
                      (tenant_id, key)).fetchone()
     if row and row["paused"]:
@@ -735,6 +834,7 @@ def view(db, tenant_id) -> dict:
                       "limit": lane.limit, "description": lane.description, "mode": state.get("mode") or "off",
                       "owner": state.get("owner"), "ownerActive": bool(state.get("ownerActive")),
                       "confirmed": state.get("confirmed"), "confirmedAt": state.get("confirmedAt"),
+                      "readers": state.get("readers") or [],
                       "figures": policy.lane_figures(lane, settings), "on": on, "why": why,
                       "paused": name in snap["stops"]["lanes"]})
     return {
