@@ -749,7 +749,9 @@ def record_bank_expense(transaction_id: str, data: BankExpenseInput, request: Re
 def record_expense(db, user, transaction_id, data: BankExpenseInput):
     """Record a bank line as a money-out (expense) or money-in (income) document and post its journal, as ``user``,
     a person or an agent (plan 5.3), in the caller's transaction. The company is the actor's; the caller applies
-    the role rule. A line already recorded as a money document returns that document again."""
+    the role rule, and an agent needs a logged action for this line (AG-42). A line already recorded as a money
+    document returns that document again."""
+    from services.agents.runner import posting_authority
     from services.routes.erp import documents, posting
 
     if not user.get("tenant_id"):
@@ -757,6 +759,7 @@ def record_expense(db, user, transaction_id, data: BankExpenseInput):
     tenant_id = user["tenant_id"]
     transaction_id = _uuid_or_422(str(transaction_id), "transaction id")
     bank = _lock_statement_line(db, tenant_id, transaction_id)
+    posting_authority(db, user, "bank_transaction", transaction_id)  # before the answer a repeated request gets
     catalog_id = (_statement_catalog_account(db, bank, data.bankAccountId)
                   if data.bankAccountId is not None else None)
     if bank["recorded_document_id"]:

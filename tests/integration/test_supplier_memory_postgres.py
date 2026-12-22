@@ -10,6 +10,8 @@ from uuid import uuid4
 import pytest
 
 from security.supplier_memory import learn_from_approval
+from services.agents import lanes as lane_registry
+from services.agents import policy, policy_store, runner
 from services.agents.actions import documents as actions
 from services.agents.jobs import outcomes
 from tests.integration.test_agent_outcomes_postgres import _levels, _propose_bill, _run
@@ -45,8 +47,27 @@ def _world(books, monkeypatch):
                            agents={key: agent(books, key) for key in ("bills", "controls")})
 
 
+def _posting_lane(books, monkeypatch):
+    """A tier 2 lane for posting bills, live and owned by the local admin. It exists only in this test: an agent posts
+    only inside such a lane (AG-42), and no shipped lane is switched on."""
+    lane = lane_registry.Lane("bill.memory_test", "document.post_bill", "tier2", description="AG-18 test lane")
+    monkeypatch.setattr(lane_registry, "_registry", lane_registry.build([lane], {"document.post_bill": "ledger"}))
+    with books[0]() as db:
+        figures = policy.lane_figures(lane, policy_store.snapshot(db, books[1])["settings"])
+        policy_store.set_lane(db, books[2]["admin"], books[1], lane.name, "live", confirm=figures)
+
+
+def _agent_posts(world, document):
+    with world.connect() as db:
+        row = runner.propose(db, world.agents["bills"], "document.post_bill", {"documentId": document})
+    with world.connect() as db:
+        outcome = runner.execute_as_agent(db, world.agents["bills"], row["id"])
+    assert outcome.status == "executed", outcome
+
+
 def test_ten_agent_approved_bills_leave_memory_and_the_level_unchanged(company, monkeypatch):
     world = _world(company, monkeypatch)
+    _posting_lane(company, monkeypatch)
     _person_saves(company, 1)  # memory already holds the supplier, so a count could move
     with world.connect() as db:
         vendor = str(db.execute("SELECT vendor_id FROM ai_supplier_memory WHERE tenant_id=%s",
@@ -60,8 +81,7 @@ def test_ten_agent_approved_bills_leave_memory_and_the_level_unchanged(company, 
         with world.connect() as db:
             actions.run_approve(db, world.agents["controls"],
                                 actions.ReviewArgs(documentId=document, expectedContentRevision=revision))
-        with world.connect() as db:
-            actions.run_post_bill(db, world.agents["bills"], actions.PostBillArgs(documentId=document))
+        _agent_posts(world, document)
 
     _run(world)
     with world.connect() as db:

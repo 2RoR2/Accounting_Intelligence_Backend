@@ -22,6 +22,9 @@ Hard rules, applied whatever the policy answers:
 5. A ``never`` proposal cannot be approved.
 6. A shadow row (``mode='shadow'``) is a record of what an agent would have done. No one approves, rejects or runs
    it (AG-11, docs/specs/AG-11.md).
+7. An agent posts to the ledger only from inside its own run of a tier 2 decision (AG-42). ``_execute`` names the
+   action it is carrying out (``carrying_out``); the posting code asks ``posting_authority``, which reads that action
+   again from the log and answers for one journal, for the action's own subject.
 
 Every decision and every execution runs under an advisory lock per action (``agent_action:<id>``) held until the
 transaction ends, so two approvals of one action are taken one after the other. Every lock is taken in the order
@@ -42,17 +45,24 @@ writes nothing: it is raised inside the transaction, which rolls back.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+import logging
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from services.agents import lanes as lane_registry
 from services.agents import ledger, policy_store
 from services.agents.config import AGENT_ROLE
 from services.agents.registry import PERSON_ROLES, Action, Registry, default_registry
 from services.bank.match_lock import CONFIRM_LINES
+
+log = logging.getLogger(__name__)
 
 LOCK_PREFIX = "agent_action:"
 SUBJECT_LOCK_PREFIX = "agent_subject:"
@@ -236,6 +246,175 @@ def decide(db, person: Mapping, action_id, decision: str, reason: str | None = N
         return _execute(db, person, row, action)
 
 
+# ------------------------------------------------------------------------------------------------ posting (AG-42)
+
+POSTING_REFUSED = "Only a company admin can make a document ready (post it)."  # the words the posting code always used
+
+
+@dataclass(frozen=True)
+class Posting:
+    """What one ledger action may post: a journal of this source, for this subject, in these words."""
+    subject_type: str
+    source_type: str
+    words: str
+
+
+# The only actions an agent posts with. ``document.approve_and_post`` and ``journal.reverse`` are not here and never
+# will be (plan 4.1); a new ledger action adds itself together with the rule that ties its journal to its subject.
+POSTINGS: Mapping[str, Posting] = {
+    "document.post_bill": Posting("document", "document", "approved bills"),
+    "bank.post_matched_payment": Posting("bank_transaction", "settlement", "confirmed payments"),
+    "bank.record_charge": Posting("bank_transaction", "erp_document", "bank charges"),
+}
+
+
+@dataclass(eq=False)
+class _Execution:
+    """The agent's action being carried out now. It holds names, not rights: every right is read from the log."""
+    db: Any = field(repr=False)
+    tenant_id: str
+    agent_id: str
+    action_id: str
+    open: bool = True
+    document_id: str | None = None  # the money document this run made from its own bank line
+    spent: bool = False  # its one journal has been asked for
+
+
+_execution: ContextVar[_Execution | None] = ContextVar("agent_execution", default=None)
+
+
+@contextmanager
+def carrying_out(db, actor: Mapping, row: Mapping) -> Iterator[None]:
+    """Name the action being carried out, for ``posting_authority``. Only ``_execute`` opens it, around the action's
+    own code. For a person nothing is opened; and an agent's run that is open stays open under a person's name, so
+    an agent's code cannot post by having a person's approval run inside it."""
+    if actor.get("role") != AGENT_ROLE:
+        yield
+        return
+    execution = _Execution(db, str(actor.get("tenant_id")), str(actor.get("id")), str(row["id"]))
+    token = _execution.set(execution)
+    try:
+        yield
+    finally:
+        execution.open = False  # a copy of the context, in a thread or a callback, is dead with the run
+        _execution.reset(token)
+
+
+@dataclass(frozen=True)
+class PostingAuthority:
+    """The logged decision an agent posts under, and the sentence the history shows."""
+    action_id: str
+    lane: str
+    lane_owner_id: str
+    policy_version: int
+    note: str
+
+    def details(self) -> dict:
+        """For the audit row of the post."""
+        return {"agentPosting": {"note": self.note, "actionId": self.action_id, "lane": self.lane,
+                                 "laneOwnerId": self.lane_owner_id, "policyVersion": self.policy_version}}
+
+
+def _same_id(one, other) -> bool:
+    try:
+        return UUID(str(one)) == UUID(str(other))
+    except ValueError:
+        return False
+
+
+def _own_source(db, execution: _Execution, row: Mapping, posting: Posting, source_type, source_id, *,
+                journal: bool) -> bool:
+    """Whether what is about to be posted is the subject the action was logged for. ``journal``: the journal writer
+    asks, so the source must be the journal's own kind, not the bank line it comes from."""
+    if row["subject_type"] != posting.subject_type or not row["subject_id"]:
+        return False
+    allowed = {posting.source_type} if journal else {posting.source_type, posting.subject_type}
+    if source_type not in allowed:
+        return False
+    if source_type == posting.subject_type:  # the posting code names the document or the bank line itself
+        return _same_id(source_id, row["subject_id"])
+    if source_type == "erp_document":  # made in this run, from the action's own bank line
+        return execution.document_id is not None and _same_id(source_id, execution.document_id)
+    if source_type == "settlement" and _same_id(source_id, source_id):
+        settlement = db.execute("SELECT source_type,source_id FROM settlements WHERE id=%s AND tenant_id=%s",
+                                (str(source_id), row["tenant_id"])).fetchone()
+        return bool(settlement and settlement["source_type"] == "bank_import"
+                    and _same_id(settlement["source_id"], row["subject_id"]))
+    return False
+
+
+def posting_authority(db, user: Mapping, source_type: str, source_id, *, document_id=None,
+                      spend: bool = False) -> PostingAuthority | None:
+    """Asked by the posting code before it writes, and before it says that something is posted already.
+
+    A person gets None: their own role rule applies, unchanged. An agent gets the logged decision it posts under, or
+    today's 403. The decision is read here, from ``agent_actions``: nothing in the arguments, the actor or the caller
+    says what the agent may do. It must be the action the runner is carrying out on this connection, still undecided,
+    live, tier 2, in a registered lane for that action, with nothing stopped; its lane's owner must still be the lane's
+    owner and an active local admin, and that row stays locked until the transaction ends.
+
+    ``source_type`` and ``source_id`` are the journal's, or the subject itself (``document``, ``bank_transaction``).
+    ``document_id`` ties the money document this run made from the action's bank line to the run. ``spend`` is the journal
+    writer's: one run asks for one journal, once."""
+    execution = _execution.get()
+    is_agent = user.get("role") == AGENT_ROLE
+    if not is_agent and execution is None:
+        return None
+
+    def refuse(why: str):
+        log.warning("AGENT_POSTING_REFUSED tenant=%s actor=%s action=%s why=%s", user.get("tenant_id"), user.get("id"),
+                    execution.action_id if execution else None, why)
+        return HTTPException(403, POSTING_REFUSED)
+
+    if execution is None or not execution.open:
+        raise refuse("no_action_running")
+    if not is_agent or str(user.get("id")) != execution.agent_id or str(user.get("tenant_id")) != execution.tenant_id:
+        raise refuse("another_actor")
+    if db is not execution.db:
+        raise refuse("another_connection")
+    if execution.spent:
+        raise refuse("already_posted")
+    try:
+        row, events = load(db, user["tenant_id"], execution.action_id)
+    except RunnerRefusal as missing:
+        raise refuse(missing.why or missing.code) from None
+    posting = POSTINGS.get(row["action"])
+    lane = lane_registry.registry().get(row["lane"]) if row["lane"] else None
+    if (status_of(events) != "pending" or row["actor_role"] != AGENT_ROLE or not _same_id(row["actor_id"], user["id"])
+            or row["mode"] != "live" or row["tier"] != "tier2" or row["effect_class"] != "ledger"
+            or row["policy_id"] is None or row["lane_owner_id"] is None):
+        raise refuse(f"decision:{row['tier']},{row['mode']},{row['effect_class']},{status_of(events)}")
+    if posting is None or lane is None or lane.action != row["action"] or lane.tier != "tier2":
+        raise refuse(f"lane:{row['lane']} action:{row['action']}")
+    if not _own_source(db, execution, row, posting, source_type, source_id, journal=spend):
+        raise refuse(f"another_subject:{source_type}")
+    owner = db.execute("""SELECT id,name FROM users WHERE id=%s AND tenant_id=%s AND role='local_admin'
+        AND status='active' FOR SHARE""", (row["lane_owner_id"], row["tenant_id"])).fetchone()
+    if owner is None:
+        raise refuse("lane_owner_left")
+    stops = policy_store.stopped(db, row["tenant_id"], agent_key=row["agent_key"], lane=row["lane"])
+    if stops:
+        raise refuse(",".join(stops))
+    if not _same_id(policy_store.lane_owner(db, row["tenant_id"], row["lane"]), owner["id"]):
+        raise refuse("lane_owner_changed")
+    if document_id is not None:
+        if posting.source_type != "erp_document" or execution.document_id not in (None, str(document_id)):
+            raise refuse("another_document")
+        # Made by this agent in this transaction (created_at is its now()), with the bank line's own details.
+        if not db.execute("""SELECT 1 FROM erp_document_headers d JOIN bank_transactions b ON b.tenant_id=d.tenant_id
+            WHERE d.id=%s AND d.tenant_id=%s AND b.id=%s AND d.created_by=%s AND d.created_at=now()
+              AND d.document_type=replace(b.direction,'_','-') AND d.document_date=b.posted_date
+              AND d.total_amount=abs(b.signed_amount_decimal)""",
+                          (document_id, row["tenant_id"], row["subject_id"], user["id"])).fetchone():
+            raise refuse("document_not_made_from_this_line")
+        execution.document_id = str(document_id)
+    execution.spent = spend
+    return PostingAuthority(
+        str(row["id"]), row["lane"], str(owner["id"]), row["policy_version"],
+        f"Posted by the {row['actor_name']} under the lane for {posting.words}, owned by {owner['name']}, "
+        f"policy version {row['policy_version']}")
+
+
 # ------------------------------------------------------------------------------------------------ execute
 
 def _error_detail(exc: Exception) -> tuple[str, dict]:
@@ -295,7 +474,7 @@ def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
     if action.plan is not None:
         check_plan(db, actor, row, action, args, row["plan_hash"])
     try:
-        with db.transaction():
+        with db.transaction(), carrying_out(db, actor, row):
             # An account or a setting has no lock, so it can change after check_plan: an action that writes a journal
             # compares the stored hash again with what it is about to write.
             result = (action.run(db, actor, args, row["plan_hash"]) if action.run_checks_plan
@@ -318,6 +497,10 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
     registry = registry or default_registry()
     with db.transaction():
         policy_store.share_stops(db, agent.get("tenant_id"))  # first in policy_store.LOCK_ORDER
+        # Read before the action's lock, to keep the lock order: a row of the log never changes.
+        if db.execute("SELECT 1 FROM agent_actions WHERE id=%s AND tenant_id=%s AND tier='tier2'",
+                      (action_id, agent.get("tenant_id"))).fetchone():
+            policy_store.share_policy(db, agent["tenant_id"])
         _lock(db, action_id)
         row, events = load(db, agent.get("tenant_id"), action_id)
         status = status_of(events)
