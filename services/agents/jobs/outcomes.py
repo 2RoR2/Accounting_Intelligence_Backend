@@ -292,14 +292,15 @@ def record(db, tenant_id, *, limit: int = LIMIT) -> dict:
 
 
 def _stopped(db, tenant_id) -> bool:
-    from services.agents import policy
-    return db.execute("""SELECT 1 FROM agent_lane_state WHERE tenant_id=%s AND paused
-        AND lane IN (%s, %s)""", (tenant_id, policy.COMPANY_STOP, policy.AGENT_PAUSE_PREFIX + AGENT)).fetchone() \
-        is not None
+    """The company's stop switch, a platform hold over it, or this agent paused (``policy_store.stops``)."""
+    from services.agents import policy_store
+    stops = policy_store.stops(db, tenant_id)
+    return stops["company"] or AGENT in stops["agents"]
 
 
 def process(db, tenant_id, *, limit: int = LIMIT) -> dict:
-    from services.agents import levels
+    from services.agents import levels, policy_store
+    policy_store.share_stops(db, tenant_id)  # a stop or a hold waits for this run, and this run sees one set before it
     if _stopped(db, tenant_id):
         return {"recorded": 0, "skipped": STOPPED}
     result = record(db, tenant_id, limit=limit)

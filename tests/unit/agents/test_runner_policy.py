@@ -242,8 +242,8 @@ def test_an_action_decided_before_a_stop_does_not_run_after_it(stored, changes, 
     stored["snap"] = snap(**changes)
     db = FakeDB()
     assert policy_store.stopped(db, TENANT, agent_key="bills", lane="memo.test_only") == reasons
-    assert db.statements[0] == ("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))",
-                                (policy_store.STOP_LOCK + TENANT,))
+    shared = "SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))"
+    assert db.statements[:2] == [(shared, (policy_store.HOLD_LOCK,)), (shared, (policy_store.STOP_LOCK + TENANT,))]
 
 
 def test_stops_that_cannot_be_read_stop_everything(monkeypatch):
@@ -294,3 +294,9 @@ def test_the_agent_worker_stops_when_the_api_stops(monkeypatch):
     worker = asyncio.run(serve())
     assert not worker.is_alive() and dispatcher._worker is None
     assert not dispatcher._stop.is_set()  # a later start works again
+    try:
+        dispatcher._ensure_worker()  # a supervisor tick that outlived the shutdown's wait
+        assert dispatcher._worker is None  # starts no worker in an API that has stopped
+        assert asyncio.run(serve()) is not worker  # until the API starts again
+    finally:
+        dispatcher.start()  # for the tests after this one

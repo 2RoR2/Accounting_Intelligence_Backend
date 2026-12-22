@@ -153,7 +153,7 @@ def _connect():
 
 def _policy(db, tenant_id):
     """The company's policy snapshot once per run, or None when it cannot be loaded (then every proposal is tier 3,
-    as ``policy_store.evaluate`` answers)."""
+    as ``policy_store.evaluate`` answers). Its usage is read again for every line (``_with_usage``)."""
     from services.agents import policy_store
     try:
         with db.transaction():
@@ -161,6 +161,12 @@ def _policy(db, tenant_id):
     except Exception:  # a policy that cannot be read only ever means "a person decides"
         log.warning("BANK_SHADOW_POLICY_UNAVAILABLE tenant=%s", tenant_id, exc_info=True)
         return None
+
+
+def _with_usage(db, tenant_id, snapshot):
+    """The snapshot with today's usage as it is now: a line this run has just confirmed counts against the caps."""
+    from services.agents import policy_store
+    return snapshot and {**snapshot, "usage": policy_store.usage(db, tenant_id)}
 
 
 def _decide(db, tenant_id, action, inputs: dict, snapshot):
@@ -244,12 +250,15 @@ def _try_to_act(db, tenant_id, actor, action, line, chosen, decision, proposal: 
 
 def process(tenant_id, *, job: dict | None = None, connect: Callable | None = None) -> dict:
     """One run for one company: one shadow proposal for each open line that has none yet. Returns the counts."""
+    from services.agents import policy_store
     from services.agents.registry import default_registry
     connect = connect or _connect
     action = default_registry().action(ACTION)
     if action is None:
         raise RuntimeError(f"{ACTION} is not registered")
     with connect() as db, db.transaction():
+        # First in policy_store.LOCK_ORDER: taken only when a line is confirmed, it would come after the log's lock.
+        policy_store.share_stops(db, tenant_id)
         db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (LOCK + str(tenant_id),))
         actor = db.execute("""SELECT u.* FROM users u JOIN tenants t ON t.id=u.tenant_id AND t.status='active'
             WHERE u.tenant_id=%s AND u.role='agent' AND u.agent_key=%s AND u.status='active'""",
@@ -287,7 +296,8 @@ def process(tenant_id, *, job: dict | None = None, connect: Callable | None = No
         for line in batch:
             found = facts.candidates(book, line)
             arguments, proposal, evidence = build(line, found)
-            decision = _decide(db, tenant_id, action, _inputs(line, arguments), snapshot)
+            decision = _decide(db, tenant_id, action, _inputs(line, arguments),
+                               _with_usage(db, tenant_id, snapshot))
             chosen = next((item for item in found if item.record_id == arguments["recordId"]), None)
             done_live, why_not = _try_to_act(db, tenant_id, agent, action, line, chosen, decision, proposal,
                                              evidence, run["id"])

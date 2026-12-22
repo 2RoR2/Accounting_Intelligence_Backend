@@ -47,7 +47,7 @@ class Action:
     """One registered action. ``roles`` is the role rule of the route that does the same thing by hand."""
     name: str
     effect_class: str
-    run: Callable[[Any, Mapping, BaseModel], Any]
+    run: Callable[..., Any]  # (db, actor, args), and the stored plan hash with run_checks_plan
     args: type[BaseModel]
     roles: frozenset[str]
     description: str
@@ -55,6 +55,7 @@ class Action:
     subject: Callable[[BaseModel], Any] | None = None
     plan: Callable[[Any, Mapping, BaseModel], tuple[Any, str]] | None = None
     undo: str = ""
+    run_checks_plan: bool = False  # run takes the stored plan hash as a fourth argument and compares it as it writes
 
     def __post_init__(self):
         if not ACTION_NAME.fullmatch(self.name):
@@ -63,6 +64,8 @@ class Action:
             raise RegistryError(f"{self.name}: unknown effect class {self.effect_class!r}.")
         if not callable(self.run):
             raise RegistryError(f"{self.name}: run is not callable.")
+        if self.run_checks_plan and self.plan is None:
+            raise RegistryError(f"{self.name}: an action with no plan has no plan hash to check.")
         object.__setattr__(self, "roles", frozenset(self.roles))
         if not self.roles or not self.roles <= PERSON_ROLES:
             raise RegistryError(f"{self.name}: roles must be a non-empty subset of {sorted(PERSON_ROLES)}.")

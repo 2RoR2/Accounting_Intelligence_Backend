@@ -20,6 +20,7 @@ from pathlib import Path
 from fastapi.concurrency import run_in_threadpool
 from psycopg.errors import RaiseException, UniqueViolation
 from pydantic import BaseModel, Field, ValidationError
+from services.bank.match_lock import lock_confirm_lines
 from services.bank.statement_parser import inspect_statement, parse_bank_statement
 from services.routes.erp.common import money
 from validation.matching.bank_reconciliation import find_bank_match_candidates, direction_matches
@@ -917,6 +918,8 @@ def decide_match(db, user, data: BankMatchDecisionInput):
     one rule that is about posting: only a local admin posts the payment with the match (``postPayment``).
     """
     candidate_id = _decision_checks(user, data)
+    if data.decision == "confirmed":
+        lock_confirm_lines(db, user["tenant_id"], candidate_id)  # before any of them alone: two confirmations can meet
     candidate = db.execute("""SELECT b.id bank_transaction_id,c.record_id,b.direction,b.posted_date,b.signed_amount_decimal,b.currency,
                b.status AS bank_status,r.category
         FROM reconciliation_candidates c
