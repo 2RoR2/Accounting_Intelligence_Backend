@@ -155,10 +155,44 @@ def test_the_confirmed_readers_are_the_lanes_own(readers, expected):
     assert policy_store.confirmed_readers(snap(lanes={"memo.test_only": _live(readers)}), "memo.draft") == expected
 
 
-def test_a_lane_that_is_not_live_gives_no_readers():
-    off = snap(lanes={"memo.test_only": {"mode": "shadow", "readers": READERS}})
+def test_a_lane_that_is_off_gives_no_readers():
+    off = snap(lanes={"memo.test_only": {"mode": "off", "readers": READERS}})
     assert policy_store.confirmed_readers(off, "memo.draft") is None
     assert "confirmedModels" not in policy_store._facts_snapshot(off, "memo.draft")["settings"]
+
+
+def test_a_lane_in_shadow_gives_its_readers_while_no_lane_of_the_action_is_live():
+    """AG-26: without them ``model_unchanged`` fails too, and the lane never collects evidence."""
+    shadow = snap(lanes={"memo.test_only": {"mode": "shadow", "readers": READERS}})
+    assert policy_store.confirmed_readers(shadow, "memo.draft") == READERS
+    none_stored = snap(lanes={"memo.test_only": {"mode": "shadow", "readers": None}})
+    assert policy_store.confirmed_readers(none_stored, "memo.draft") is None
+
+
+TWO = build([Lane("memo.a", "memo.draft", "tier1", facts=("memo_ready",)),
+             Lane("memo.b", "memo.draft", "tier1", facts=("memo_ready",))], {"memo.draft": "draft"})
+
+
+@pytest.mark.parametrize("live", [{}, {"ownerActive": False}, {"confirmed": None}], ids=["on", "owner left", "unconfirmed"])
+def test_shadow_readers_are_not_used_beside_a_live_lane(live):
+    lanes = {"memo.a": {"mode": "live", "readers": ["r1"], **live}, "memo.b": {"mode": "shadow", "readers": ["r1", "r2"]}}
+    assert policy_store.confirmed_readers(snap(definitions=TWO, lanes=lanes), "memo.draft") == ["r1"]
+    lanes["memo.a"]["readers"] = None  # the live lane names none: the shadow lane's do not stand in for them
+    assert policy_store.confirmed_readers(snap(definitions=TWO, lanes=lanes), "memo.draft") is None
+
+
+def test_two_lanes_in_shadow_pass_only_the_readers_both_have():
+    lanes = {"memo.a": {"mode": "shadow", "readers": ["r1", "r2"]}, "memo.b": {"mode": "shadow", "readers": ["r2"]}}
+    assert policy_store.confirmed_readers(snap(definitions=TWO, lanes=lanes), "memo.draft") == ["r2"]
+
+
+@pytest.mark.parametrize("readers", [READERS, ["another/9"], None])
+def test_a_lane_in_shadow_never_gives_an_automatic_tier(stored, monkeypatch, readers):
+    monkeypatch.setattr(policy_store, "snapshot", lambda *_args, **_kwargs: snap(
+        lanes={"memo.test_only": {"mode": "shadow", "readers": readers}}))
+    found = policy_store.evaluate(FakeDB(), TENANT, ACTION, {"readers": READERS}, registry=_registry())
+    assert (found.tier, found.lane) == ("tier3", None)
+    assert ("shadow:memo.test_only" in found.reasons) is (readers == READERS)
 
 
 def test_two_live_lanes_of_one_action_pass_only_the_readers_both_were_confirmed_with():

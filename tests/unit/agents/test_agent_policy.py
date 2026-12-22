@@ -105,6 +105,18 @@ CASES = [
     ("under_limit daily value", BILL, facts(),
      snap(usage={"bill.known_supplier": {"items": 3, "value": "4900.00"}}), "tier3", None,
      nearest("bill.known_supplier", {"under_limit": "daily_value"})),
+    # AG-26: one value total for every posting lane; items and tier 1 lanes keep the lane's own figure
+    ("under_limit the company's posting total", BILL, facts(),
+     snap(usage={"*posted": {"items": 3, "value": "4750.01"}}), "tier3", None,
+     nearest("bill.known_supplier", {"under_limit": "daily_value"})),
+    ("under_limit the posting total just fits", BILL, facts(),
+     snap(usage={"*posted": {"items": 30, "value": "4750.00"}}), "tier2", "bill.known_supplier", BILL_PASS),
+    ("under_limit a posting total below the lane's own", BILL, facts(),
+     snap(usage={"*posted": {"items": 0, "value": "0.00"}, "bill.known_supplier": {"items": 3, "value": "4900.00"}}),
+     "tier3", None, nearest("bill.known_supplier", {"under_limit": "daily_value"})),
+    ("under_limit the posting total is not a tier 1 lane's", SUBMIT, facts(),
+     snap(usage={"*posted": {"items": 3, "value": "5000.00"}}), "tier1", "bill.prepare",
+     passed("lane_on", "under_limit", "fields_verified")),
     ("under_limit small items", CHARGE, facts(amount="100.01"), snap(), "tier3", None,
      nearest("bank.charge", {"under_limit": "over_lane_limit"}, ("lane_on", "under_limit", "period_open"))),
     ("under_limit messages a day", REMIND, facts(amount=...), snap(usage={"*messages": {"items": 20}}), "tier3",
@@ -213,10 +225,10 @@ def test_every_lane_is_off_by_default_so_everything_is_tier_3():
     defaults = snap(lanes={name: {"mode": "off"} for name in LANES})
     for action in (BILL, CHARGE, SUBMIT, REMIND):
         assert policy.decide(action, facts(), defaults).tier == "tier3"
-    # AG-05 shipped no lane file; AG-15, AG-28 and AG-25 add these. A registered lane is still off until a local admin
+    # AG-05 shipped no lane file; AG-15, AG-28, AG-25 and AG-26 add these. A registered lane is still off until a local admin
     # confirms it, so with no company settings (an empty ``lanes``) its action stays at tier 3.
     shipped = lane_registry.registry()
-    assert set(shipped) == {"bank.match.reference", "bank.match.unique", "bill.prepare"}
+    assert set(shipped) == {"bank.match.reference", "bank.match.unique", "bank.payment", "bill.prepare"}
     no_settings = {**snap(lanes={}), "definitions": shipped}
     bank_match = SimpleNamespace(name="bank.confirm_match", effect_class="status")
     decision = policy.decide(bank_match, facts(bank_reference_match=True), no_settings)

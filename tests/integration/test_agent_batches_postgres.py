@@ -427,6 +427,84 @@ def test_two_reversals_in_30_days_pause_the_lane(world, company, clock):
     assert LANE in stopped["lanes"]
 
 
+# ------------------------------------------------------------------------------------------------ the noon rule (AG-26)
+
+MINUTE = timedelta(minutes=1)
+
+
+def _noon(day: date) -> datetime:
+    """12:00 in Kuala Lumpur on ``day``."""
+    return datetime(day.year, day.month, day.day, 4, tzinfo=UTC)
+
+
+def _state(world, company, when) -> dict:
+    with world["connect"]() as db:
+        return policy_store.batch_state(db, company["id"], 2, when)
+
+
+def test_a_day_with_no_batch_is_missing_from_noon_the_next_day(world, company, clock):
+    day = world["today"]
+    noon = _noon(day + timedelta(days=1))
+    _items(world, company, clock, _noon(day), 1)
+    assert _state(world, company, _noon(day) + timedelta(hours=2))["unreviewedDays"] == []  # the day itself
+    before = _state(world, company, noon - MINUTE)
+    assert before["missing"] is False and before["unreviewedDays"] == [day.isoformat()]  # listed from midnight
+    assert _state(world, company, noon)["missing"] is True
+    assert _state(world, company, noon + timedelta(hours=13))["missing"] is True  # the hour matters on that day only
+
+
+def test_an_older_day_with_no_batch_is_missing_at_any_hour(world, company, clock):
+    day = world["today"]
+    older = day - timedelta(days=3)
+    _items(world, company, clock, _noon(older), 1)
+    _items(world, company, clock, _noon(day), 1)
+    morning = _noon(day + timedelta(days=1)) - timedelta(hours=11)
+    assert _state(world, company, morning)["missing"] is True
+    _prepare(world, company, _noon(older + timedelta(days=1)))
+    state = _state(world, company, morning)
+    assert (state["missing"], state["unreviewedDays"]) == (False, [older.isoformat(), day.isoformat()])
+
+
+def test_an_open_batch_is_overdue_on_the_same_day_and_hour_as_before(world, company, clock):
+    day = world["today"]
+    _items(world, company, clock, _noon(day), 1)
+    _prepare(world, company, _noon(day + timedelta(days=1)))
+    lapse = next(found for found in (day + timedelta(days=n) for n in range(1, 9))
+                 if policy_store.working_days_after(day, found) == 2)
+    midnight = _noon(lapse) - timedelta(hours=12)
+    assert _state(world, company, midnight - MINUTE)["overdue"] is False
+    assert _state(world, company, midnight) == {"missing": False, "overdue": True, "today": lapse.isoformat(),
+                                                "unreviewedDays": [day.isoformat()]}
+
+
+def test_deciding_running_and_switching_on_follow_the_noon_rule(world, company, clock, monkeypatch):
+    day, admin = world["today"], _person(company, "admin")
+    noon = _noon(day + timedelta(days=1))
+    inputs = {"amount": "250.00", "date": day.isoformat(), "currency": "MYR", "agent_key": "bills"}
+
+    def switch(mode):
+        with world["connect"]() as db:
+            figures = policy.lane_figures(TEST_LANES[LANE], policy_store.snapshot(db, company["id"])["settings"])
+            policy_store.set_lane(db, admin, company["id"], LANE, mode, confirm=figures if mode == "live" else None)
+
+    def reasons(when):
+        with world["connect"]() as db:
+            decided = policy_store.evaluate(db, company["id"], BILL, inputs, at=when)
+        monkeypatch.setattr(policy_store, "_clock", lambda _db: when)
+        with world["connect"]() as db:
+            return decided.tier, policy_store.stopped(db, company["id"], agent_key="bills", lane=LANE)
+
+    _items(world, company, clock, _noon(day), 1)
+    monkeypatch.setattr(policy_store, "_clock", lambda _db: noon - MINUTE)
+    switch("live")
+    assert reasons(noon - MINUTE) == ("tier2", ())
+    assert reasons(noon) == ("tier3", (policy.STOP_BATCH_MISSING,))
+    switch("off")
+    with pytest.raises(policy_store.PolicyRefusal) as refused:
+        switch("live")
+    assert (refused.value.code, refused.value.why) == ("AGENT_POLICY_BATCH_OVERDUE", "batch_missing")
+
+
 def test_an_overdue_batch_pauses_tier_2(world, company, clock):
     today = world["today"]
     with world["connect"]() as db:
@@ -435,14 +513,15 @@ def test_an_overdue_batch_pauses_tier_2(world, company, clock):
                               confirm=policy.lane_figures(TEST_LANES[LANE], settings))
     inputs = {"amount": "250.00", "date": today.isoformat(), "currency": "MYR", "agent_key": "bills"}
 
-    def evaluate():
+    def evaluate(at=None):
         with world["connect"]() as db:
-            return policy_store.evaluate(db, company["id"], BILL, inputs)
+            return policy_store.evaluate(db, company["id"], BILL, inputs, at=at)
 
     assert evaluate().tier == "tier2"
     yesterday = datetime.combine(today - timedelta(days=1), datetime.min.time(), UTC) + timedelta(hours=2)
     _items(world, company, clock, yesterday, 2)
-    assert evaluate().reasons == ("stop:batch_missing",)  # a day with items and no batch stops tier 2
+    afternoon = max(_noon(today), datetime.now(UTC))  # not before this test's platform policy took effect
+    assert evaluate(afternoon).reasons == ("stop:batch_missing",)  # items, no batch: from noon the next day (AG-26)
     _prepare(world, company)
     assert evaluate().tier == "tier2"  # open, within the lapse of 2 working days
 

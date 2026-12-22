@@ -299,7 +299,8 @@ def test_the_report_numbers_equal_the_known_outcomes(world):
     agents = {item["agent"]: _numbers(item) for item in live["agents"]}
     # bills: 10 counted (3 Alpha, 3 Beta, 3 Gamma, 1 set aside); 8 agreed; 4 a lane would have prepared, 1 of them
     # (Gamma's edited bill) an error. bank: 3 counted (same, other, ignored); 2 agreed; 2 automatic, 1 an error.
-    assert agents == {"bills": (10, 8, "0.8000", 4, 1, "0.4000"), "bank": (3, 2, "0.6667", 2, 1, "0.6667")}
+    assert agents == {"bills": (10, 8, "0.8000", 4, 1, "0.4000"), "bank": (3, 2, "0.6667", 2, 1, "0.6667"),
+                      "bank_payments": (0, 0, None, 0, 0, None)}
     lanes = {item["lane"]: item for item in live["lanes"]}
     assert _numbers(lanes["bill.prepare"]) == (4, 3, "0.7500", 4, 1, "0.4000")
     assert _numbers(lanes["bank.match.unique"]) == (2, 1, "0.5000", 2, 1, "0.6667")
@@ -313,11 +314,12 @@ def test_the_report_numbers_equal_the_known_outcomes(world):
 
     replay = report["replay"]  # the AG-13 statement line: apart, never gating, never in the live numbers
     replay_agents = {item["agent"]: _numbers(item) for item in replay["agents"]}
-    assert replay_agents == {"bills": (0, 0, None, 0, 0, None), "bank": (1, 1, "1.0000", 1, 0, "1.0000")}
+    assert replay_agents == {"bills": (0, 0, None, 0, 0, None), "bank": (1, 1, "1.0000", 1, 0, "1.0000"),
+                             "bank_payments": (0, 0, None, 0, 0, None)}
     assert replay["gating"] is False and all("meetsThreshold" not in item for item in replay["lanes"])
     assert [item["supplierName"] for item in replay["suppliers"]] == ["Nu Logistics Sdn Bhd"]
 
-    assert report["pending"] == {"bills": 1, "bank": 1}
+    assert report["pending"] == {"bills": 1, "bank": 1, "bank_payments": 0}
     assert report["notCounted"] == {"newer_proposal": 1, "not_a_person": 1}
     found = {item["supplierName"]: (item["level"], item["reason"]) for item in report["levels"]}
     assert found == {"Alpha Supply Sdn Bhd": (1, "three_in_a_row:live"),

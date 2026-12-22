@@ -15,7 +15,8 @@ live section only; the replay section carries no gate.
 The numbers, for counted outcomes only (a person's decision made after the proposal):
 - ``decided``: outcomes; ``agreed``: those where the person did what the agent proposed;
 - ``agreementRate``: agreed / decided (4 decimal places, ``null`` with nothing decided);
-- ``wouldBeAutomatic``: outcomes where a lane would have acted (the policy gave tier 1 or 2);
+- ``wouldBeAutomatic``: outcomes where a lane would have acted (it gave tier 1 or 2, or only its shadow mode kept the
+  action with a person);
 - ``wouldBeAutomaticErrors``: of those, the ones where the person decided differently;
 - ``coverage``: wouldBeAutomatic / decided, the share of the work a lane would have taken.
 
@@ -33,7 +34,9 @@ from main import connect, require_workspace_user, tenant_scope
 from security.refusals import refuse
 
 READ_ROLES = frozenset({"local_admin", "accountant"})
-AGENTS = (("bills", "bills.shadow_chain"), ("bank", "bank.confirm_match"))
+# The payments of the Bank agent are their own entry: they are not part of the match lanes' coverage (AG-26).
+AGENTS = (("bills", "bills.shadow_chain"), ("bank", "bank.confirm_match"),
+          ("bank_payments", "bank.post_matched_payment"))
 LIVE, REPLAY = "live", "replay"
 MIN_AGREEMENT = Decimal("0.95")
 MIN_DECIDED = 50
@@ -84,7 +87,7 @@ def meets_threshold(lane: str, numbers: Mapping) -> bool:
 
 def section(outcomes: Iterable[Mapping], evidence: str, supplier_names: Mapping[str, str],
             known_lanes: Mapping[str, str]) -> dict:
-    """One kind of evidence. ``outcomes`` are {"agent": "bills"|"bank", "detail": event detail}; only counted ones
+    """One kind of evidence. ``outcomes`` are {"agent": one of ``AGENTS``, "detail": event detail}; only counted ones
     of this ``evidence`` are read. ``known_lanes`` (lane -> agent) are listed even with nothing decided."""
     mine = [item for item in outcomes
             if item["detail"].get("counted") and item["detail"].get("evidence") == evidence]
@@ -158,7 +161,8 @@ def report(db, tenant_id) -> dict:
     outcomes = _outcomes(db, tenant_id)
     names = {str(row["id"]): row["vendor_name"] for row in db.execute(
         "SELECT id, vendor_name FROM vendors WHERE tenant_id=%s", (tenant_id,)).fetchall()}
-    known = {lane: ("bills" if rule == rules.BILLS_RULE else "bank") for lane, rule in rules.LANE_RULES.items()}
+    agent_of = {rules.RULES_BY_ACTION[action]: agent for agent, action in AGENTS}
+    known = {lane: agent_of[rule] for lane, rule in rules.LANE_RULES.items()}
     return {
         "companyEvidence": levels.evidence_kind(db, tenant_id),
         "threshold": {"agreement": str(MIN_AGREEMENT), "minDecided": MIN_DECIDED,
