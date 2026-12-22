@@ -35,8 +35,8 @@ from services.agents.actions import documents as document_actions
 from services.agents.facts import controls
 from services.agents.facts import levels as level_facts
 from services.agents.jobs import batch_prepare, outcomes
-from services.agents.lanes import Lane, bill_known_supplier, bill_prepare
-from services.agents.playbooks import bills
+from services.agents.lanes import Lane, bank_payment, bill_known_supplier, bill_prepare
+from services.agents.playbooks import bank_payments, bills
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Registry, default_registry
 from services.controls import payee_check
@@ -55,7 +55,11 @@ from tests.integration.test_agent_bill_prepare_postgres import (  # noqa: F401  
     company,
     database,
 )
-from tests.integration.test_uat_d5_d7_postgres import insert_bank_line, insert_record
+from tests.integration.test_uat_d5_d7_postgres import (
+    insert_bank_line,
+    insert_record,
+    ok,
+)
 
 pytestmark = pytest.mark.runtime_defaults
 
@@ -910,6 +914,24 @@ def test_a_bill_decided_within_the_cap_is_refused_when_another_used_it(trusted):
     assert _status(trusted, pair[1][0]) == "extracted" and _journals(trusted, pair[1][0]) == []
 
 
+@pytest.mark.parametrize("why", ["stored_plan", "two_people"])
+def test_what_refuses_the_posting_refuses_the_first_step(known, why):
+    """AG-26 checks a posting's stored plan and the two-person amount as it runs. The submission is checked on the
+    posting beside it, so the bill is not submitted either."""
+    document, _revision = _bill(known)
+    journal = _journal(known, document)
+    changes = {}
+    if why == "stored_plan":
+        lines = [{**line, "debit": "1.00"} if Decimal(line["debit"]) else line for line in journal["lines"]]
+        changes = {POST: {"proposal": {"documentId": document, "journalDate": journal["journalDate"], "lines": lines}}}
+    rows = _chain(known, document, journal, changes=changes)
+    if why == "two_people":
+        with known["connect"]() as db:
+            policy_store.set_two_people(db, known["admin_user"], known["tenant"], str(_total(known, document)), "test")
+    assert _refused(known, rows[SUBMIT], "AGENT_ACTION_DAILY_CAP") == why
+    assert _status(known, document) == "extracted"
+
+
 @pytest.mark.parametrize(("short", "posted"), [("0.00", True), ("0.01", False)])
 def test_a_bank_payment_uses_the_same_daily_total(trusted, short, posted):
     document, revision = _bill(trusted)
@@ -1092,6 +1114,44 @@ def test_a_step_down_stops_the_suppliers_next_bill_and_three_fresh_bills_bring_i
     assert _posts(books)
 
 
+def _paid_by_the_bank_agent(books, monkeypatch, document):
+    """A person matches a bank line to the bill the agents posted, and AG-26's own job posts the payment. Returns the
+    payment's action and its journal."""
+    monkeypatch.setenv("AGENTS", "on")
+    monkeypatch.setattr(bank_payments, "_connect", books["connect"])
+    line = insert_bank_line(books["company"], amount=str(_total(books, document)))
+    record = str(_one(books, "SELECT id FROM standardised_records WHERE document_id=%s AND is_current", document)["id"])
+    path, found = "/api/bank/reconciliation", {"bankTransactionId": line, "recordId": record}
+    ok(books["request"]("POST", f"{path}/candidates", "accountant", json={**found, "reasonCodes": ["EXACT_AMOUNT"]}), 201)
+    [candidate] = ok(books["request"]("GET", f"/api/bank/transactions/{line}"))["candidates"]
+    ok(books["request"]("POST", f"{path}/decisions", "accountant", json={
+        "candidateId": candidate["id"], "decision": "confirmed", "expectedRevision": candidate["revision"]}), 201)
+    done = bank_payments.run({"id": None, "tenant_id": books["tenant"], "subject_id": line})
+    action = _one(books, "SELECT id,tier,lane,evidence FROM agent_actions WHERE tenant_id=%s AND subject_id=%s AND mode='live'",
+                  books["tenant"], line)
+    assert (done["result"], action["tier"], action["lane"]) == ("executed", "tier2", bank_payment.NAME), action["evidence"]
+    journal = _one(books, """SELECT j.id FROM journal_headers j JOIN settlements s ON s.id=j.source_id
+        WHERE j.source_type='settlement' AND s.source_id=%s::uuid""", line)
+    return str(action["id"]), str(journal["id"])
+
+
+@pytest.mark.parametrize("event", ["flag", "reversal"])
+def test_a_bad_payment_by_the_bank_agent_stops_the_suppliers_next_bill(two_trusted, monkeypatch, event):
+    """AG-16 posts the bill, AG-26's lane pays it, both under the one daily total; then a person objects to the payment."""
+    books = two_trusted
+    _go_live(books, KNOWN, bank_payment.NAME)
+    document, revision = _bill(books)
+    _is_posted(books, document, _propose(books, document, revision))
+    action, journal = _paid_by_the_bank_agent(books, monkeypatch, document)
+    assert _used(books, lane="*posted") == {"items": 2, "value": 2 * _total(books, document)}
+    if event == "flag":
+        _flag(books, action)
+    else:
+        _reverse(books, journal)
+    assert not _posts(books)
+    assert _posts(books, OTHER)
+
+
 # ------------------------------------------------------------------------------------------------ 9. another lane
 
 def test_a_second_lane_with_the_same_covers_posts_with_no_change_here(trusted, monkeypatch):
@@ -1119,6 +1179,30 @@ def test_a_posting_lane_that_covers_nothing_posts_nothing(trusted, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ 10. trust
+
+def test_agreed_bank_payments_do_not_count_towards_the_suppliers_level(books):
+    """AG-26's nightly outcomes of a payment name the supplier too. Only bills people posted build its level."""
+    _bill(books)
+    with books["connect"]() as db:
+        agents, vendor = ensure_agent_users(db, books["tenant"]), _vendor(books)
+        for number in range(3):
+            row = ledger.append_action(db, agents["bank"], action=outcomes.PAYMENT_ACTION, effect_class="ledger",
+                                       tier="tier3", mode="shadow", subject=("bank_transaction", str(uuid4())), proposal={})
+            ledger.append_event(db, agents["controls"], action_id=row["id"], event_type="outcome_recorded", detail={
+                "rule": outcomes.PAYMENT_RULE, "counted": True, "evidence": "live", "vendorId": vendor, "agreed": True,
+                "accountId": None, "decidedAt": (datetime.now(UTC) - timedelta(hours=number + 1)).isoformat()})
+        assert vendor not in levels.compute(db, books["tenant"])  # nothing at all was found for the supplier
+
+
+def test_the_lane_in_shadow_posts_nothing_and_names_itself_for_the_evidence(trusted):
+    with trusted["connect"]() as db:
+        policy_store.set_lane(db, trusted["admin_user"], trusted["tenant"], KNOWN, "shadow")
+    document, revision = _bill(trusted)
+    _propose(trusted, document, revision)
+    row = _rows(trusted, document)[bills.ACTION]
+    assert _post_step(row)["tier"] == "tier3" and _journals(trusted, document) == []
+    assert outcomes.lanes_of(row) == {KNOWN: "tier2"}
+
 
 def test_a_bill_the_agents_posted_does_not_count_towards_the_suppliers_level(known):
     document, revision = _bill(known)
