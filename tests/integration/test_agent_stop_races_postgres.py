@@ -156,9 +156,9 @@ def _locks_in_order(world, work):
             return super().execute(query, params, **kwargs)
 
     with world["connect"]() as plain:
-        dsn = plain.info.dsn
+        dsn, password = plain.info.dsn, plain.info.password  # the dsn leaves the password out
     from psycopg.rows import dict_row
-    with Recording.connect(dsn, row_factory=dict_row) as db:
+    with Recording.connect(dsn, password=password, row_factory=dict_row) as db:
         work(db)
         db.rollback()
     return taken
