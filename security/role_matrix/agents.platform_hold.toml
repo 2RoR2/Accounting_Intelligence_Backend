@@ -5,6 +5,7 @@
 # RBAC-03 (docs/specs/RBAC-03.md): only a Super Admin lists, places or lifts a platform hold. No company user does,
 # and the company policy routes (agents.policy.toml) still refuse a Super Admin.
 
+"GET /api/agents/policy/platform/lanes" = { roles = [], super_admin = "always" }
 "GET /api/agents/policy/platform/holds" = { roles = [], super_admin = "always" }
 "POST /api/agents/policy/platform/holds" = { roles = [], super_admin = "always" }
 "POST /api/agents/policy/platform/holds/lift" = { roles = [], super_admin = "always" }

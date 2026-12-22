@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import psycopg
@@ -39,6 +40,7 @@ from services.agents.lanes import Lane
 from services.agents.playbooks import bills
 from services.agents.principals import ensure_agent_users
 from services.alerts import rules
+from services.routes.agents import platform_hold
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,6 +48,7 @@ SCHEMA = ROOT / "database/PostgreSQL Database schema.sql"
 MIGRATIONS = ROOT / "database/migrations"
 HEADERS = {"X-Requested-With": "AccountingIntelligence", "Origin": "http://localhost:3000"}
 HOLDS = "/api/agents/policy/platform/holds"
+LANES = "/api/agents/policy/platform/lanes"
 LANE = "bill.known_supplier"
 TEST_LANES = lane_registry.build([Lane(LANE, "document.post_bill", "tier2", facts=("period_open",), limit="amount",
                                        description="RBAC-03 test lane")], {"document.post_bill": "ledger"})
@@ -281,9 +284,11 @@ def test_only_a_super_admin_places_or_lifts_and_always_with_a_reason(world):
     a = world["a"]
     body = {"scope": "company", "tenantId": str(a["id"]), "reason": "not mine to place"}
     for person in ("admin", "accountant"):
+        _code(_call(world, "GET", LANES, a["people"][person]["id"]), 403, "AGENT_POLICY_ROLE")
         _code(_call(world, "POST", HOLDS, a["people"][person]["id"], json=body), 403, "AGENT_POLICY_ROLE")
         _code(_call(world, "GET", HOLDS, a["people"][person]["id"]), 403, "AGENT_POLICY_ROLE")
     assert world["client"].post(HOLDS, json=body, headers=HEADERS).status_code == 401
+    assert world["client"].get(LANES, headers=HEADERS).status_code == 401
     _code(_super(world, "POST", HOLDS, json={**body, "reason": ""}), 422, "AGENT_POLICY_INVALID")
     _code(_super(world, "POST", HOLDS, json={**body, "reason": "   "}), 422, "AGENT_POLICY_REASON_REQUIRED")
     _code(_super(world, "POST", HOLDS, json={"scope": "company", "reason": "which one?"}), 422, "AGENT_POLICY_INVALID")
@@ -293,6 +298,9 @@ def test_only_a_super_admin_places_or_lifts_and_always_with_a_reason(world):
     assert _stops(world)["company"] is False  # nothing was placed by any refusal
 
     hold = _place(world).json()
+    placed = _super(world, "GET", HOLDS).json()["items"][0]
+    assert placed["placedByName"] == SUPER_NAME and placed["liftedByName"] is None
+    assert "placedByName" not in hold and "liftedByName" not in hold
     assert (hold["scope"], hold["tenantId"], hold["inForce"]) == ("company", str(a["id"]), True)
     _code(_super(world, "POST", HOLDS, json=body), 409, "PLATFORM_HOLD_IN_FORCE")
     for person in ("admin", "accountant"):
@@ -312,6 +320,7 @@ def test_only_a_super_admin_places_or_lifts_and_always_with_a_reason(world):
           "PLATFORM_HOLD_NOT_IN_FORCE")
     assert _stops(world)["company"] is False
     listed = _super(world, "GET", HOLDS).json()["items"]
+    assert listed[0]["placedByName"] == listed[0]["liftedByName"] == SUPER_NAME
     assert listed[0]["id"] == hold["id"] and listed[0]["liftReason"] == "RBAC-03: incident closed"
 
 
@@ -440,6 +449,7 @@ def test_a_super_admin_is_refused_on_company_policy_routes_and_cannot_resume_a_c
 
 def test_if_the_table_cannot_be_read_nothing_runs(world):
     with _table_unreadable(world):
+        _code(_super(world, "GET", LANES), 503, "AGENT_POLICY_UNAVAILABLE")
         with world["connect"]() as db, pytest.raises(policy_store.PolicyUnavailable):
             policy_store.stops(db, world["a"]["id"])
         with world["connect"]() as db, pytest.raises(policy_store.PolicyUnavailable):
@@ -484,3 +494,76 @@ def test_measure_twenty_queued_jobs_with_a_live_lane(world):
     print(f"\nRBAC-03 measure (AG-38 rule): held {held[1]} of 20 claimed, {held[0]} acted, {held[2]} still queued; "
           f"table unreadable {unreadable[0]} acted, {unreadable[1]} of 40 still queued; after the lift {lifted[0]} of "
           f"{lifted[1]} acted; lane modes before/after {before_modes == after_modes}")
+
+
+def _platform_items(world):
+    response = _super(world, "GET", LANES)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == {"items"}
+    for item in body["items"]:
+        assert set(item) == {"tenantId", "companyName", "held", "lanes"}
+        assert type(item["held"]) is bool
+        assert set(item["lanes"]) == {"off", "shadow", "live"}
+    return body["items"]
+
+
+def test_platform_counts_follow_policy_even_when_stopped_or_held(world, monkeypatch):
+    a, b = world["a"], world["b"]
+    extra = Lane("bill.unset", "document.post_bill", "tier2", limit="amount")
+    monkeypatch.setattr(lane_registry, "_registry", {**TEST_LANES, extra.name: extra})
+    with world["connect"]() as db:
+        policy_store.set_lane(db, b["people"]["admin"], b["id"], LANE, "shadow")
+        companies = db.execute("SELECT id, name FROM tenants WHERE status='active' ORDER BY name, id").fetchall()
+    before = _platform_items(world)
+    assert [(item["tenantId"], item["companyName"]) for item in before] == [
+        (str(row["id"]), row["name"]) for row in companies]
+    by_id = {item["tenantId"]: item for item in before}
+    assert by_id[str(a["id"])]["lanes"] == {"off": 1, "shadow": 0, "live": 1}
+    assert by_id[str(b["id"])]["lanes"] == {"off": 1, "shadow": 1, "live": 0}
+    assert not any(item["held"] for item in before)
+
+    company = _place(world).json()["id"]
+    assert _platform_items(world) == [
+        {**item, "held": item["tenantId"] == str(a["id"])} for item in before]
+    everyone = _place(world, scope="all").json()["id"]
+    assert _platform_items(world) == [{**item, "held": True} for item in before]
+    _lift(world, company)
+    assert _platform_items(world) == [{**item, "held": True} for item in before]
+    _lift(world, everyone)
+    assert _platform_items(world) == before
+
+    for key in (policy_store.stop_key("lane", LANE), policy_store.stop_key("company")):
+        with world["connect"]() as db:
+            policy_store.pause(db, a["people"]["admin"], a["id"], key, "FE-11 pause")
+        assert _platform_items(world) == before
+        with world["connect"]() as db:
+            policy_store.lift(db, a["people"]["admin"], a["id"], key, "FE-11 resume")
+
+
+def test_no_registered_lanes_still_lists_companies(world, monkeypatch):
+    monkeypatch.setattr(lane_registry, "_registry", {})
+    items = _platform_items(world)
+    assert len(items) >= 2
+    assert all(item["lanes"] == {"off": 0, "shadow": 0, "live": 0} for item in items)
+
+
+def test_platform_lanes_reads_once_and_skips_inactive_companies(world):
+    with world["connect"]() as db, db.transaction(force_rollback=True):
+        counted = Mock(wraps=db)
+        before = platform_hold.platform_lanes(counted)
+        assert counted.execute.call_count == 1
+        added = db.execute("""INSERT INTO tenants(name, registration_number, admin_email, status)
+            SELECT 'FE11 ' || n, 'fe11-' || n, 'fe11@example.test',
+                   CASE WHEN n = 0 THEN 'suspended' ELSE 'active' END
+            FROM generate_series(0, 10) n RETURNING id, status""").fetchall()
+        counted.reset_mock()
+        after = platform_hold.platform_lanes(counted)
+        assert counted.execute.call_count == 1
+        assert len(after) == len(before) + 10
+        by_id = {item["tenantId"]: item for item in after}
+        for row in added:
+            if row["status"] == "suspended":
+                assert str(row["id"]) not in by_id
+            else:
+                assert by_id[str(row["id"])]["lanes"] == {"off": 1, "shadow": 0, "live": 0}
