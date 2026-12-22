@@ -29,6 +29,8 @@ pull request, which the coordinator opens. Until it is merged, the two sentences
   FIX-03, a small package, mends the top bar.
 - **Decided that day: an agent posts as its own user, only inside a live tier 2 lane that a local admin owns**
   (9.11). Jonathan left the judgment to the planner. AG-42 builds it, before the first lanes that post.
+- **Decided that day: strict rounds, in the grid's order.** A whole round is merged before the next begins, and no
+  package is moved for its size or its risk (9.11).
 
 **Added last on 17 December: "Accept all, start". Open points answered, the UI track and a fourth builder (4.11)**
 
@@ -3616,6 +3618,9 @@ LED-02, FE-12, FE-13, FE-14 and UAT-02. Each took a free slot or goes second in 
 moved UI-10 and UI-11 to before UAT; they are in rounds 15 and 16. No other agreed package moved. FIX-03,
 decided last, is third in builder 4's slot of round 13, and AG-42 is third in builder 3's.
 
+**Decided on 22 December: the rounds are strict** (9.11). A whole round is merged, backed up and deployed before
+the next begins, and the packages of a round are built in the order of the grid.
+
 | Round | Builder 1: the agent runtime | Builder 2 | Builder 3 | Builder 4: the frontend |
 |---|---|---|---|---|
 | 1 | AG-01, then DOC-01 | SEC-01 | DATA-01, then DOC-02 | Starts when DOC-02 is merged |
@@ -4437,6 +4442,22 @@ decided 22 December**; with the core)
 
 AG-42 is third in builder 3's slot of round 13, after AG-39 (9.10). So it is merged before AG-16 and AG-26
 start in round 14, and neither of them has to edit the posting code. It adds one rough working day.
+
+**Decided on 22 December: strict rounds, in the grid's order.** Two answers from Jonathan, both typed in the
+planner session.
+
+- To a rule the coordinator suggested, to start small, low-risk packages first when usage is high: "no do
+  according to the rounds palnning to prevent missing infromantion". So no package is pulled forward or
+  held back for its size or its risk.
+- To "Must a whole round be merged before the next round starts?": "Yes, strict rounds". So a whole round is
+  merged, backed up and deployed before the next begins. A builder that finishes early waits for the round.
+- **What it changes.** The figures of 17 December in 9.10 assumed that a builder starts a package as soon as
+  what it waits for is merged, and that a free builder may take a later round's package early. Across
+  rounds that no longer applies.
+- **What it costs.** By the rough sizes, rounds 13 to 18 take about 38 working days this way, against about
+  33 if a free builder moved on. Both are sums and neither was simulated.
+- **Beside the rounds.** The coordinator reported that AG-38, the spikes SPK-01 and SPK-04 and the docs sync
+  ran beside round 13, after round 12 had been merged and deployed.
 
 **Limits of this part**
 

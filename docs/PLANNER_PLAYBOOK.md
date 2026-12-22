@@ -417,6 +417,11 @@ Usage limits change. Check the app's usage view, not this file.
 - Do not repeat research that notes 1 to 27 already hold. Open a source again only to cite it.
 - Run as many builders as Jonathan says, and no more. The frontend builder is the first to pause (Decided,
   4.11).
+- Build in the order of the round plan, also when usage is high. Do not pull a package forward or hold one
+  back for its size or its risk. Jonathan, 22 December: "do according to the rounds palnning to prevent
+  missing infromantion".
+- Rounds are strict. A whole round is merged, backed up and deployed before the next begins, and a builder
+  that finishes early waits for the round. Jonathan, 22 December: "Yes, strict rounds".
 - Pick a lighter model for mechanical work, from the models the tool lists. Check the names there.
 - When a limit stops a builder, record the package and the step in the hand-over at once, so the next
   session resumes.

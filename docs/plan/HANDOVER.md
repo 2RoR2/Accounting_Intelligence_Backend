@@ -69,6 +69,18 @@ other work (see below), so this table counts 52.
 - **By builder,** the open work before UAT is about 16, 12 and 21 rough working days in the three backend
   columns and about 33 in the frontend column, with UI-10, UI-11 and FIX-03. That column is the longest.
   OPS-01 is not in these figures and adds 3 to the backend column that takes it.
+- **How the rounds run** (reported by the coordinator on 22 December; the planner did not check it). A
+  whole round is merged, backed up and deployed before the next begins. On 22 December the coordinator let
+  free builders move on for a few hours, and went back to strict rounds after Jonathan's answer of item 15
+  (section 8). By the rough sizes, strict rounds take about 38 working days to UAT, against about 33 if a
+  free builder moved on. Jonathan confirmed strict rounds that day (section 8, item 16).
+- **Where it stands** (the same report, late on 22 December). Round 12 is merged and deployed, and round 13
+  starts in the plan's order: builder 4 takes FE-11, then FE-12, then FIX-03. Beside the round run AG-38,
+  from builder 3's slot of round 12; the spikes SPK-01 and SPK-04, which the coordinator says Jonathan
+  approved that day; and the docs sync, which the coordinator calls DOC-04. AG-42 follows AG-18 and AG-39
+  once AG-38 is merged.
+- **The database backups are full** (the same report). The free plan of the database host allows ten
+  branches and all ten are used, so each new backup needs Jonathan's yes to delete an old one.
 - **Other open pull request:** backend 70 (the full test suite in CI, kept open by the decision of 17
   December).
 - **Specs with no row in the plan:** DEP-01, DEP-02 and SEC-UPGRADE-01. They are dependency work the
@@ -125,10 +137,11 @@ own follow-ups and from the table in 3.1. Each builder's readiness check confirm
 
 ### 3.4 Who builds them, and what it costs
 
-AG-38 is second in builder 3's slot of round 12, after SEC-07, which is merged. So it can start now. AG-39
-follows AG-17, which merged on 22 December. AG-15 does not wait, because its pull request keeps the lane
-off. The coordinator may give either package to another backend builder. By the plan's sizes the two add
-four working days of backend work, in slots that were free or short. That is a sum and was not simulated.
+AG-38 is second in builder 3's slot of round 12, after SEC-07, which is merged. The coordinator reported that
+builder 3 started it that day. AG-39 follows AG-17, which merged on 22 December. AG-15 did not wait: it
+was merged with its lane off. The coordinator may give either package to another backend builder. By the
+plan's sizes the two add four working days of backend work, in slots that were free or short. That is a
+sum and was not simulated.
 
 ### 3.5 How an agent posts (Decided on 22 December)
 
@@ -491,12 +504,13 @@ For the new planner.
    this page to `docs/plan/HANDOVER.md`, the five scripts to `docs/plan/tools/`, the screen briefs to
    `docs/plan/screen_briefs/`, and the plan file and the UI page, whose changed parts are listed in
    section 8.
-2. See that AG-38 goes to a backend builder now. It waits for nothing, and every lane waits for it.
+2. AG-38 started with builder 3 on 22 December. See that AG-42 follows it, with a full review, and that
+   AG-16 and AG-26 start only after AG-42 is merged.
 3. Write the screen briefs for UI-10 and UI-11, on the pattern of the two that exist (6.2; playbook 7.7).
    Get Jonathan's answer on the points open in section 8.
 4. Run step 3 of the loop over every merged spec, so that every follow-up has one of the four homes.
-5. See that SPK-01 runs before EVD-01 is briefed and SPK-04 before FC-01, and that OPS-01 has a builder
-   (section 2).
+5. SPK-01 and SPK-04 started on 22 December. Read their results before EVD-01 and FC-01 are briefed, and
+   see that OPS-01 has a builder (section 2).
 6. Compare the plan's sizes with what the first 52 rows took, from the dates of the pull requests, and
    estimate rounds 12 to 18 again. Say that it is an estimate.
 7. Start the ideas with FE-12's measurement and DATA-08's spike, because neither waits for an open
@@ -539,6 +553,11 @@ under the coordinator (section 8). The coordinator starts it with the first mess
     havent finalized yet, so remains, i ask my teammate on voting first then i will let u know".
 13. On the model: "tday will be updating to opus 5.6 so what should we do, be prepared for our future
     coding session". The answer is "When the model changes" in playbook section 8.
+14. When the planner asked which builder to pause near a limit: "isnt that we do rounds by rounds, u ask
+    coordiantor?". The coordinator's answer is in section 2.
+15. To the coordinator's rule, put to him as "When usage is high, start small low-risk packages first and
+    hold the big or risky ones?": "no do according to the rounds palnning to prevent missing infromantion".
+16. To "Must a whole round be merged before the next round starts?": "Yes, strict rounds".
 
 **The planner's reading, which is not his words.** The structure stays: one coordinator, with builders
 under it, and the planner in a session of its own (item 10). He did not say how many builders run at
@@ -553,8 +572,8 @@ as packages. Each still starts with its spike, and a failed spike sends its pack
   opening of section 9; 9.7, waves 5 and 6; 9.8, nine rows changed and three added; 9.9, a note, one bullet
   and rounds 12, 13 and 15 to 18; 9.10, a note, rows 128 and 129 of the UI table and a bullet under it, a
   third table with rows 135 to 150, rounds 19, 20, 21, 24, 28 and 29 of the second grid, and two bullets;
-  the new 9.11, which ends with the decisions on the look, FIX-03, and how an agent posts (AG-42); and
-  Sources, rows 288 and 289.
+  the new 9.11, which ends with the decisions on the look, FIX-03, how an agent posts (AG-42) and strict
+  rounds; a second note in 9.9; and Sources, rows 288 and 289.
 - `agentic_ui_ux_design.md`: two paragraphs in the status at the top; two summary bullets; one sentence in
   6.7; the rows of UI-10 and UI-11 and two notes under the table in section 7; section 8 (a paragraph, two
   rows and three bullets); and row 4 of section 10.
@@ -567,14 +586,19 @@ as packages. Each still starts with its spike, and a failed spike sends its pack
   picture for each.
 - The roles page did not change.
 
+**Decided on 22 December: build in the order of the round plan.** The planner put the coordinator's rule
+to him, to start small, low-risk packages first when usage is high. Jonathan answered: "no do according to
+the rounds palnning to prevent missing infromantion" (item 15). So nothing is pulled forward or held back
+for its size or its risk, near a limit or at any other time. Both proposals are dropped: the planner's
+pause order and the coordinator's small-first rule. A package still starts only when everything it waits
+for is merged (plan 9.10), which is what keeps information from being missed. He then confirmed strict
+rounds (item 16): a whole round is merged, backed up and deployed before the next begins.
+
 **Still open. Each needs his yes.**
 
-1. Which builder pauses first when a usage limit is reached. Jonathan runs about four builders together
-   (item 11), so the planner's idea of starting with two is dropped. The rule of 17 December pauses the
-   frontend builder first (plan 4.11). **Proposed, awaiting approval:** pause the backend builder with the
-   least open work first, because the frontend column is now the longest (section 2) and carries the look.
-   On 22 December the usage view showed 79% of the weekly limit used on the larger plan, a day and a half
-   before its reset. So limits will be reached sooner on the smaller plan.
+1. The database backups (section 2). **Proposed, awaiting approval:** one standing rule, that the oldest
+   backup branch is deleted before each new backup, so that a group of merges does not wait for him each
+   time. It deletes data, so it needs his own yes.
 2. Where OPS-01 goes now, and the new ID for the work that reused its name (section 2).
 
 ## 9. Still open from before
