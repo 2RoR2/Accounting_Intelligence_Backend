@@ -1,0 +1,4 @@
+# The packs are byte-exact files (PDF xref offsets, hashes in results/summary.json); never convert their line endings.
+*.pdf binary
+*.xlsx binary
+*.png binary

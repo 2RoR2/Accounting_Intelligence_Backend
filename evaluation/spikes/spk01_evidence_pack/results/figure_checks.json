@@ -1,0 +1,1945 @@
+{
+ "knt": [
+  {
+   "figure": "Balance per bank statement",
+   "where": "workbook Summary!B6 (formula)",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per bank statement",
+   "where": "workbook Summary!C6 (report figure)",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per bank statement",
+   "where": "workbook Summary!D6 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "workbook Summary!B7 (formula)",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "workbook Summary!C7 (report figure)",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "workbook Summary!D7 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "workbook Summary!B8 (formula)",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "workbook Summary!C8 (report figure)",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "workbook Summary!D8 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "workbook Summary!B9 (formula)",
+   "pack": "25368.76",
+   "report": "25368.76",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "workbook Summary!C9 (report figure)",
+   "pack": "25368.76",
+   "report": "25368.76",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "workbook Summary!D9 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "workbook Summary!B10 (formula)",
+   "pack": "170",
+   "report": "170.00",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "workbook Summary!C10 (report figure)",
+   "pack": "170",
+   "report": "170.00",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "workbook Summary!D10 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "workbook Summary!B11 (formula)",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "workbook Summary!C11 (report figure)",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "workbook Summary!D11 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "workbook Summary!B12 (formula)",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "workbook Summary!C12 (report figure)",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "workbook Summary!D12 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines up to the cut-off",
+   "where": "workbook Summary!B13 (formula)",
+   "pack": "17",
+   "report": "17",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines up to the cut-off",
+   "where": "workbook Summary!C13 (report figure)",
+   "pack": "17",
+   "report": "17",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines up to the cut-off",
+   "where": "workbook Summary!D13 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines in the books",
+   "where": "workbook Summary!B14 (formula)",
+   "pack": "14",
+   "report": "14",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines in the books",
+   "where": "workbook Summary!C14 (report figure)",
+   "pack": "14",
+   "report": "14",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines in the books",
+   "where": "workbook Summary!D14 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Cleared by same date and amount",
+   "where": "workbook Summary!B15 (formula)",
+   "pack": "2",
+   "report": "2",
+   "agrees": true
+  },
+  {
+   "figure": "Cleared by same date and amount",
+   "where": "workbook Summary!C15 (report figure)",
+   "pack": "2",
+   "report": "2",
+   "agrees": true
+  },
+  {
+   "figure": "Cleared by same date and amount",
+   "where": "workbook Summary!D15 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "exception count",
+   "where": "workbook Exceptions",
+   "pack": "3",
+   "report": "3",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 amount",
+   "where": "workbook Exceptions",
+   "pack": "125",
+   "report": "125.00",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-09-23",
+   "report": "2026-09-23",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 id",
+   "where": "workbook Exceptions",
+   "pack": "7437ec0a-dd49-47fd-a0da-88e4da91e256",
+   "report": "7437ec0a-dd49-47fd-a0da-88e4da91e256",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 amount",
+   "where": "workbook Exceptions",
+   "pack": "-35",
+   "report": "-35.00",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-10-23",
+   "report": "2026-10-23",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 id",
+   "where": "workbook Exceptions",
+   "pack": "ce80084b-adb1-4747-bc5e-275a0be85e6e",
+   "report": "ce80084b-adb1-4747-bc5e-275a0be85e6e",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 amount",
+   "where": "workbook Exceptions",
+   "pack": "80",
+   "report": "80.00",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-11-23",
+   "report": "2026-11-23",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 id",
+   "where": "workbook Exceptions",
+   "pack": "271c7ff1-cea0-420a-b8c1-a3647147b563",
+   "report": "271c7ff1-cea0-420a-b8c1-a3647147b563",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' expected",
+   "where": "workbook Checks",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' actual",
+   "where": "workbook Checks",
+   "pack": "25538.76",
+   "report": "25538.76",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' difference",
+   "where": "workbook Checks",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' passed",
+   "where": "workbook Checks",
+   "pack": "Yes",
+   "report": "Yes",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' expected",
+   "where": "workbook Checks",
+   "pack": "18000",
+   "report": "18000.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' actual",
+   "where": "workbook Checks",
+   "pack": "18000",
+   "report": "18000.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' difference",
+   "where": "workbook Checks",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' passed",
+   "where": "workbook Checks",
+   "pack": "Yes",
+   "report": "Yes",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per bank statement",
+   "where": "page, reconciliation",
+   "pack": "25,538.76",
+   "report": "25,538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "page, reconciliation",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "page, reconciliation",
+   "pack": "25,538.76",
+   "report": "25,538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "page, reconciliation",
+   "pack": "25,368.76",
+   "report": "25,368.76",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "page, reconciliation",
+   "pack": "170.00",
+   "report": "170.00",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "page, reconciliation",
+   "pack": "25,538.76",
+   "report": "25,538.76",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "page, reconciliation",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "page, result box",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "line counts",
+   "where": "page, result box",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "exception count",
+   "where": "page",
+   "pack": "Exceptions (3)",
+   "report": "Exceptions (3)",
+   "agrees": true
+  },
+  {
+   "figure": "exception rows shown",
+   "where": "page",
+   "pack": "3",
+   "report": "3",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 amount",
+   "where": "page",
+   "pack": "125.00",
+   "report": "125.00",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 date",
+   "where": "page",
+   "pack": "2026-09-23",
+   "report": "2026-09-23",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 amount",
+   "where": "page",
+   "pack": "(35.00)",
+   "report": "(35.00)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 date",
+   "where": "page",
+   "pack": "2026-10-23",
+   "report": "2026-10-23",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 amount",
+   "where": "page",
+   "pack": "80.00",
+   "report": "80.00",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 date",
+   "where": "page",
+   "pack": "2026-11-23",
+   "report": "2026-11-23",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles'",
+   "where": "page",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees'",
+   "where": "page",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "workbook SHA-256",
+   "where": "page footer",
+   "pack": "18a4f57156d83e87fa83974f6c3f418ed016acb4a1e8dcc08b534f78af250ac7",
+   "report": "18a4f57156d83e87fa83974f6c3f418ed016acb4a1e8dcc08b534f78af250ac7",
+   "agrees": true
+  },
+  {
+   "figure": "input snapshot SHA-256",
+   "where": "page footer",
+   "pack": "1fd476b76bea08fab0d9665baea4eeb8055ec94685e0130be1bde340033bf438",
+   "report": "1fd476b76bea08fab0d9665baea4eeb8055ec94685e0130be1bde340033bf438",
+   "agrees": true
+  }
+ ],
+ "scale500": [
+  {
+   "figure": "Balance per bank statement",
+   "where": "workbook Summary!B6 (formula)",
+   "pack": "383726.06",
+   "report": "383726.06",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per bank statement",
+   "where": "workbook Summary!C6 (report figure)",
+   "pack": "383726.06",
+   "report": "383726.06",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per bank statement",
+   "where": "workbook Summary!D6 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "workbook Summary!B7 (formula)",
+   "pack": "-52539.02",
+   "report": "-52539.02",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "workbook Summary!C7 (report figure)",
+   "pack": "-52539.02",
+   "report": "-52539.02",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "workbook Summary!D7 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "workbook Summary!B8 (formula)",
+   "pack": "331187.04",
+   "report": "331187.04",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "workbook Summary!C8 (report figure)",
+   "pack": "331187.04",
+   "report": "331187.04",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "workbook Summary!D8 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "workbook Summary!B9 (formula)",
+   "pack": "274566.14",
+   "report": "274566.14",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "workbook Summary!C9 (report figure)",
+   "pack": "274566.14",
+   "report": "274566.14",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "workbook Summary!D9 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "workbook Summary!B10 (formula)",
+   "pack": "56620.90",
+   "report": "56620.90",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "workbook Summary!C10 (report figure)",
+   "pack": "56620.9",
+   "report": "56620.90",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "workbook Summary!D10 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "workbook Summary!B11 (formula)",
+   "pack": "331187.04",
+   "report": "331187.04",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "workbook Summary!C11 (report figure)",
+   "pack": "331187.04",
+   "report": "331187.04",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "workbook Summary!D11 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "workbook Summary!B12 (formula)",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "workbook Summary!C12 (report figure)",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "workbook Summary!D12 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines up to the cut-off",
+   "where": "workbook Summary!B13 (formula)",
+   "pack": "500",
+   "report": "500",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines up to the cut-off",
+   "where": "workbook Summary!C13 (report figure)",
+   "pack": "500",
+   "report": "500",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines up to the cut-off",
+   "where": "workbook Summary!D13 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines in the books",
+   "where": "workbook Summary!B14 (formula)",
+   "pack": "470",
+   "report": "470",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines in the books",
+   "where": "workbook Summary!C14 (report figure)",
+   "pack": "470",
+   "report": "470",
+   "agrees": true
+  },
+  {
+   "figure": "Statement lines in the books",
+   "where": "workbook Summary!D14 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "Cleared by same date and amount",
+   "where": "workbook Summary!B15 (formula)",
+   "pack": "470",
+   "report": "470",
+   "agrees": true
+  },
+  {
+   "figure": "Cleared by same date and amount",
+   "where": "workbook Summary!C15 (report figure)",
+   "pack": "470",
+   "report": "470",
+   "agrees": true
+  },
+  {
+   "figure": "Cleared by same date and amount",
+   "where": "workbook Summary!D15 (agrees cell)",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "exception count",
+   "where": "workbook Exceptions",
+   "pack": "42",
+   "report": "42",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 amount",
+   "where": "workbook Exceptions",
+   "pack": "-2089.32",
+   "report": "-2089.32",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-01",
+   "report": "2026-12-01",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 id",
+   "where": "workbook Exceptions",
+   "pack": "e38bbd2f-c609-40ce-85da-86bd4f52ec8e",
+   "report": "e38bbd2f-c609-40ce-85da-86bd4f52ec8e",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 amount",
+   "where": "workbook Exceptions",
+   "pack": "5736.3",
+   "report": "5736.30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-02",
+   "report": "2026-12-02",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 id",
+   "where": "workbook Exceptions",
+   "pack": "9d1a8c9f-71d0-42a1-90ab-0aeaa6cfd40f",
+   "report": "9d1a8c9f-71d0-42a1-90ab-0aeaa6cfd40f",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 amount",
+   "where": "workbook Exceptions",
+   "pack": "-4990.48",
+   "report": "-4990.48",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-06",
+   "report": "2026-12-06",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 id",
+   "where": "workbook Exceptions",
+   "pack": "cad44f4d-96e0-4846-91ab-915eb22299db",
+   "report": "cad44f4d-96e0-4846-91ab-915eb22299db",
+   "agrees": true
+  },
+  {
+   "figure": "exception 4 amount",
+   "where": "workbook Exceptions",
+   "pack": "-374.51",
+   "report": "-374.51",
+   "agrees": true
+  },
+  {
+   "figure": "exception 4 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-07",
+   "report": "2026-12-07",
+   "agrees": true
+  },
+  {
+   "figure": "exception 4 id",
+   "where": "workbook Exceptions",
+   "pack": "99718753-3d1a-406c-b9e7-61ad8bf1c8a2",
+   "report": "99718753-3d1a-406c-b9e7-61ad8bf1c8a2",
+   "agrees": true
+  },
+  {
+   "figure": "exception 5 amount",
+   "where": "workbook Exceptions",
+   "pack": "-6756.63",
+   "report": "-6756.63",
+   "agrees": true
+  },
+  {
+   "figure": "exception 5 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-08",
+   "report": "2026-12-08",
+   "agrees": true
+  },
+  {
+   "figure": "exception 5 id",
+   "where": "workbook Exceptions",
+   "pack": "f9c23f76-2a65-4fa4-b543-db2007670db6",
+   "report": "f9c23f76-2a65-4fa4-b543-db2007670db6",
+   "agrees": true
+  },
+  {
+   "figure": "exception 6 amount",
+   "where": "workbook Exceptions",
+   "pack": "-8523.8",
+   "report": "-8523.80",
+   "agrees": true
+  },
+  {
+   "figure": "exception 6 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-08",
+   "report": "2026-12-08",
+   "agrees": true
+  },
+  {
+   "figure": "exception 6 id",
+   "where": "workbook Exceptions",
+   "pack": "79a23b1b-e03d-4de5-90f4-8597c525427a",
+   "report": "79a23b1b-e03d-4de5-90f4-8597c525427a",
+   "agrees": true
+  },
+  {
+   "figure": "exception 7 amount",
+   "where": "workbook Exceptions",
+   "pack": "-13657.11",
+   "report": "-13657.11",
+   "agrees": true
+  },
+  {
+   "figure": "exception 7 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-09",
+   "report": "2026-12-09",
+   "agrees": true
+  },
+  {
+   "figure": "exception 7 id",
+   "where": "workbook Exceptions",
+   "pack": "fb5badb3-0caa-4d1d-8b71-c3d1fe60e469",
+   "report": "fb5badb3-0caa-4d1d-8b71-c3d1fe60e469",
+   "agrees": true
+  },
+  {
+   "figure": "exception 8 amount",
+   "where": "workbook Exceptions",
+   "pack": "11163.82",
+   "report": "11163.82",
+   "agrees": true
+  },
+  {
+   "figure": "exception 8 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-09",
+   "report": "2026-12-09",
+   "agrees": true
+  },
+  {
+   "figure": "exception 8 id",
+   "where": "workbook Exceptions",
+   "pack": "c2bec7b2-2f75-4336-b06c-55a6a7987d8b",
+   "report": "c2bec7b2-2f75-4336-b06c-55a6a7987d8b",
+   "agrees": true
+  },
+  {
+   "figure": "exception 9 amount",
+   "where": "workbook Exceptions",
+   "pack": "-8367.11",
+   "report": "-8367.11",
+   "agrees": true
+  },
+  {
+   "figure": "exception 9 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-09",
+   "report": "2026-12-09",
+   "agrees": true
+  },
+  {
+   "figure": "exception 9 id",
+   "where": "workbook Exceptions",
+   "pack": "ad97ba5c-2310-45b1-975e-24fbbd9fe72d",
+   "report": "ad97ba5c-2310-45b1-975e-24fbbd9fe72d",
+   "agrees": true
+  },
+  {
+   "figure": "exception 10 amount",
+   "where": "workbook Exceptions",
+   "pack": "-6655.86",
+   "report": "-6655.86",
+   "agrees": true
+  },
+  {
+   "figure": "exception 10 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-10",
+   "report": "2026-12-10",
+   "agrees": true
+  },
+  {
+   "figure": "exception 10 id",
+   "where": "workbook Exceptions",
+   "pack": "c977411a-0027-4891-8951-ee1c8c0438ee",
+   "report": "c977411a-0027-4891-8951-ee1c8c0438ee",
+   "agrees": true
+  },
+  {
+   "figure": "exception 11 amount",
+   "where": "workbook Exceptions",
+   "pack": "718.9",
+   "report": "718.90",
+   "agrees": true
+  },
+  {
+   "figure": "exception 11 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-12",
+   "report": "2026-12-12",
+   "agrees": true
+  },
+  {
+   "figure": "exception 11 id",
+   "where": "workbook Exceptions",
+   "pack": "4da64599-69cc-4dc6-b9b0-8d9b6759d780",
+   "report": "4da64599-69cc-4dc6-b9b0-8d9b6759d780",
+   "agrees": true
+  },
+  {
+   "figure": "exception 12 amount",
+   "where": "workbook Exceptions",
+   "pack": "3845.57",
+   "report": "3845.57",
+   "agrees": true
+  },
+  {
+   "figure": "exception 12 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-12",
+   "report": "2026-12-12",
+   "agrees": true
+  },
+  {
+   "figure": "exception 12 id",
+   "where": "workbook Exceptions",
+   "pack": "d0ecd9dc-d599-4684-bec3-6328b80fa358",
+   "report": "d0ecd9dc-d599-4684-bec3-6328b80fa358",
+   "agrees": true
+  },
+  {
+   "figure": "exception 13 amount",
+   "where": "workbook Exceptions",
+   "pack": "12188.22",
+   "report": "12188.22",
+   "agrees": true
+  },
+  {
+   "figure": "exception 13 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-14",
+   "report": "2026-12-14",
+   "agrees": true
+  },
+  {
+   "figure": "exception 13 id",
+   "where": "workbook Exceptions",
+   "pack": "4fd33549-0c61-4d92-b628-76bfba0a034b",
+   "report": "4fd33549-0c61-4d92-b628-76bfba0a034b",
+   "agrees": true
+  },
+  {
+   "figure": "exception 14 amount",
+   "where": "workbook Exceptions",
+   "pack": "8881.43",
+   "report": "8881.43",
+   "agrees": true
+  },
+  {
+   "figure": "exception 14 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-16",
+   "report": "2026-12-16",
+   "agrees": true
+  },
+  {
+   "figure": "exception 14 id",
+   "where": "workbook Exceptions",
+   "pack": "655e7eec-48ea-45ee-b7a8-2286ab2d4cbb",
+   "report": "655e7eec-48ea-45ee-b7a8-2286ab2d4cbb",
+   "agrees": true
+  },
+  {
+   "figure": "exception 15 amount",
+   "where": "workbook Exceptions",
+   "pack": "-93.34",
+   "report": "-93.34",
+   "agrees": true
+  },
+  {
+   "figure": "exception 15 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-18",
+   "report": "2026-12-18",
+   "agrees": true
+  },
+  {
+   "figure": "exception 15 id",
+   "where": "workbook Exceptions",
+   "pack": "7b9ed246-ef5a-4cfe-b893-a78a9061f9dd",
+   "report": "7b9ed246-ef5a-4cfe-b893-a78a9061f9dd",
+   "agrees": true
+  },
+  {
+   "figure": "exception 16 amount",
+   "where": "workbook Exceptions",
+   "pack": "11551.96",
+   "report": "11551.96",
+   "agrees": true
+  },
+  {
+   "figure": "exception 16 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-20",
+   "report": "2026-12-20",
+   "agrees": true
+  },
+  {
+   "figure": "exception 16 id",
+   "where": "workbook Exceptions",
+   "pack": "fe64fd46-be65-4b46-8b4d-99aaf0cb1cf6",
+   "report": "fe64fd46-be65-4b46-8b4d-99aaf0cb1cf6",
+   "agrees": true
+  },
+  {
+   "figure": "exception 17 amount",
+   "where": "workbook Exceptions",
+   "pack": "12803.05",
+   "report": "12803.05",
+   "agrees": true
+  },
+  {
+   "figure": "exception 17 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-21",
+   "report": "2026-12-21",
+   "agrees": true
+  },
+  {
+   "figure": "exception 17 id",
+   "where": "workbook Exceptions",
+   "pack": "74da3b94-037f-4ecd-8966-0e856823843b",
+   "report": "74da3b94-037f-4ecd-8966-0e856823843b",
+   "agrees": true
+  },
+  {
+   "figure": "exception 18 amount",
+   "where": "workbook Exceptions",
+   "pack": "2062.16",
+   "report": "2062.16",
+   "agrees": true
+  },
+  {
+   "figure": "exception 18 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-21",
+   "report": "2026-12-21",
+   "agrees": true
+  },
+  {
+   "figure": "exception 18 id",
+   "where": "workbook Exceptions",
+   "pack": "2cee7304-74ed-4c5c-b410-eaf3e7b95c43",
+   "report": "2cee7304-74ed-4c5c-b410-eaf3e7b95c43",
+   "agrees": true
+  },
+  {
+   "figure": "exception 19 amount",
+   "where": "workbook Exceptions",
+   "pack": "3308.49",
+   "report": "3308.49",
+   "agrees": true
+  },
+  {
+   "figure": "exception 19 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-22",
+   "report": "2026-12-22",
+   "agrees": true
+  },
+  {
+   "figure": "exception 19 id",
+   "where": "workbook Exceptions",
+   "pack": "55a3e5e7-a545-450e-94f2-3413e2baf2b4",
+   "report": "55a3e5e7-a545-450e-94f2-3413e2baf2b4",
+   "agrees": true
+  },
+  {
+   "figure": "exception 20 amount",
+   "where": "workbook Exceptions",
+   "pack": "-13982.38",
+   "report": "-13982.38",
+   "agrees": true
+  },
+  {
+   "figure": "exception 20 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-24",
+   "report": "2026-12-24",
+   "agrees": true
+  },
+  {
+   "figure": "exception 20 id",
+   "where": "workbook Exceptions",
+   "pack": "ef66499f-7d11-46ff-8c1f-8db14c788a79",
+   "report": "ef66499f-7d11-46ff-8c1f-8db14c788a79",
+   "agrees": true
+  },
+  {
+   "figure": "exception 21 amount",
+   "where": "workbook Exceptions",
+   "pack": "10647.39",
+   "report": "10647.39",
+   "agrees": true
+  },
+  {
+   "figure": "exception 21 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-25",
+   "report": "2026-12-25",
+   "agrees": true
+  },
+  {
+   "figure": "exception 21 id",
+   "where": "workbook Exceptions",
+   "pack": "a388f866-7f71-4865-9585-98347a2185c0",
+   "report": "a388f866-7f71-4865-9585-98347a2185c0",
+   "agrees": true
+  },
+  {
+   "figure": "exception 22 amount",
+   "where": "workbook Exceptions",
+   "pack": "14684.92",
+   "report": "14684.92",
+   "agrees": true
+  },
+  {
+   "figure": "exception 22 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-26",
+   "report": "2026-12-26",
+   "agrees": true
+  },
+  {
+   "figure": "exception 22 id",
+   "where": "workbook Exceptions",
+   "pack": "211f8ca4-7402-41e9-b957-34226393c144",
+   "report": "211f8ca4-7402-41e9-b957-34226393c144",
+   "agrees": true
+  },
+  {
+   "figure": "exception 23 amount",
+   "where": "workbook Exceptions",
+   "pack": "-136.99",
+   "report": "-136.99",
+   "agrees": true
+  },
+  {
+   "figure": "exception 23 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-26",
+   "report": "2026-12-26",
+   "agrees": true
+  },
+  {
+   "figure": "exception 23 id",
+   "where": "workbook Exceptions",
+   "pack": "890c158d-6af4-448d-b3c1-fd485753db7b",
+   "report": "890c158d-6af4-448d-b3c1-fd485753db7b",
+   "agrees": true
+  },
+  {
+   "figure": "exception 24 amount",
+   "where": "workbook Exceptions",
+   "pack": "12594.03",
+   "report": "12594.03",
+   "agrees": true
+  },
+  {
+   "figure": "exception 24 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-26",
+   "report": "2026-12-26",
+   "agrees": true
+  },
+  {
+   "figure": "exception 24 id",
+   "where": "workbook Exceptions",
+   "pack": "585448be-ffd4-42b5-9a54-2749726cb4e9",
+   "report": "585448be-ffd4-42b5-9a54-2749726cb4e9",
+   "agrees": true
+  },
+  {
+   "figure": "exception 25 amount",
+   "where": "workbook Exceptions",
+   "pack": "3006.07",
+   "report": "3006.07",
+   "agrees": true
+  },
+  {
+   "figure": "exception 25 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-28",
+   "report": "2026-12-28",
+   "agrees": true
+  },
+  {
+   "figure": "exception 25 id",
+   "where": "workbook Exceptions",
+   "pack": "807dea06-0582-440c-a848-3a57dc5d7419",
+   "report": "807dea06-0582-440c-a848-3a57dc5d7419",
+   "agrees": true
+  },
+  {
+   "figure": "exception 26 amount",
+   "where": "workbook Exceptions",
+   "pack": "8722.62",
+   "report": "8722.62",
+   "agrees": true
+  },
+  {
+   "figure": "exception 26 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-28",
+   "report": "2026-12-28",
+   "agrees": true
+  },
+  {
+   "figure": "exception 26 id",
+   "where": "workbook Exceptions",
+   "pack": "b0b52d0a-682b-4b27-94fc-691966e92293",
+   "report": "b0b52d0a-682b-4b27-94fc-691966e92293",
+   "agrees": true
+  },
+  {
+   "figure": "exception 27 amount",
+   "where": "workbook Exceptions",
+   "pack": "4773.67",
+   "report": "4773.67",
+   "agrees": true
+  },
+  {
+   "figure": "exception 27 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-29",
+   "report": "2026-12-29",
+   "agrees": true
+  },
+  {
+   "figure": "exception 27 id",
+   "where": "workbook Exceptions",
+   "pack": "9ed4ee32-4ccf-4eca-831e-51c173690b22",
+   "report": "9ed4ee32-4ccf-4eca-831e-51c173690b22",
+   "agrees": true
+  },
+  {
+   "figure": "exception 28 amount",
+   "where": "workbook Exceptions",
+   "pack": "-4903.12",
+   "report": "-4903.12",
+   "agrees": true
+  },
+  {
+   "figure": "exception 28 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-29",
+   "report": "2026-12-29",
+   "agrees": true
+  },
+  {
+   "figure": "exception 28 id",
+   "where": "workbook Exceptions",
+   "pack": "e755e9dc-aeaf-43fc-9256-63c51fa406de",
+   "report": "e755e9dc-aeaf-43fc-9256-63c51fa406de",
+   "agrees": true
+  },
+  {
+   "figure": "exception 29 amount",
+   "where": "workbook Exceptions",
+   "pack": "-3834.26",
+   "report": "-3834.26",
+   "agrees": true
+  },
+  {
+   "figure": "exception 29 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-30",
+   "report": "2026-12-30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 29 id",
+   "where": "workbook Exceptions",
+   "pack": "4b89eb0f-b2ed-4cb1-9627-f308e87b8fce",
+   "report": "4b89eb0f-b2ed-4cb1-9627-f308e87b8fce",
+   "agrees": true
+  },
+  {
+   "figure": "exception 30 amount",
+   "where": "workbook Exceptions",
+   "pack": "4297.21",
+   "report": "4297.21",
+   "agrees": true
+  },
+  {
+   "figure": "exception 30 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-30",
+   "report": "2026-12-30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 30 id",
+   "where": "workbook Exceptions",
+   "pack": "4297618e-398d-44d1-ad94-fcc1b75cde6a",
+   "report": "4297618e-398d-44d1-ad94-fcc1b75cde6a",
+   "agrees": true
+  },
+  {
+   "figure": "exception 31 amount",
+   "where": "workbook Exceptions",
+   "pack": "-2243.6",
+   "report": "-2243.60",
+   "agrees": true
+  },
+  {
+   "figure": "exception 31 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-28",
+   "report": "2026-12-28",
+   "agrees": true
+  },
+  {
+   "figure": "exception 31 id",
+   "where": "workbook Exceptions",
+   "pack": "3ff89f05-2dbb-4530-9941-0b757ad430bb",
+   "report": "3ff89f05-2dbb-4530-9941-0b757ad430bb",
+   "agrees": true
+  },
+  {
+   "figure": "exception 32 amount",
+   "where": "workbook Exceptions",
+   "pack": "-8140.87",
+   "report": "-8140.87",
+   "agrees": true
+  },
+  {
+   "figure": "exception 32 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-28",
+   "report": "2026-12-28",
+   "agrees": true
+  },
+  {
+   "figure": "exception 32 id",
+   "where": "workbook Exceptions",
+   "pack": "43c8dbbf-9966-4861-92c4-490256fa567c",
+   "report": "43c8dbbf-9966-4861-92c4-490256fa567c",
+   "agrees": true
+  },
+  {
+   "figure": "exception 33 amount",
+   "where": "workbook Exceptions",
+   "pack": "-7622.77",
+   "report": "-7622.77",
+   "agrees": true
+  },
+  {
+   "figure": "exception 33 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-28",
+   "report": "2026-12-28",
+   "agrees": true
+  },
+  {
+   "figure": "exception 33 id",
+   "where": "workbook Exceptions",
+   "pack": "6e96bba4-f951-4cb9-afa6-b47cb508a0fd",
+   "report": "6e96bba4-f951-4cb9-afa6-b47cb508a0fd",
+   "agrees": true
+  },
+  {
+   "figure": "exception 34 amount",
+   "where": "workbook Exceptions",
+   "pack": "-4788.74",
+   "report": "-4788.74",
+   "agrees": true
+  },
+  {
+   "figure": "exception 34 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-29",
+   "report": "2026-12-29",
+   "agrees": true
+  },
+  {
+   "figure": "exception 34 id",
+   "where": "workbook Exceptions",
+   "pack": "6d6384b7-9ea5-4a02-ac8e-00839b4a60d1",
+   "report": "6d6384b7-9ea5-4a02-ac8e-00839b4a60d1",
+   "agrees": true
+  },
+  {
+   "figure": "exception 35 amount",
+   "where": "workbook Exceptions",
+   "pack": "-2954.4",
+   "report": "-2954.40",
+   "agrees": true
+  },
+  {
+   "figure": "exception 35 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-29",
+   "report": "2026-12-29",
+   "agrees": true
+  },
+  {
+   "figure": "exception 35 id",
+   "where": "workbook Exceptions",
+   "pack": "79c85e40-dcb0-45a7-89bc-829345784156",
+   "report": "79c85e40-dcb0-45a7-89bc-829345784156",
+   "agrees": true
+  },
+  {
+   "figure": "exception 36 amount",
+   "where": "workbook Exceptions",
+   "pack": "-766.91",
+   "report": "-766.91",
+   "agrees": true
+  },
+  {
+   "figure": "exception 36 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-29",
+   "report": "2026-12-29",
+   "agrees": true
+  },
+  {
+   "figure": "exception 36 id",
+   "where": "workbook Exceptions",
+   "pack": "b89aca2c-12a2-4768-820b-7421480e0634",
+   "report": "b89aca2c-12a2-4768-820b-7421480e0634",
+   "agrees": true
+  },
+  {
+   "figure": "exception 37 amount",
+   "where": "workbook Exceptions",
+   "pack": "-5844.34",
+   "report": "-5844.34",
+   "agrees": true
+  },
+  {
+   "figure": "exception 37 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-30",
+   "report": "2026-12-30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 37 id",
+   "where": "workbook Exceptions",
+   "pack": "548b5a64-a74f-46ca-93d8-c483eec85123",
+   "report": "548b5a64-a74f-46ca-93d8-c483eec85123",
+   "agrees": true
+  },
+  {
+   "figure": "exception 38 amount",
+   "where": "workbook Exceptions",
+   "pack": "-3354.77",
+   "report": "-3354.77",
+   "agrees": true
+  },
+  {
+   "figure": "exception 38 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-30",
+   "report": "2026-12-30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 38 id",
+   "where": "workbook Exceptions",
+   "pack": "775ee1fa-335e-4505-8367-13e3a95d2107",
+   "report": "775ee1fa-335e-4505-8367-13e3a95d2107",
+   "agrees": true
+  },
+  {
+   "figure": "exception 39 amount",
+   "where": "workbook Exceptions",
+   "pack": "-2632.95",
+   "report": "-2632.95",
+   "agrees": true
+  },
+  {
+   "figure": "exception 39 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-30",
+   "report": "2026-12-30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 39 id",
+   "where": "workbook Exceptions",
+   "pack": "ebc0f922-24c2-4afa-987c-2cabf246512c",
+   "report": "ebc0f922-24c2-4afa-987c-2cabf246512c",
+   "agrees": true
+  },
+  {
+   "figure": "exception 40 amount",
+   "where": "workbook Exceptions",
+   "pack": "-3283.62",
+   "report": "-3283.62",
+   "agrees": true
+  },
+  {
+   "figure": "exception 40 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-31",
+   "report": "2026-12-31",
+   "agrees": true
+  },
+  {
+   "figure": "exception 40 id",
+   "where": "workbook Exceptions",
+   "pack": "4e1cfd3b-911b-49ce-8eb4-77d5809121fa",
+   "report": "4e1cfd3b-911b-49ce-8eb4-77d5809121fa",
+   "agrees": true
+  },
+  {
+   "figure": "exception 41 amount",
+   "where": "workbook Exceptions",
+   "pack": "-3747.12",
+   "report": "-3747.12",
+   "agrees": true
+  },
+  {
+   "figure": "exception 41 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-31",
+   "report": "2026-12-31",
+   "agrees": true
+  },
+  {
+   "figure": "exception 41 id",
+   "where": "workbook Exceptions",
+   "pack": "7312526a-0d55-4bc5-ab30-75ba21bb268e",
+   "report": "7312526a-0d55-4bc5-ab30-75ba21bb268e",
+   "agrees": true
+  },
+  {
+   "figure": "exception 42 amount",
+   "where": "workbook Exceptions",
+   "pack": "-7158.93",
+   "report": "-7158.93",
+   "agrees": true
+  },
+  {
+   "figure": "exception 42 date",
+   "where": "workbook Exceptions",
+   "pack": "2026-12-31",
+   "report": "2026-12-31",
+   "agrees": true
+  },
+  {
+   "figure": "exception 42 id",
+   "where": "workbook Exceptions",
+   "pack": "c3338620-7906-4fe0-a1ca-2eb33ad4b1b5",
+   "report": "c3338620-7906-4fe0-a1ca-2eb33ad4b1b5",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' expected",
+   "where": "workbook Checks",
+   "pack": "331187.04",
+   "report": "331187.04",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' actual",
+   "where": "workbook Checks",
+   "pack": "331187.04",
+   "report": "331187.04",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' difference",
+   "where": "workbook Checks",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles' passed",
+   "where": "workbook Checks",
+   "pack": "Yes",
+   "report": "Yes",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' expected",
+   "where": "workbook Checks",
+   "pack": "50000",
+   "report": "50000.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' actual",
+   "where": "workbook Checks",
+   "pack": "50000",
+   "report": "50000.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' difference",
+   "where": "workbook Checks",
+   "pack": "0",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees' passed",
+   "where": "workbook Checks",
+   "pack": "Yes",
+   "report": "Yes",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per bank statement",
+   "where": "page, reconciliation",
+   "pack": "383,726.06",
+   "report": "383,726.06",
+   "agrees": true
+  },
+  {
+   "figure": "Add book entries not on the statement",
+   "where": "page, reconciliation",
+   "pack": "(52,539.02)",
+   "report": "(52,539.02)",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted statement balance",
+   "where": "page, reconciliation",
+   "pack": "331,187.04",
+   "report": "331,187.04",
+   "agrees": true
+  },
+  {
+   "figure": "Balance per books",
+   "where": "page, reconciliation",
+   "pack": "274,566.14",
+   "report": "274,566.14",
+   "agrees": true
+  },
+  {
+   "figure": "Add statement lines not in the books",
+   "where": "page, reconciliation",
+   "pack": "56,620.90",
+   "report": "56,620.90",
+   "agrees": true
+  },
+  {
+   "figure": "Adjusted book balance",
+   "where": "page, reconciliation",
+   "pack": "331,187.04",
+   "report": "331,187.04",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "page, reconciliation",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "Difference",
+   "where": "page, result box",
+   "pack": "0.00",
+   "report": "0.00",
+   "agrees": true
+  },
+  {
+   "figure": "line counts",
+   "where": "page, result box",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "exception count",
+   "where": "page",
+   "pack": "Exceptions (42)",
+   "report": "Exceptions (42)",
+   "agrees": true
+  },
+  {
+   "figure": "exception rows shown",
+   "where": "page",
+   "pack": "14",
+   "report": "14",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 amount",
+   "where": "page",
+   "pack": "(2,089.32)",
+   "report": "(2,089.32)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 1 date",
+   "where": "page",
+   "pack": "2026-12-01",
+   "report": "2026-12-01",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 amount",
+   "where": "page",
+   "pack": "5,736.30",
+   "report": "5,736.30",
+   "agrees": true
+  },
+  {
+   "figure": "exception 2 date",
+   "where": "page",
+   "pack": "2026-12-02",
+   "report": "2026-12-02",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 amount",
+   "where": "page",
+   "pack": "(4,990.48)",
+   "report": "(4,990.48)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 3 date",
+   "where": "page",
+   "pack": "2026-12-06",
+   "report": "2026-12-06",
+   "agrees": true
+  },
+  {
+   "figure": "exception 4 amount",
+   "where": "page",
+   "pack": "(374.51)",
+   "report": "(374.51)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 4 date",
+   "where": "page",
+   "pack": "2026-12-07",
+   "report": "2026-12-07",
+   "agrees": true
+  },
+  {
+   "figure": "exception 5 amount",
+   "where": "page",
+   "pack": "(6,756.63)",
+   "report": "(6,756.63)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 5 date",
+   "where": "page",
+   "pack": "2026-12-08",
+   "report": "2026-12-08",
+   "agrees": true
+  },
+  {
+   "figure": "exception 6 amount",
+   "where": "page",
+   "pack": "(8,523.80)",
+   "report": "(8,523.80)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 6 date",
+   "where": "page",
+   "pack": "2026-12-08",
+   "report": "2026-12-08",
+   "agrees": true
+  },
+  {
+   "figure": "exception 7 amount",
+   "where": "page",
+   "pack": "(13,657.11)",
+   "report": "(13,657.11)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 7 date",
+   "where": "page",
+   "pack": "2026-12-09",
+   "report": "2026-12-09",
+   "agrees": true
+  },
+  {
+   "figure": "exception 8 amount",
+   "where": "page",
+   "pack": "11,163.82",
+   "report": "11,163.82",
+   "agrees": true
+  },
+  {
+   "figure": "exception 8 date",
+   "where": "page",
+   "pack": "2026-12-09",
+   "report": "2026-12-09",
+   "agrees": true
+  },
+  {
+   "figure": "exception 9 amount",
+   "where": "page",
+   "pack": "(8,367.11)",
+   "report": "(8,367.11)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 9 date",
+   "where": "page",
+   "pack": "2026-12-09",
+   "report": "2026-12-09",
+   "agrees": true
+  },
+  {
+   "figure": "exception 10 amount",
+   "where": "page",
+   "pack": "(6,655.86)",
+   "report": "(6,655.86)",
+   "agrees": true
+  },
+  {
+   "figure": "exception 10 date",
+   "where": "page",
+   "pack": "2026-12-10",
+   "report": "2026-12-10",
+   "agrees": true
+  },
+  {
+   "figure": "exception 11 amount",
+   "where": "page",
+   "pack": "718.90",
+   "report": "718.90",
+   "agrees": true
+  },
+  {
+   "figure": "exception 11 date",
+   "where": "page",
+   "pack": "2026-12-12",
+   "report": "2026-12-12",
+   "agrees": true
+  },
+  {
+   "figure": "exception 12 amount",
+   "where": "page",
+   "pack": "3,845.57",
+   "report": "3,845.57",
+   "agrees": true
+  },
+  {
+   "figure": "exception 12 date",
+   "where": "page",
+   "pack": "2026-12-12",
+   "report": "2026-12-12",
+   "agrees": true
+  },
+  {
+   "figure": "exception 13 amount",
+   "where": "page",
+   "pack": "12,188.22",
+   "report": "12,188.22",
+   "agrees": true
+  },
+  {
+   "figure": "exception 13 date",
+   "where": "page",
+   "pack": "2026-12-14",
+   "report": "2026-12-14",
+   "agrees": true
+  },
+  {
+   "figure": "exception 14 amount",
+   "where": "page",
+   "pack": "8,881.43",
+   "report": "8,881.43",
+   "agrees": true
+  },
+  {
+   "figure": "exception 14 date",
+   "where": "page",
+   "pack": "2026-12-16",
+   "report": "2026-12-16",
+   "agrees": true
+  },
+  {
+   "figure": "check 'reconciles'",
+   "where": "page",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "check 'opening-agrees'",
+   "where": "page",
+   "pack": "True",
+   "report": "True",
+   "agrees": true
+  },
+  {
+   "figure": "workbook SHA-256",
+   "where": "page footer",
+   "pack": "febdddf8f0d241844096b19caf355deace0f92dfa95e4850e1771a2814707f4e",
+   "report": "febdddf8f0d241844096b19caf355deace0f92dfa95e4850e1771a2814707f4e",
+   "agrees": true
+  },
+  {
+   "figure": "input snapshot SHA-256",
+   "where": "page footer",
+   "pack": "5a3d124b345f011cd417b4250389539198ea1b9e12142ce09396b05c284ad05b",
+   "report": "5a3d124b345f011cd417b4250389539198ea1b9e12142ce09396b05c284ad05b",
+   "agrees": true
+  }
+ ]
+}

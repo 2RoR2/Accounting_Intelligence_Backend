@@ -1,0 +1,111 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Title (Bank reconciliation evidence pack Ketapang Nibong Trading Sdn. Bhd.) /Producer (Accounting Intelligence) >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 4845 >>
+stream
+BT /F2 13 Tf 40 792 Td (Ketapang Nibong Trading Sdn. Bhd.) Tj ET
+BT /F2 11 Tf 368.539 792 Td (Bank reconciliation - evidence pack) Tj ET
+BT /F1 8.5 Tf 40 778 Td (Public Bank Current Account \225\2259901 \(000026119901\)   Ledger 1010 Bank - Current Account) Tj ET
+BT /F1 8.5 Tf 40 767 Td (As of 2026-11-23   Currency MYR   Statement balance from period 2026-11-01 to 2026-11-23 closing balance, plus later lines) Tj ET
+1 w 40 760 m 555 760 l S
+q 0.93 g 0.5 w 40 714 515 38 re f Q
+BT /F2 10 Tf 48 735 Td (Difference) Tj ET
+BT /F2 14 Tf 162.756 735 Td (0.00) Tj ET
+BT /F2 9 Tf 397.438 735 Td (Reconciles   Checks passed: 2 of 2) Tj ET
+BT /F1 8 Tf 48 721 Td (Statement lines 17, in the books 14 \(2 by same date and amount\), not in the books 3; book entries not on the statement 0) Tj ET
+BT /F2 10 Tf 40 700 Td (Exceptions \(3\)) Tj ET
+q 0.88 g 0.5 w 40 681 515 13 re f Q
+BT /F2 7.5 Tf 43 684.5 Td (Side) Tj ET
+BT /F2 7.5 Tf 164 684.5 Td (Date) Tj ET
+BT /F2 7.5 Tf 220 684.5 Td (Description) Tj ET
+BT /F2 7.5 Tf 434 684.5 Td (Reference) Tj ET
+BT /F2 7.5 Tf 523.673 684.5 Td (Amount) Tj ET
+BT /F1 7.5 Tf 43 670 Td (On statement, not in books) Tj ET
+BT /F1 7.5 Tf 164 670 Td (2026-09-23) Tj ET
+BT /F1 7.5 Tf 220 670 Td (Transfer pending identification) Tj ET
+BT /F1 7.5 Tf 434 670 Td (UNK-2609) Tj ET
+BT /F1 7.5 Tf 529.065 670 Td (125.00) Tj ET
+BT /F1 7.5 Tf 43 659 Td (On statement, not in books) Tj ET
+BT /F1 7.5 Tf 164 659 Td (2026-10-23) Tj ET
+BT /F1 7.5 Tf 220 659 Td (Transfer pending identification) Tj ET
+BT /F1 7.5 Tf 434 659 Td (UNK-2610) Tj ET
+BT /F1 7.5 Tf 528.24 659 Td (\(35.00\)) Tj ET
+BT /F1 7.5 Tf 43 648 Td (On statement, not in books) Tj ET
+BT /F1 7.5 Tf 164 648 Td (2026-11-23) Tj ET
+BT /F1 7.5 Tf 220 648 Td (Transfer pending identification) Tj ET
+BT /F1 7.5 Tf 434 648 Td (UNK-2611) Tj ET
+BT /F1 7.5 Tf 533.235 648 Td (80.00) Tj ET
+0.5 w 40 640 m 555 640 l S
+BT /F2 10 Tf 40 624 Td (Reconciliation) Tj ET
+BT /F1 8.5 Tf 43 612 Td (Balance per bank statement) Tj ET
+BT /F1 8.5 Tf 332.192 612 Td (25,538.76) Tj ET
+BT /F1 8.5 Tf 43 600 Td (Add book entries not on the statement) Tj ET
+BT /F1 8.5 Tf 353.459 600 Td (0.00) Tj ET
+BT /F2 8.5 Tf 43 588 Td (Adjusted statement balance) Tj ET
+BT /F2 8.5 Tf 332.192 588 Td (25,538.76) Tj ET
+0.5 w 290 597 m 372 597 l S
+BT /F1 8.5 Tf 43 576 Td (Balance per books) Tj ET
+BT /F1 8.5 Tf 332.192 576 Td (25,368.76) Tj ET
+BT /F1 8.5 Tf 43 564 Td (Add statement lines not in the books) Tj ET
+BT /F1 8.5 Tf 344.007 564 Td (170.00) Tj ET
+BT /F2 8.5 Tf 43 552 Td (Adjusted book balance) Tj ET
+BT /F2 8.5 Tf 332.192 552 Td (25,538.76) Tj ET
+0.5 w 290 561 m 372 561 l S
+BT /F2 8.5 Tf 43 540 Td (Difference) Tj ET
+BT /F2 8.5 Tf 353.459 540 Td (0.00) Tj ET
+BT /F1 8 Tf 43 528 Td (Passed: Adjusted statement balance equals adjusted book balance) Tj ET
+BT /F1 8 Tf 43 516 Td (Passed: Book balance before the first statement line equals the statement's opening balance) Tj ET
+BT /F2 10 Tf 40 498 Td (Not checked by this pack) Tj ET
+q 0.5 w 40 437 515 58 re S Q
+BT /F1 8 Tf 48 485 Td (- The statement balance is the reconciliation period a person entered; it is not checked against the bank's own closing balance on the) Tj ET
+BT /F1 8 Tf 48 475 Td (statement file.) Tj ET
+BT /F1 8 Tf 48 465 Td (- Lines cleared by the same date and amount are pairings the report makes; no person or document confirmed them.) Tj ET
+BT /F1 8 Tf 48 455 Td (- Opening balance entries and reversed pairs are left out as reconciling items, as the report leaves them out.) Tj ET
+BT /F1 8 Tf 48 445 Td (- Source documents \(receipts, vouchers, bills\) behind each journal are not opened or compared here.) Tj ET
+BT /F2 10 Tf 40 419 Td (Evidence from outside the company) Tj ET
+BT /F1 7 Tf 43 408 Td (Bank statement file, import 2b892ebb, 5 rows, SHA-256 21f22a7de52e3cff5e5f98bef4d97e193b8b09b36dbc3a68ccac2f95240bd8ec) Tj ET
+BT /F1 7 Tf 43 397 Td (Bank statement file, import 60beca37, 8 rows, SHA-256 9f56cf3d25da44e9670a9f2591645c4e8f384c861a29d0463e2be9967f8dc4ad) Tj ET
+BT /F1 7 Tf 43 386 Td (Bank statement file, import 8bb97c3a, 4 rows, SHA-256 afb3c4e5f1290a5cffe9b987affc603074178bf43a01dd9a1d5d0d4ba79eadf6) Tj ET
+BT /F1 7 Tf 43 375 Td (Everything else \(journals, links, periods\) is the company's own books.) Tj ET
+BT /F1 8.5 Tf 40 353 Td (Prepared by: SPK-01 spike script \(no model called\)) Tj ET
+BT /F1 8.5 Tf 330 353 Td (Reviewed by: ______________________) Tj ET
+BT /F1 8.5 Tf 485.062 353 Td (Date: __________) Tj ET
+0.5 w 40 62 m 555 62 l S
+BT /F1 6.5 Tf 40 50 Td (Input snapshot SHA-256 1fd476b76bea08fab0d9665baea4eeb8055ec94685e0130be1bde340033bf438) Tj ET
+BT /F1 6.5 Tf 40 40 Td (Workbook SHA-256 18a4f57156d83e87fa83974f6c3f418ed016acb4a1e8dcc08b534f78af250ac7) Tj ET
+BT /F1 6.5 Tf 40 30 Td (Built by code from the books as of 2026-11-23. The same books give the same bytes. Unaudited working paper.) Tj ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000454 00000 n 
+0000000590 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 5 0 R >>
+startxref
+5487
+%%EOF

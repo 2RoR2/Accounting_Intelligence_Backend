@@ -1,0 +1,340 @@
+{
+ "measures": {
+  "1_every_figure_equals_the_report": {
+   "knt": "69 of 69",
+   "scale500": "208 of 208",
+   "met": true
+  },
+  "2_teammate_reperforms_in_10_minutes": {
+   "met": null,
+   "status": "not done: needs a person (README.md)"
+  },
+  "3_builds_under_5_seconds_for_500_lines": {
+   "medianSeconds": 0.6006,
+   "worstSeconds": 1.1882,
+   "runsUnderLimit": "20 of 20",
+   "medianBuildCpuSeconds": 0.2266,
+   "met": true
+  },
+  "4_second_run_identical_bytes": {
+   "knt": true,
+   "scale500": true,
+   "met": true
+  }
+ },
+ "knt": {
+  "label": "KNT 2026-11",
+  "company": "Ketapang Nibong Trading Sdn. Bhd.",
+  "asOf": "2026-11-23",
+  "bankAccountRef": "000026119901",
+  "statementLines": 17,
+  "bookEntries": 15,
+  "exceptions": 3,
+  "difference": "0.00",
+  "reportChecksPassed": true,
+  "figures": {
+   "compared": 69,
+   "agree": 69,
+   "disagree": []
+  },
+  "timing": {
+   "runs": 20,
+   "medianSeconds": 0.1584,
+   "worstSeconds": 0.5988,
+   "underLimit": 20,
+   "medianBuildCpuSeconds": 0.0312,
+   "worstBuildCpuSeconds": 0.0781,
+   "each": [
+    {
+     "readSeconds": 0.1483,
+     "buildSeconds": 0.1304,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.2788
+    },
+    {
+     "readSeconds": 0.1258,
+     "buildSeconds": 0.0392,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.165
+    },
+    {
+     "readSeconds": 0.12,
+     "buildSeconds": 0.0387,
+     "buildCpuSeconds": 0.0469,
+     "totalSeconds": 0.1587
+    },
+    {
+     "readSeconds": 0.1129,
+     "buildSeconds": 0.0387,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1515
+    },
+    {
+     "readSeconds": 0.1143,
+     "buildSeconds": 0.0379,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1521
+    },
+    {
+     "readSeconds": 0.1159,
+     "buildSeconds": 0.0475,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1634
+    },
+    {
+     "readSeconds": 0.1279,
+     "buildSeconds": 0.0417,
+     "buildCpuSeconds": 0.0156,
+     "totalSeconds": 0.1696
+    },
+    {
+     "readSeconds": 0.1192,
+     "buildSeconds": 0.0389,
+     "buildCpuSeconds": 0.0156,
+     "totalSeconds": 0.1581
+    },
+    {
+     "readSeconds": 0.1165,
+     "buildSeconds": 0.0376,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1541
+    },
+    {
+     "readSeconds": 0.1176,
+     "buildSeconds": 0.0362,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1538
+    },
+    {
+     "readSeconds": 0.2273,
+     "buildSeconds": 0.0357,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.263
+    },
+    {
+     "readSeconds": 0.1151,
+     "buildSeconds": 0.0366,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1517
+    },
+    {
+     "readSeconds": 0.1178,
+     "buildSeconds": 0.0358,
+     "buildCpuSeconds": 0.0469,
+     "totalSeconds": 0.1536
+    },
+    {
+     "readSeconds": 0.2166,
+     "buildSeconds": 0.0345,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.2511
+    },
+    {
+     "readSeconds": 0.1158,
+     "buildSeconds": 0.0353,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1511
+    },
+    {
+     "readSeconds": 0.1136,
+     "buildSeconds": 0.0349,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1485
+    },
+    {
+     "readSeconds": 0.1153,
+     "buildSeconds": 0.0382,
+     "buildCpuSeconds": 0.0312,
+     "totalSeconds": 0.1534
+    },
+    {
+     "readSeconds": 0.2606,
+     "buildSeconds": 0.0645,
+     "buildCpuSeconds": 0.0781,
+     "totalSeconds": 0.3251
+    },
+    {
+     "readSeconds": 0.5568,
+     "buildSeconds": 0.0421,
+     "buildCpuSeconds": 0.0469,
+     "totalSeconds": 0.5988
+    },
+    {
+     "readSeconds": 0.1265,
+     "buildSeconds": 0.057,
+     "buildCpuSeconds": 0.0469,
+     "totalSeconds": 0.1835
+    }
+   ]
+  },
+  "identicalBytes": {
+   "pdf": true,
+   "xlsx": true,
+   "inputSnapshot": true,
+   "pdfSha256": "a92db20b8ab7dce175b7aaf52a7cc458aa8d2295742be2540ab1e1f100586976",
+   "xlsxSha256": "18a4f57156d83e87fa83974f6c3f418ed016acb4a1e8dcc08b534f78af250ac7",
+   "inputSha256": "1fd476b76bea08fab0d9665baea4eeb8055ec94685e0130be1bde340033bf438"
+  },
+  "pageCount": 1
+ },
+ "scale500": {
+  "label": "synthetic 500 lines",
+  "company": "Spike Scale Trading Sdn. Bhd. (synthetic)",
+  "asOf": "2026-12-31",
+  "bankAccountRef": "SPK01-SCALE-001",
+  "statementLines": 500,
+  "bookEntries": 483,
+  "exceptions": 42,
+  "difference": "0.00",
+  "reportChecksPassed": true,
+  "figures": {
+   "compared": 208,
+   "agree": 208,
+   "disagree": []
+  },
+  "timing": {
+   "runs": 20,
+   "medianSeconds": 0.6006,
+   "worstSeconds": 1.1882,
+   "underLimit": 20,
+   "medianBuildCpuSeconds": 0.2266,
+   "worstBuildCpuSeconds": 0.5938,
+   "each": [
+    {
+     "readSeconds": 0.3398,
+     "buildSeconds": 0.2411,
+     "buildCpuSeconds": 0.2344,
+     "totalSeconds": 0.5809
+    },
+    {
+     "readSeconds": 0.4917,
+     "buildSeconds": 0.6719,
+     "buildCpuSeconds": 0.5938,
+     "totalSeconds": 1.1636
+    },
+    {
+     "readSeconds": 0.3721,
+     "buildSeconds": 0.2345,
+     "buildCpuSeconds": 0.2344,
+     "totalSeconds": 0.6067
+    },
+    {
+     "readSeconds": 0.3431,
+     "buildSeconds": 0.2513,
+     "buildCpuSeconds": 0.2344,
+     "totalSeconds": 0.5944
+    },
+    {
+     "readSeconds": 0.4293,
+     "buildSeconds": 0.219,
+     "buildCpuSeconds": 0.2188,
+     "totalSeconds": 0.6483
+    },
+    {
+     "readSeconds": 0.2497,
+     "buildSeconds": 0.2021,
+     "buildCpuSeconds": 0.1875,
+     "totalSeconds": 0.4518
+    },
+    {
+     "readSeconds": 0.2437,
+     "buildSeconds": 0.2055,
+     "buildCpuSeconds": 0.1875,
+     "totalSeconds": 0.4493
+    },
+    {
+     "readSeconds": 0.2587,
+     "buildSeconds": 0.2123,
+     "buildCpuSeconds": 0.1875,
+     "totalSeconds": 0.471
+    },
+    {
+     "readSeconds": 0.2499,
+     "buildSeconds": 0.2061,
+     "buildCpuSeconds": 0.2031,
+     "totalSeconds": 0.456
+    },
+    {
+     "readSeconds": 0.2404,
+     "buildSeconds": 0.2036,
+     "buildCpuSeconds": 0.2031,
+     "totalSeconds": 0.4439
+    },
+    {
+     "readSeconds": 0.3514,
+     "buildSeconds": 0.2071,
+     "buildCpuSeconds": 0.2031,
+     "totalSeconds": 0.5585
+    },
+    {
+     "readSeconds": 0.2552,
+     "buildSeconds": 0.2209,
+     "buildCpuSeconds": 0.2188,
+     "totalSeconds": 0.4761
+    },
+    {
+     "readSeconds": 0.2675,
+     "buildSeconds": 0.2275,
+     "buildCpuSeconds": 0.2031,
+     "totalSeconds": 0.495
+    },
+    {
+     "readSeconds": 0.2723,
+     "buildSeconds": 0.9159,
+     "buildCpuSeconds": 0.1875,
+     "totalSeconds": 1.1882
+    },
+    {
+     "readSeconds": 0.4527,
+     "buildSeconds": 0.4263,
+     "buildCpuSeconds": 0.3281,
+     "totalSeconds": 0.879
+    },
+    {
+     "readSeconds": 0.4355,
+     "buildSeconds": 0.4265,
+     "buildCpuSeconds": 0.3594,
+     "totalSeconds": 0.862
+    },
+    {
+     "readSeconds": 0.3579,
+     "buildSeconds": 0.4666,
+     "buildCpuSeconds": 0.4219,
+     "totalSeconds": 0.8245
+    },
+    {
+     "readSeconds": 0.4694,
+     "buildSeconds": 0.2513,
+     "buildCpuSeconds": 0.25,
+     "totalSeconds": 0.7207
+    },
+    {
+     "readSeconds": 0.3517,
+     "buildSeconds": 0.4674,
+     "buildCpuSeconds": 0.4219,
+     "totalSeconds": 0.8191
+    },
+    {
+     "readSeconds": 0.4388,
+     "buildSeconds": 0.2787,
+     "buildCpuSeconds": 0.2656,
+     "totalSeconds": 0.7175
+    }
+   ]
+  },
+  "identicalBytes": {
+   "pdf": true,
+   "xlsx": true,
+   "inputSnapshot": true,
+   "pdfSha256": "c27e16f6c1a120e3bba50a436db12b565b4582b800eebff25d103c0d830e62f7",
+   "xlsxSha256": "febdddf8f0d241844096b19caf355deace0f92dfa95e4850e1771a2814707f4e",
+   "inputSha256": "5a3d124b345f011cd417b4250389539198ea1b9e12142ce09396b05c284ad05b"
+  },
+  "pageCount": 1
+ },
+ "environment": {
+  "python": "3.13.7",
+  "postgres": "18.0",
+  "runs": 20
+ }
+}
