@@ -354,7 +354,7 @@ def posting_authority(db, user: Mapping, source_type: str, source_id, *, documen
     owner and an active local admin, and that row stays locked until the transaction ends.
 
     ``source_type`` and ``source_id`` are the journal's, or the subject itself (``document``, ``bank_transaction``).
-    ``document_id`` ties the money document made from the action's bank line to this run. ``spend`` is the journal
+    ``document_id`` ties the money document this run made from the action's bank line to the run. ``spend`` is the journal
     writer's: one run asks for one journal, once."""
     execution = _execution.get()
     is_agent = user.get("role") == AGENT_ROLE
@@ -400,6 +400,13 @@ def posting_authority(db, user: Mapping, source_type: str, source_id, *, documen
     if document_id is not None:
         if posting.source_type != "erp_document" or execution.document_id not in (None, str(document_id)):
             raise refuse("another_document")
+        # Made by this agent in this transaction (created_at is its now()), with the bank line's own details.
+        if not db.execute("""SELECT 1 FROM erp_document_headers d JOIN bank_transactions b ON b.tenant_id=d.tenant_id
+            WHERE d.id=%s AND d.tenant_id=%s AND b.id=%s AND d.created_by=%s AND d.created_at=now()
+              AND d.document_type=replace(b.direction,'_','-') AND d.document_date=b.posted_date
+              AND d.total_amount=abs(b.signed_amount_decimal)""",
+                          (document_id, row["tenant_id"], row["subject_id"], user["id"])).fetchone():
+            raise refuse("document_not_made_from_this_line")
         execution.document_id = str(document_id)
     execution.spent = spend
     return PostingAuthority(

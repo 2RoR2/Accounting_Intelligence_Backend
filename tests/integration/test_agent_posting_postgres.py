@@ -391,6 +391,42 @@ def test_the_journal_writer_accepts_only_the_logged_source(books, source):
     assert failed_with_403(run(books, row, registry=with_run(CHARGE, forged))) and written(books) == before
 
 
+def a_draft(books, db, actor, line_id, *, kind=None, amount=None, day=None):
+    """A money document in draft with the bank line's own details, but for what is changed."""
+    line = db.execute("SELECT * FROM bank_transactions WHERE id=%s", (line_id,)).fetchone()
+    account = db.execute("SELECT id FROM erp_catalog_entries WHERE tenant_id=%s AND kind='bank-account'",
+                         (books.tenant,)).fetchone()
+    income = kind == "money-in"
+    return erp._create_typed_document(db, actor, kind or "money-out", erp.DocumentInput(
+        documentDate=day or line["posted_date"], bankAccountId=str(account["id"]), description="Synthetic draft",
+        lines=[erp.LineInput(description="Synthetic draft", unitPrice=amount or abs(line["signed_amount_decimal"]),
+                             accountId=str(books.accounts["4000" if income else "5000"]))]))
+
+
+def test_a_draft_that_was_there_before_the_run_does_not_post_as_the_lines_own(books):
+    """The run names its own bank line, but hands over an older draft: refused, even with the same details."""
+    fee = a_charge(books)
+    with books.connect() as db:
+        draft = a_draft(books, db, books.users["admin"], fee)
+    row = propose(books, CHARGE, fee)
+    before = written(books)
+    old = with_run(CHARGE, lambda db, actor, args: erp._make_ready(db, actor, draft, bank_evidence=True, bank_line_id=fee))
+    assert failed_with_403(run(books, row, registry=old)) and written(books) == before
+
+
+@pytest.mark.parametrize("changes", [{"amount": "99.00"}, {"day": "2026-08-01"}, {"kind": "money-in"}],
+                         ids=["amount", "day", "direction"])
+def test_a_draft_made_in_the_run_must_have_the_lines_own_details(books, changes):
+    fee = a_charge(books)
+    row = propose(books, CHARGE, fee)
+
+    def made_up(db, actor, args):
+        draft = a_draft(books, db, actor, fee, **changes)
+        return erp._make_ready(db, actor, draft, bank_evidence=True, bank_line_id=fee)
+    before = written(books)
+    assert failed_with_403(run(books, row, registry=with_run(CHARGE, made_up))) and written(books) == before
+
+
 # ------------------------------------------------------------------------------------------------ 5. claimed authority
 
 def test_arguments_that_claim_an_authority_are_refused(books):
