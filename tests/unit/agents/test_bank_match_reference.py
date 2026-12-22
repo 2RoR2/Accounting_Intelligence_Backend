@@ -44,7 +44,7 @@ def test_the_lane_is_registered_as_the_plan_names_it():
     lane = lane_registry.registry()[bank_match_reference.NAME]
     assert (lane.action, lane.tier, lane.facts, lane.limit) == ("bank.confirm_match", "tier1",
                                                                 ("bank_reference_match",), None)
-    assert lane_registry.for_action("bank.confirm_match") == (lane,)
+    assert lane in lane_registry.for_action("bank.confirm_match")
     assert "bank_reference_match" in discover().facts  # the AG-11 fact the lane needs is registered
 
 
@@ -85,11 +85,11 @@ def test_a_line_above_the_daily_value_cap_waits_for_a_person():
 def test_the_playbook_acts_on_any_runnable_match_lane(monkeypatch):
     assert playbook.runnable(Decision("tier1", bank_match_reference.NAME, policy=REF))
     later = lane_registry.build([*lane_registry.registry().values(),
-                                 Lane("bank.match.unique", "bank.confirm_match", "tier1", facts=("bank_unique_match",))],
+                                 Lane("bank.match.later", "bank.confirm_match", "tier1", facts=("bank_unique_match",))],
                                 {name: "status" for name in ("bank.confirm_match", "document.submit_for_review",
                                                           "document.approve_under_policy")})
-    monkeypatch.setattr(lane_registry, "_registry", later)  # a later lane (AG-25) needs no code here
-    assert playbook.runnable(Decision("tier1", "bank.match.unique", policy=REF))
+    monkeypatch.setattr(lane_registry, "_registry", later)  # a later lane needs no code here
+    assert playbook.runnable(Decision("tier1", "bank.match.later", policy=REF))
 
 
 @pytest.mark.parametrize("decision", [

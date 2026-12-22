@@ -1,6 +1,6 @@
 """The Bank agent: shadow proposals for every open line (AG-11), and live matches inside a lane (AG-15).
 
-Plan 5.7 and 8, phase 2; docs/specs/AG-11.md and docs/specs/AG-15.md.
+Plan 5.7 and 8, phase 2; docs/specs/AG-11.md, docs/specs/AG-15.md and docs/specs/AG-25.md.
 
 For each line of a confirmed statement that is still waiting to be matched, the agent works out:
 - every open record of the line's amount, with its labels (``services/agents/facts/bank.py``);
@@ -22,11 +22,15 @@ record picked, at tier 3.
 
 **Live (AG-15).** The agent acts only when all of these hold:
 - ``decide()`` answers tier 1 or 2 through a lane registered for ``bank.confirm_match``, whichever lane that is
-  (``bank.match.reference`` today). A lane is live only after a local admin switches it on, and never while the
+  (``bank.match.reference`` or ``bank.match.unique`` today). A lane is live only after a local admin switches it on, and never while the
   company is stopped or the Bank agent is paused;
 - the matching rules stored a candidate for the line and record, and it is still proposed;
 - the exact rule matches the pair when run again now;
 - the line's reconciliation period is not completed.
+
+``bank.match.unique`` (AG-25) is for lines the exact rule cannot match, so it has its own step in place of the stored
+candidate and the exact rule: ``bank_match_unique.prepare`` works the lane's facts out again under lock and stores the
+candidate. That, the action and its log row share one savepoint: a refusal or a failed action leaves none of them.
 
 Then the agent stores a live ``bank.confirm_match`` (the AG-07 action, with its plan and plan hash), and runs it
 through the runner as itself (``runner.execute_as_agent``). That checks again that the decision is a stored tier 1
@@ -73,6 +77,7 @@ NO_STORED_CANDIDATE = "no_stored_candidate"
 CANDIDATE_NOT_PROPOSED = "candidate_not_proposed"
 EXACT_RULE_NOT_MET = "exact_rule_not_met"
 PERIOD_COMPLETED = "reconciliation_period_completed"
+FAILED = "failed:"  # and the action's error code, when its live row was rolled back with it (AG-25)
 MAX_LINES_PER_RUN = 200
 MAX_CANDIDATES = 20  # stored per proposal, best first; the count of all of them is stored too
 LOCK = "agent_bank_shadow:"
@@ -223,15 +228,22 @@ def act(db, actor, action, chosen: facts.Candidate, decision, evidence: dict, ru
     return runner.execute_as_agent(db, actor, row["id"])
 
 
+class _Failed(Exception):
+    """The action of a ``bank.match.unique`` line failed: its savepoint, with the candidate it stored, rolls back."""
+
+
 def _try_to_act(db, tenant_id, actor, action, line, chosen, decision, proposal: dict, evidence: dict, run_id):
     """Act on one line if the policy and the checks allow it. Returns (outcome or None, why not or None). A refusal
     or an argument the action does not accept writes nothing (its savepoint rolls back)."""
     from pydantic import ValidationError
 
     from services.agents import runner
+    from services.agents.facts import bank_unique
+    from services.agents.lanes import bank_match_unique
     if not runnable(decision):
         return None, None
-    why = not_ready(db, tenant_id, line, chosen)
+    unique = decision.lane == bank_match_unique.NAME
+    why = None if unique else not_ready(db, tenant_id, line, chosen)
     if why is not None:
         return None, why
     live_evidence = {**evidence, "bankLine": proposal["bankLine"], "match": proposal["match"], "why": proposal["why"],
@@ -239,7 +251,19 @@ def _try_to_act(db, tenant_id, actor, action, line, chosen, decision, proposal: 
                      "checks": {"storedCandidate": True, "exactRuleNow": True, "reconciliationPeriodOpen": True}}
     try:
         with db.transaction():
-            return act(db, actor, action, chosen, decision, live_evidence, run_id), None
+            if unique:
+                chosen = bank_match_unique.prepare(db, tenant_id, line, chosen)
+                live_evidence |= {"match": chosen.as_dict(), "thresholds": bank_unique.thresholds(), "checks": {
+                    "factsUnderLock": True, "storedCandidate": True, "reconciliationPeriodOpen": True}}
+            outcome = act(db, actor, action, chosen, decision, live_evidence, run_id)
+            if unique and outcome.status != "executed":
+                raise _Failed(outcome.error_code or outcome.status)
+            return outcome, None
+    except bank_match_unique.NotReady as not_now:
+        return None, not_now.why
+    except _Failed as failed:
+        log.warning("BANK_AGENT_ACTION_FAILED tenant=%s line=%s code=%s", tenant_id, line["id"], failed)
+        return None, f"{FAILED}{failed}"
     except runner.RunnerRefusal as refused:
         log.warning("BANK_AGENT_NOT_ACTED tenant=%s line=%s code=%s why=%s", tenant_id, line["id"], refused.code,
                     refused.why)
@@ -292,6 +316,7 @@ def process(tenant_id, *, job: dict | None = None, connect: Callable | None = No
         snapshot = _policy(db, tenant_id)
         tiers: dict[str, int] = {}
         live = {"executed": 0, "failed": 0}
+        proposed = 0
         agent = dict(actor)
         for line in batch:
             found = facts.candidates(book, line)
@@ -305,6 +330,8 @@ def process(tenant_id, *, job: dict | None = None, connect: Callable | None = No
             if done_live is not None:
                 live["executed" if done_live.status == "executed" else "failed"] += 1
                 continue
+            proposed += 1
+            live["failed"] += bool(why_not and why_not.startswith(FAILED))
             ledger.append_action(
                 db, agent, action=ACTION, effect_class=action.effect_class, tier=decision.tier, mode=MODE,
                 subject=(SUBJECT, str(line["id"])), arguments=arguments, proposal=proposal,
@@ -313,10 +340,10 @@ def process(tenant_id, *, job: dict | None = None, connect: Callable | None = No
                 policy=decision.policy, run_id=run["id"], plan_hash=_hash(proposal))
         if rest:
             queue(db, tenant_id, key=f"{JOB_TYPE}@continue:{run['id']}")
-        acted = live["executed"] + live["failed"]
+        acted = len(batch) - proposed  # the lines with a live row
         db.execute("""UPDATE agent_runs SET status='succeeded', finished_at=%s, mode=%s WHERE id=%s AND tenant_id=%s""",
                    (datetime.now(UTC), LIVE if acted else MODE, run["id"], tenant_id))
-    outcome = {"proposed": len(batch) - acted, "already": len(done), "remaining": len(rest), "tiers": tiers,
+    outcome = {"proposed": proposed, "already": len(done), "remaining": len(rest), "tiers": tiers,
                "confirmed": live["executed"], "failed": live["failed"], "run": str(run["id"])}
     log.info("BANK_AGENT tenant=%s proposed=%d confirmed=%d failed=%d already=%d remaining=%d", tenant_id,
              outcome["proposed"], outcome["confirmed"], outcome["failed"], outcome["already"], outcome["remaining"])
