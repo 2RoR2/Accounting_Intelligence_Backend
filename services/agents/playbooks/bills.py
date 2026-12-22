@@ -1,5 +1,7 @@
-"""The Bills agent in shadow mode (plan 5.5, 5.7, 9.3; AG-10, docs/specs/AG-10.md). It records what the agent would do
-and changes nothing.
+"""The Bills agent: a shadow proposal for every ready bill (AG-10), and clean bills prepared for one approver (AG-28).
+
+Plan 4.5 item 1, 5.5, 5.7, 9.3; docs/specs/AG-10.md and docs/specs/AG-28.md. By default it records what the agent would
+do and changes nothing.
 
 For each supplier bill that is ready (read, unedited, waiting to be submitted), the agent stores ONE shadow proposal
 for the whole chain, submit, approve and post, per content revision of the document. The proposal holds:
@@ -20,6 +22,16 @@ action ``bills.shadow_chain``, which is deliberately not a registered action: th
 (``AGENT_ACTION_UNKNOWN``), so a shadow record can never be run, by an agent or by a person approving it. Each run
 also writes one ``agent_runs`` row in shadow mode with no model and no tokens: this agent calls no model.
 
+**Live (AG-28).** Only while a local admin has the ``bill.prepare`` lane live, and only for a bill that passes every fact
+of the lane, the agent also, in the same transaction and with the document locked:
+- submits the bill for approval as itself, through the runner (``document.submit_for_review``, tier 1);
+- puts one ``document.approve_and_post`` proposal (tier 3) in the local admin's queue, with the journal, the pages, the
+  verified fields and the reasons.
+
+Both are kept or neither is. The agent never approves or posts. The shadow proposal is stored as before, because the
+outcomes and supplier levels (AG-12) are read from it; its evidence says what the agent did, or why it did not
+(``notActed``). A bill the agent does not submit waits for an accountant, as today.
+
 With ``AGENTS`` off nothing runs. While the company's stop switch is set or the Bills agent is paused, nothing is
 queued or proposed.
 """
@@ -36,6 +48,7 @@ from fastapi import HTTPException
 from services.agents import ledger, policy, policy_store
 from services.agents.facts import controls, suppliers
 from services.agents.facts.policy import FactContext, period_open
+from services.agents.lanes import bill_prepare
 from services.agents.registry import default_registry
 from services.review import account_suggestions
 
@@ -69,6 +82,16 @@ ALREADY_PROPOSED = "already_proposed"
 NO_AGENT_USER = "no_agent_user"
 STOPPED = "stopped"
 AGENTS_OFF = "agents_off"
+
+# Why a bill the lane would let through was not submitted (the shadow proposal's evidence, ``notActed``).
+NO_JOURNAL = "no_journal"  # posting would refuse it, so one approver could not finish it
+SENT_BACK_BEFORE = "sent_back_before"  # a person returned or rejected this document in review
+JOURNAL_DIFFERS = "journal_differs"
+NO_AMOUNT = "no_amount"
+LIVE = "live"
+# Fields whose values the approval shows. The others (names, numbers) are named with their page and read from the
+# document, so no document text enters the agent log (AG-10 decision 8).
+SHOWN_VALUES = ("date", "due", "currency", "subtotal", "tax", "discount", "total")
 
 # One document's eligibility, in SQL so the scan and the run apply exactly the same rule. "Edited" is AG-09's rule.
 _ELIGIBLE = """d.tenant_id=%(tenant)s AND d.excluded_at IS NULL AND d.category=%(category)s
@@ -338,7 +361,9 @@ def build(db, tenant_id, document: Mapping, snap: Mapping | None) -> dict:
               "amount": None if amount is None else f"{amount:.2f}", "date": _day(values.get("date")),
               "currency": values.get("currency")}
     steps = decide_steps(db, tenant_id, inputs, snap, account)
-    controls_facts = controls.explain(db, tenant_id, document_id, snapshot=snap)
+    # The readers the live lane was confirmed with (AG-38), so model_unchanged here is the lane's own answer.
+    reader_snap = policy_store._facts_snapshot(snap, bill_prepare.ACTION) if snap else snap
+    controls_facts = controls.explain(db, tenant_id, document_id, snapshot=reader_snap)
     facts = {
         "supplier_known": {"passed": not supplier_codes, "codes": list(supplier_codes)},
         "period_open": _period_open(db, tenant_id, snap, inputs),
@@ -362,6 +387,124 @@ def build(db, tenant_id, document: Mapping, snap: Mapping | None) -> dict:
 def chain_tier(steps) -> str:
     """The row's tier: the step that needs the most human control decides it."""
     return max((step["tier"] for step in steps), key=lambda tier: policy.RANK[tier])
+
+
+# ------------------------------------------------------------------------------------------------ acting (AG-28)
+
+class _NotActed(Exception):
+    """The bill cannot be prepared for one approver: everything written for it is rolled back."""
+
+
+def _lane_live(snap: Mapping | None) -> bool:
+    lane = (snap or {}).get("definitions", {}).get(bill_prepare.NAME)
+    return lane is not None and policy.lane_status(lane, snap)[0]
+
+
+def _value_today(db, tenant_id) -> Decimal:
+    """The total of the bills the lane submitted today (the company day of ``policy_store.usage``).
+
+    ``usage`` sums the ``amount`` argument, which ``document.submit_for_review`` does not take, so for this lane it is
+    always zero. The playbook records the amount in the submission's evidence and counts it here."""
+    day = "(%s AT TIME ZONE %%(zone)s)::date"
+    row = db.execute(f"""SELECT COALESCE(sum((evidence->>'amount')::numeric), 0) AS value FROM agent_actions
+        WHERE tenant_id=%(tenant)s AND lane=%(lane)s AND mode='live' AND tier IN ('tier1','tier2')
+          AND {day % "created_at"} = {day % "now()"}""",
+                     {"tenant": tenant_id, "lane": bill_prepare.NAME, "zone": policy_store.ZONE}).fetchone()
+    return policy.money(row["value"]) or Decimal("0.00")
+
+
+def _live_snapshot(db, tenant_id) -> Mapping | None:
+    """The policy and today's usage, read afresh for one bill. One bill of a company at a time (the lock is held to the
+    end of the transaction), so two workers cannot both take the last of a daily cap."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{bill_prepare.NAME}:{tenant_id}",))
+    snap = _snapshot(db, tenant_id)
+    if snap is None:
+        return None
+    usage = dict(snap.get("usage") or {})
+    usage[bill_prepare.NAME] = {"items": 0, **(usage.get(bill_prepare.NAME) or {}),
+                                "value": _value_today(db, tenant_id)}
+    return {**snap, "usage": usage}
+
+
+def runnable(step: Mapping) -> bool:
+    """The policy lets the agent submit: tier 1, under a policy row, through ``bill.prepare``."""
+    return step["action"] == bill_prepare.ACTION and step["tier"] == "tier1" and bool(step["policy"]) \
+        and step["lane"] == bill_prepare.NAME
+
+
+def _sent_back(db, tenant_id, document_id) -> bool:
+    return db.execute("""SELECT 1 FROM review_decisions WHERE tenant_id=%s AND document_id=%s::uuid
+        AND decision IN ('returned','rejected') LIMIT 1""", (tenant_id, str(document_id))).fetchone() is not None
+
+
+def verified_fields(document: Mapping, fields) -> list[dict]:
+    """The bill's required fields that are verified against the page: which field, on which pages, and the value of
+    dates and amounts."""
+    from services.review import readiness
+    keyed = readiness.fields_by_key(fields)
+    out = []
+    for key in readiness.required_fields(document):
+        row = readiness._required_row(document, keyed, key)
+        if row is None or readiness._value(row) is None or not readiness.field_is_verified(row):
+            continue
+        pages = sorted({item["page"] for item in row.get("evidence") or []
+                        if isinstance(item, dict) and isinstance(item.get("page"), int)})
+        out.append({"key": key, "fieldId": str(row["id"]), "pages": pages,
+                    "value": str(readiness._value(row)) if key in SHOWN_VALUES else None})
+    return out
+
+
+def _act(db, tenant_id, agent: Mapping, document: Mapping, proposal: Mapping, evidence: Mapping, run_id) -> dict:
+    """Submit the bill as the agent and ask a local admin to approve and post it. Raises when either cannot be done."""
+    from services.agents import runner
+    submit = proposal["steps"][0]
+    if not proposal["planHash"]:
+        raise _NotActed(NO_JOURNAL)
+    if _sent_back(db, tenant_id, document["id"]):
+        raise _NotActed(SENT_BACK_BEFORE)
+    current = suppliers.current_fields(db, tenant_id, document["id"])
+    fields, amount = verified_fields(document, current), _money(_values(current).get("total"))
+    if amount is None or amount <= 0:  # it could not be counted against the daily total
+        raise _NotActed(NO_AMOUNT)
+    action = default_registry().action(bill_prepare.ACTION)
+    if action is None:
+        raise _NotActed("action_not_registered")
+    row = ledger.append_action(
+        db, agent, action=action.name, effect_class=action.effect_class, tier=submit["tier"], mode=LIVE,
+        subject=(SUBJECT, str(document["id"])), arguments=submit["arguments"],
+        evidence={**evidence, "amount": f"{amount:.2f}"}, lane=submit["lane"],
+        lane_owner_id=submit["laneOwnerId"], reasons=submit["reasons"], policy=submit["policy"], run_id=run_id)
+    done = runner.execute_as_agent(db, agent, row["id"])
+    if done.status != "executed":
+        raise _NotActed(f"failed:{done.error_code}")
+    account = proposal["account"]
+    ask = runner.propose(
+        db, agent, bill_prepare.APPROVAL,
+        {**submit["arguments"], "accountId": account["accountId"] if account else None}, run_id=run_id,
+        evidence={**evidence, "document": {"id": str(document["id"]), "contentRevision": proposal["contentRevision"],
+                                           "pageCount": document["page_count"],
+                                           "file": f"/api/documents/{document['id']}/file"},
+                  "fields": fields, "facts": proposal["facts"], "submittedBecause": list(submit["reasons"]),
+                  "supplier": proposal["supplier"], "account": account, "submitActionId": str(row["id"])})
+    if ask["plan_hash"] != proposal["planHash"]:
+        raise _NotActed(JOURNAL_DIFFERS)
+    return {"submitActionId": str(row["id"]), "approvalActionId": str(ask["id"])}
+
+
+def _try_to_act(db, tenant_id, agent, document, proposal, evidence, run_id) -> tuple[dict | None, str | None]:
+    """(what was done, or None; why not, or None). When it is not done, its savepoint leaves nothing behind."""
+    from services.agents import runner
+    if not runnable(proposal["steps"][0]):
+        return None, None
+    try:
+        with db.transaction():
+            return _act(db, tenant_id, agent, document, proposal, evidence, run_id), None
+    except _NotActed as why:
+        reason = str(why)
+    except runner.RunnerRefusal as refused:
+        reason = f"refused:{refused.code}"
+    log.warning("BILLS_AGENT_NOT_ACTED tenant=%s document=%s why=%s", tenant_id, document["id"], reason)
+    return None, reason
 
 
 # ------------------------------------------------------------------------------------------------ writing
@@ -394,23 +537,35 @@ def propose(db, tenant_id, document_id, revision: int, *, job_id=None) -> dict:
     if agent is None:
         return {"status": NO_AGENT_USER}
     snap = _snapshot(db, tenant_id)
+    if _lane_live(snap):
+        snap = _live_snapshot(db, tenant_id)
+        # No person edits the bill between the facts and the submission.
+        db.execute("SELECT id FROM documents WHERE id=%s AND tenant_id=%s FOR UPDATE", (str(document_id), tenant_id))
+        document = _eligible(db, tenant_id, document_id, revision)
+        if document is None:
+            return {"status": NOT_READY}
     proposal = build(db, tenant_id, document, snap)
     run = db.execute("""INSERT INTO agent_runs(tenant_id, agent_key, agent_user_id, job_id, trigger_kind, subject_type,
             subject_id, mode, model, provider, status, finished_at)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NULL, NULL, 'succeeded', clock_timestamp()) RETURNING id""",
                      (tenant_id, AGENT, agent["id"], job_id, TRIGGER, SUBJECT, str(document_id), MODE)).fetchone()
     steps = proposal["steps"]
+    evidence = {"trigger": TRIGGER, "jobId": str(job_id) if job_id else None, "modelCalls": 0,
+                "supplierPostedBills": proposal["supplier"]["postedBills"]}  # modelCalls as AG-11 records it
+    acted, why_not = _try_to_act(db, tenant_id, agent, document, proposal, evidence, run["id"])
+    if acted:
+        db.execute("UPDATE agent_runs SET mode=%s WHERE id=%s AND tenant_id=%s", (LIVE, run["id"], tenant_id))
     ref = next((step["policy"] for step in steps if step["policy"]), None)
     row = ledger.append_action(
         db, agent, action=ACTION, effect_class=EFFECT_CLASS, tier=chain_tier(steps), mode=MODE,
         subject=(SUBJECT, str(document_id)),
         arguments={"documentId": str(document_id), "contentRevision": int(revision)}, proposal=proposal,
-        evidence={"trigger": TRIGGER, "jobId": str(job_id) if job_id else None, "modelCalls": 0,
-                  "supplierPostedBills": proposal["supplier"]["postedBills"]},  # modelCalls as AG-11 records it
+        evidence={**evidence, **({"acted": acted} if acted else {}), **({"notActed": why_not} if why_not else {})},
         lane=None, reasons=[f"{step['step']}:{step['tier']}" + (f":{step['lane']}" if step["lane"] else "")
                             for step in steps],
         policy=ref, run_id=run["id"], plan_hash=proposal["planHash"])
-    return {"status": "proposed", "actionId": str(row["id"]), "runId": str(run["id"]), "tier": row["tier"]}
+    return {"status": "proposed", "actionId": str(row["id"]), "runId": str(run["id"]), "tier": row["tier"],
+            **({"submitted": True, **acted} if acted else {})}
 
 
 def _connect():
