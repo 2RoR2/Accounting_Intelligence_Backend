@@ -13,7 +13,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 
@@ -63,16 +63,6 @@ KNOWN, PREPARE = bill_known_supplier.NAME, bill_prepare.NAME
 SUBMIT, APPROVE, POST = "document.submit_for_review", "document.approve_under_policy", "document.post_bill"
 STEPS = (SUBMIT, APPROVE, POST)
 BY = {SUBMIT: "bills", APPROVE: "controls", POST: "bills"}
-
-
-@pytest.fixture(autouse=True)
-def the_journals_amount(monkeypatch):
-    """Until AG-26 is merged the caps find no amount on a ``document.post_bill`` row. This reads it as the spec's
-    contract says: the sum of the debits in the stored journal. Removed when AG-26's own reading is in."""
-    if "debit" not in policy_store._AMOUNT:
-        monkeypatch.setattr(policy_store, "_AMOUNT", policy_store._AMOUNT[:-1] + """,
-            CASE WHEN a.action = 'document.post_bill' AND jsonb_typeof(a.proposal->'lines') = 'array' THEN
-                (SELECT sum((line->>'debit')::numeric) FROM jsonb_array_elements(a.proposal->'lines') line) END)""")
 
 
 # ------------------------------------------------------------------------------------------------ the books
@@ -864,6 +854,87 @@ def test_the_amount_limit_holds_to_the_sen(trusted, over):
         assert "failed:under_limit:over_lane_limit" in step["reasons"]
 
 
+# ------------------------------------------------------------------------------------------------ the daily caps
+
+def _used(books, at=None, lane=KNOWN):
+    with books["connect"]() as db:
+        return policy_store.usage(db, books["tenant"], at).get(lane, {"items": 0, "value": Decimal("0.00")})
+
+
+def _two_bills(books):
+    """Two bills ready to be posted, and the total of both."""
+    pair = [_bill(books), _bill(books)]
+    return pair, sum(_total(books, document) for document, _revision in pair)
+
+
+def _both_at_once(books, pair):
+    """Each bill in its own worker, at the same time. Returns which were posted."""
+    start = threading.Barrier(2)
+
+    def work(bill):
+        start.wait(10)
+        return _propose(books, *bill).get("posted") is True
+    workers = [_Beside(lambda bill=bill: work(bill)) for bill in pair]
+    return [worker.done() for worker in workers]
+
+
+def test_a_bill_counts_once_with_the_amount_of_its_journal(known):
+    document, revision = _bill(known)
+    _is_posted(known, document, _propose(known, document, revision))
+    expected = {"items": 1, "value": _total(known, document)}
+    assert _used(known) == _used(known, lane="*posted") == expected
+
+
+@pytest.mark.parametrize(("room", "posted"), [(1, 1), (2, 2)])
+def test_two_workers_share_the_last_item(trusted, room, posted):
+    pair, _sum = _two_bills(trusted)
+    _go_live(trusted, KNOWN, dailyCapItems=room)
+    assert sum(_both_at_once(trusted, pair)) == posted
+    assert _used(trusted)["items"] == posted
+
+
+@pytest.mark.parametrize(("short", "posted"), [("0.00", 2), ("0.01", 1)])
+def test_two_workers_share_the_last_ringgit(trusted, short, posted):
+    pair, both = _two_bills(trusted)
+    _go_live(trusted, KNOWN, dailyCapValue=str(both - Decimal(short)))
+    assert sum(_both_at_once(trusted, pair)) == posted
+
+
+def test_a_bill_decided_within_the_cap_is_refused_when_another_used_it(trusted):
+    """Two bills decided before either ran: the second one's first step is refused, so nothing of it is kept."""
+    pair, _sum = _two_bills(trusted)
+    _go_live(trusted, KNOWN, dailyCapItems=1)
+    first, second = (_chain(trusted, document, _journal(trusted, document)) for document, _revision in pair)
+    assert [_carry_out(trusted, first[step]).status for step in STEPS] == ["executed"] * 3
+    assert _refused(trusted, second[SUBMIT], "AGENT_ACTION_DAILY_CAP") == "daily_items"
+    assert _status(trusted, pair[1][0]) == "extracted" and _journals(trusted, pair[1][0]) == []
+
+
+@pytest.mark.parametrize(("short", "posted"), [("0.00", True), ("0.01", False)])
+def test_a_bank_payment_uses_the_same_daily_total(trusted, short, posted):
+    document, revision = _bill(trusted)
+    _go_live(trusted, PREPARE, KNOWN, dailyCapValue=str(_total(trusted, document) + 100 - Decimal(short)))
+    with trusted["connect"]() as db:
+        ledger.append_action(db, ensure_agent_users(db, trusted["tenant"])["bank"], action="bank.post_matched_payment",
+                             effect_class="ledger", tier="tier2", mode="live", lane="bank.synthetic",
+                             subject=("bank_transaction", str(uuid4())), proposal={"bankLine": {"amount": "-100.00"}})
+    done = _propose(trusted, document, revision)
+    if posted:
+        _is_posted(trusted, document, done)
+    else:
+        assert "failed:under_limit:daily_value" in _post_step(_asked(trusted, document, done)[bills.ACTION])["reasons"]
+
+
+def test_the_caps_start_again_at_midnight_in_kuala_lumpur(known):
+    document, revision = _bill(known)
+    _propose(known, document, revision)
+    kuala_lumpur = timezone(timedelta(hours=8))
+    day = _rows(known, document)[POST]["created_at"].astimezone(kuala_lumpur)
+    midnight = day.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    assert _used(known, midnight - timedelta(microseconds=1))["items"] == 1
+    assert _used(known, midnight)["items"] == 0
+
+
 # ------------------------------------------------------------------------------------------------ 4. a refused step
 
 def _replace(monkeypatch, name, **changes):
@@ -1086,10 +1157,12 @@ def test_the_bills_job_takes_its_locks_in_the_documented_order(known):
 def _saves(books, db, what):
     if what == "pause":
         return policy_store.pause(db, books["admin_user"], books["tenant"], policy_store.stop_key("company"), "test")
+    if what == "two_people":
+        return policy_store.set_two_people(db, books["admin_user"], books["tenant"], "1.00", "test")
     return policy_store.save_settings(db, books["admin_user"], books["tenant"], {"dailyCapItems": 7}, note="test")
 
 
-@pytest.mark.parametrize("what", ["pause", "setting"])
+@pytest.mark.parametrize("what", ["pause", "setting", "two_people"])
 def test_a_stop_or_a_saved_setting_waits_for_the_bill_being_posted_and_then_applies(known, what):
     document, revision = _bill(known)
     with known["connect"]() as posting, known["connect"]() as person:
