@@ -351,6 +351,10 @@ async def lifespan(_app: FastAPI):
     finally:
         if inline_queue:
             inline.stop_supervisor()
+        # The agent worker (AG-08) is woken by the supervisor's tick, so it stops after the supervisor (AG-38): no
+        # tick can start it again. A job it was running is released by its lease if unfinished. No database call.
+        from services.agents import dispatcher
+        dispatcher.stop()
 
 
 app = FastAPI(

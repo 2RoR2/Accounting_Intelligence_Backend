@@ -1,8 +1,13 @@
 """The runner: the one way an action is proposed, decided and executed (plan 5.4, 5.5, 5.10, 5.11).
 
-    propose(db, actor, name, arguments)      -> the agent_actions row (tier from policy.decide)
+    propose(db, actor, name, arguments)      -> the agent_actions row (tier from the company's policy)
     decide(db, person, action_id, decision)  -> Outcome; an approval runs the action at once
-    execute_as_agent(db, agent, action_id)   -> Outcome; only on a stored tier 1 or tier 2 decision
+    execute_as_agent(db, agent, action_id)   -> Outcome; only on a stored tier 1 or tier 2 decision, and no stop
+
+The tier comes from ``policy_store.evaluate`` (AG-38): the company's policy snapshot and the facts its lanes need,
+worked out from the database for the stored arguments. With no lane live for the action, that is tier 3. What the
+policy reads from the proposal is its stored arguments and, for an agent, its agent key: never a fact, an amount, a
+date or a currency the caller supplies.
 
 Hard rules, applied whatever the policy answers:
 
@@ -10,13 +15,18 @@ Hard rules, applied whatever the policy answers:
 2. Only a person decides: never an agent, the system or a Super Admin.
 3. The person deciding is not the proposer and holds one of the action's roles (the matching route's role rule).
 4. An agent runs an action only on a stored tier 1 or tier 2 decision that names a policy row and a lane, in live
-   mode, and only an action it proposed itself.
+   mode, and only an action it proposed itself. When it runs, no stop is in force (``policy_store.stopped``: the
+   company's stop switch or a platform hold, the agent paused, the review batch missing or overdue, the lane no
+   longer live): a decision taken before a stop does not run after it.
 5. A ``never`` proposal cannot be approved.
 6. A shadow row (``mode='shadow'``) is a record of what an agent would have done. No one approves, rejects or runs
    it (AG-11, docs/specs/AG-11.md).
 
 Every decision and every execution runs under an advisory lock per action (``agent_action:<id>``) held until the
-transaction ends, so two approvals of one action are taken one after the other. An action runs inside a savepoint
+transaction ends, so two approvals of one action are taken one after the other. An action with a plan has its record
+locked first (``SUBJECT_LOCKS``, the row its own run locks first, held until the transaction ends); then its plan is
+worked out again and its hash compared with the stored one, so what was approved cannot change before it runs. An
+action runs inside a savepoint
 and its ``executed`` event is written in the same transaction as its own writes: both are kept or neither is. If
 ``executed`` is already there, the stored result is returned and nothing runs again. The unique index
 ``uq_agent_action_events_executed`` (AG-03) refuses a second ``executed`` row as a last line of defence.
@@ -37,14 +47,28 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from services.agents import ledger, policy
+from services.agents import ledger, policy_store
 from services.agents.config import AGENT_ROLE
 from services.agents.registry import PERSON_ROLES, Action, Registry, default_registry
 
 LOCK_PREFIX = "agent_action:"
+SUBJECT_LOCK_PREFIX = "agent_subject:"
 DECISIONS = ("approved", "rejected")
 STATUSES = ("pending", "approved", "rejected", "executed", "failed")
 AGENT_RUNNABLE_TIERS = ("tier1", "tier2")
+
+# The row each subject's own run locks first, by subject type: locked before the plan check, in the same order as
+# the route the action calls, so the check and the run see one state. A bank match locks its bank line (as
+# ``decide_match`` does: ``FOR UPDATE OF b``).
+SUBJECT_LOCKS = {
+    "document": "SELECT id FROM documents WHERE id=%s AND tenant_id=%s FOR UPDATE",
+    "reconciliation_candidate": """SELECT b.id FROM reconciliation_candidates c
+        JOIN bank_transactions b ON b.id=c.bank_transaction_id AND b.tenant_id=c.tenant_id
+        WHERE c.id=%s AND c.tenant_id=%s FOR UPDATE OF b""",
+    "bank_transaction": "SELECT id FROM bank_transactions WHERE id=%s AND tenant_id=%s FOR UPDATE",
+    "inbound_message": "SELECT id FROM inbound_messages WHERE id=%s AND tenant_id=%s FOR UPDATE",
+    "journal": "SELECT id FROM journal_headers WHERE id=%s AND tenant_id=%s FOR UPDATE",
+}
 
 
 class RunnerRefusal(Exception):
@@ -95,9 +119,20 @@ def load(db, tenant_id, action_id) -> tuple[dict, list[dict]]:
 
 # ------------------------------------------------------------------------------------------------ propose
 
+def policy_inputs(actor: Mapping, stored: Mapping) -> dict:
+    """What the policy and the facts read for one proposal: its stored arguments and, for an agent, its key. Nothing
+    the caller supplies besides the arguments, so no fact, amount, date or currency can be passed in."""
+    inputs = dict(stored)
+    inputs.pop("agent_key", None)
+    if actor.get("role") == AGENT_ROLE and actor.get("agent_key"):
+        inputs["agent_key"] = actor["agent_key"]
+    return inputs
+
+
 def propose(db, actor: Mapping, name: str, arguments: Mapping | None = None, *, registry: Registry | None = None,
-            facts: Mapping | None = None, evidence=None, mode: str = "live", run_id=None) -> dict:
-    """Validate and store one proposal. The tier comes from ``policy.decide``; today that is always tier 3."""
+            evidence=None, mode: str = "live", run_id=None) -> dict:
+    """Validate and store one proposal. The tier, lane and reasons come from the company's policy
+    (``policy_store.evaluate``); with no lane live for the action that is tier 3, as before AG-38."""
     registry = registry or default_registry()
     action = registry.action(name)
     if action is None:
@@ -120,7 +155,8 @@ def propose(db, actor: Mapping, name: str, arguments: Mapping | None = None, *, 
         raise RunnerRefusal(422, "AGENT_ACTION_ARGUMENTS", "The action's arguments are not valid.",
                             why="argument_would_be_masked")
     proposal, plan_hash = action.plan(db, actor, args) if action.plan else (None, None)
-    decision = policy.decide(action, dict(facts or {}), None)
+    decision = policy_store.evaluate(db, actor.get("tenant_id"), action, policy_inputs(actor, stored),
+                                     registry=registry)
     subject = ((action.subject_type, str(action.subject(args)))
                if action.subject is not None and action.subject_type is not None else None)
     return ledger.append_action(
@@ -208,6 +244,44 @@ def _error_detail(exc: Exception) -> tuple[str, dict]:
     return type(exc).__name__[:100], {}
 
 
+def lock_subject(db, actor: Mapping, row: Mapping) -> None:
+    """Lock the action's record until the transaction ends. The savepoint only lets a malformed id fail safely: a
+    released savepoint keeps its row locks (only a rolled-back one lets them go). Refused when the record is not the
+    company's. A subject type with no table here (a synthetic test action) is locked by name instead: every agent
+    run and approval of that subject then waits for this one; an action with no subject has its own lock only."""
+    subject_type, subject_id = row.get("subject_type"), row.get("subject_id")
+    if not subject_type or not subject_id:
+        return
+    statement = SUBJECT_LOCKS.get(subject_type)
+    if statement is None:
+        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                   (f"{SUBJECT_LOCK_PREFIX}{actor['tenant_id']}:{subject_type}:{subject_id}",))
+        return
+    try:
+        with db.transaction():
+            found = db.execute(statement, (str(row["subject_id"]), actor["tenant_id"])).fetchone()
+    except Exception:  # noqa: BLE001 - an id the table cannot read is a record that is not found
+        found = None
+    if not found:
+        raise RunnerRefusal(409, "AGENT_ACTION_PLAN_CHANGED",
+                            "What this action would do has changed since it was proposed. Review it again.",
+                            why="subject_not_found")
+
+
+def check_plan(db, actor: Mapping, row: Mapping, action: Action, args, stored_hash) -> None:
+    """The stored plan hash reaches the action: under its record's lock, the plan is worked out again and its hash
+    compared with the one stored when the action was proposed. A difference refuses the run, and nothing is written."""
+    plan = action.plan
+    if plan is None:  # an action with no plan has no hash to check
+        return
+    lock_subject(db, actor, row)
+    _, plan_hash = plan(db, actor, args)
+    if not stored_hash or plan_hash != stored_hash:
+        raise RunnerRefusal(409, "AGENT_ACTION_PLAN_CHANGED",
+                            "What this action would do has changed since it was proposed. Review it again.",
+                            why="plan_hash_differs")
+
+
 def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
     """Run one approved or agent-decided action, under the action's lock, in the caller's transaction."""
     try:
@@ -216,11 +290,7 @@ def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
         raise RunnerRefusal(409, "AGENT_ACTION_UNKNOWN", "This action has changed since it was proposed.",
                             why="stored_arguments_invalid") from None
     if action.plan is not None:
-        _, plan_hash = action.plan(db, actor, args)
-        if plan_hash != row["plan_hash"]:
-            raise RunnerRefusal(409, "AGENT_ACTION_PLAN_CHANGED",
-                                "What this action would do has changed since it was proposed. Review it again.",
-                                why="plan_hash_differs")
+        check_plan(db, actor, row, action, args, row["plan_hash"])
     try:
         with db.transaction():
             result = action.run(db, actor, args)
@@ -258,4 +328,10 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
         if action is None:
             raise RunnerRefusal(409, "AGENT_ACTION_UNKNOWN", "This action is no longer available.",
                                 why=f"unregistered:{row['action']}")
+        stops = policy_store.stopped(db, row["tenant_id"], agent_key=row.get("agent_key") or agent.get("agent_key"),
+                                     lane=row["lane"])
+        if stops:
+            raise RunnerRefusal(409, "AGENT_ACTION_STOPPED",
+                                "The agents are stopped or paused here, so this action waits for a person.",
+                                why=",".join(stops))
         return _execute(db, agent, row, action)
