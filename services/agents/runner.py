@@ -468,7 +468,10 @@ def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
         check_plan(db, actor, row, action, args, row["plan_hash"])
     try:
         with db.transaction(), carrying_out(db, actor, row):
-            result = action.run(db, actor, args)
+            # An account or a setting has no lock, so it can change after check_plan: an action that writes a journal
+            # compares the stored hash again with what it is about to write.
+            result = (action.run(db, actor, args, row["plan_hash"]) if action.run_checks_plan
+                      else action.run(db, actor, args))
             stored = None if result is None else ledger.mask_arguments(ledger.canonical(result))
     except Exception as exc:  # noqa: BLE001 -- any failure of the action becomes a "failed" event; a crash (BaseException) is not caught
         code, detail = _error_detail(exc)

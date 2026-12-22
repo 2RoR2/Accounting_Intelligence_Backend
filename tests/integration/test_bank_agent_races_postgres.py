@@ -77,8 +77,8 @@ class Gated(psycopg.Connection):
 @contextmanager
 def _gated(connect, before):
     with connect() as plain:
-        dsn = plain.info.dsn
-    with Gated.connect(dsn, row_factory=dict_row) as db:
+        dsn, password = plain.info.dsn, plain.info.password  # the dsn leaves the password out
+    with Gated.connect(dsn, password=password, row_factory=dict_row) as db:
         db.before, db.reached, db.go = before, threading.Event(), threading.Event()
         yield db
 

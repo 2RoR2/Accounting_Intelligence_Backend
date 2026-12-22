@@ -147,7 +147,8 @@ def run(books, row, *, registry=None):
 def with_run(action, function):
     """The shipped registry with one action's ``run`` replaced: an action whose code does something else."""
     registry = Registry(dict(default_registry().actions), dict(default_registry().facts))
-    registry.actions[action] = dataclasses.replace(registry.actions[action], run=function)
+    # The stand-in takes (db, actor, args); the runner still compares the plan before it runs.
+    registry.actions[action] = dataclasses.replace(registry.actions[action], run=function, run_checks_plan=False)
     return registry
 
 

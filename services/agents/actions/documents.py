@@ -13,7 +13,8 @@ content revision, validation, set-aside, the reviewer who is not the submitter, 
 
 The two ledger actions show the journal before anything is written: ``plan`` runs the same steps in a savepoint that
 is always rolled back and returns the journal and its hash (the posting preview's ``planHash``). The runner compares
-that hash again just before the action runs and refuses a changed journal.
+that hash again just before the action runs and refuses a changed journal, and the posting compares it once more with
+the journal it is about to write (AG-38).
 
 The payee hold (SEC-06, services/controls/payee_check.py): a bill whose bank account differs from the supplier's
 earlier approved bills is refused by both approvals until a person's call-back confirms it. An agent never approves or
@@ -124,8 +125,9 @@ def _lock_bill(db, actor: Mapping, document_id) -> Mapping:
     return document
 
 
-def _post_input(args):
-    return _erp().ScannedPostInput(accountId=str(args.accountId) if args.accountId else None)
+def _post_input(args, plan_hash: str | None = None):
+    return _erp().ScannedPostInput(accountId=str(args.accountId) if args.accountId else None,
+                                   expectedPlanHash=plan_hash)
 
 
 class _DryRun(Exception):
@@ -242,10 +244,10 @@ def plan_post_bill(db, actor: Mapping, args: Any):
         raise _refusal(exc) from None
 
 
-def run_post_bill(db, actor: Mapping, args: Any):
+def run_post_bill(db, actor: Mapping, args: Any, plan_hash: str | None = None):
     _agent_payee_check(db, actor, _lock_bill(db, actor, args.documentId))
     record = _routes()._standardise_document(db, actor, str(args.documentId))
-    posted = _erp()._post_scanned_record(db, actor, record["id"], _post_input(args))
+    posted = _erp()._post_scanned_record(db, actor, record["id"], _post_input(args, plan_hash))
     return {"documentId": str(args.documentId), "recordId": str(record["id"]), "journalId": str(posted["id"])}
 
 
@@ -305,7 +307,7 @@ def plan_approve_and_post(db, actor: Mapping, args: Any):
         raise _refusal(exc) from None
 
 
-def run_approve_and_post(db, actor: Mapping, args: Any):
+def run_approve_and_post(db, actor: Mapping, args: Any, plan_hash: str | None = None):
     """Approve, save to records and post, all in the caller's transaction (the runner's savepoint)."""
     _never_an_agent(actor)
     if actor.get("role") != "local_admin":
@@ -315,7 +317,7 @@ def run_approve_and_post(db, actor: Mapping, args: Any):
     routes = _routes()
     routes._decide_document_review(db, actor, str(args.documentId), _decision_input(args))
     record = routes._standardise_document(db, actor, str(args.documentId))
-    posted = _erp()._post_scanned_record(db, actor, record["id"], _post_input(args))
+    posted = _erp()._post_scanned_record(db, actor, record["id"], _post_input(args, plan_hash))
     return {"documentId": str(args.documentId), "recordId": str(record["id"]), "journalId": str(posted["id"])}
 
 
@@ -336,11 +338,12 @@ ACTIONS = (
            undo="A local administrator withdraws the approval before it is saved to records or posted."),
     Action(name="document.post_bill", effect_class="ledger", run=run_post_bill, args=PostBillArgs,
            roles=frozenset({"local_admin"}), subject_type="document", subject=_document, plan=plan_post_bill,
+           run_checks_plan=True,
            description="Save an approved supplier bill to records and post the journal shown.",
            undo="A local administrator reverses the journal."),
     Action(name="document.approve_and_post", effect_class="ledger", run=run_approve_and_post,
            args=ApproveAndPostArgs, roles=frozenset({"local_admin"}), subject_type="document", subject=_document,
-           plan=plan_approve_and_post,
+           plan=plan_approve_and_post, run_checks_plan=True,
            description="Approve a submitted supplier bill, save it to records and post the journal shown, in one "
                        "step. Never an agent.",
            undo="A local administrator reverses the journal."),

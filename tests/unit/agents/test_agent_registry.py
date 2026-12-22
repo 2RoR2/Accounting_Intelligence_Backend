@@ -55,6 +55,7 @@ def test_a_well_formed_action_registers_once():
     ({"args": _model(bank_account_number=1)}, "masked"),
     ({"subject_type": "document"}, "together"),
     ({"description": " "}, "description"),
+    ({"run_checks_plan": True}, "no plan"),
 ])
 def test_an_action_that_breaks_a_rule_is_refused_when_registered(overrides, message):
     with pytest.raises(RegistryError, match=message):

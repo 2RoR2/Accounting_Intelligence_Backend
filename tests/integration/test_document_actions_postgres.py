@@ -365,6 +365,34 @@ def test_approve_and_post_refuses_a_changed_journal(company):
                                         "journals": []}
 
 
+@pytest.mark.parametrize("name", ["document.post_bill", "document.approve_and_post"])
+def test_an_account_changed_between_the_check_and_the_posting_is_refused(company, monkeypatch, name):
+    """AG-38, finding 4: the runner has compared the plan, and the payable account changes before the journal is
+    written. The posting compares the stored hash again, so the journal nobody saw is not posted."""
+    connect, tenant, users, _, _ = company
+    if name == "document.post_bill":
+        document, revision = approved(company)
+        proposal = propose(company, agent(company, "bills"), name, {"documentId": document})
+    else:
+        document, revision = submitted(company)
+        proposal = propose(company, users["accountant"], name,
+                           {"documentId": document, "expectedContentRevision": revision})
+    before, check = state(company, document), runner.check_plan
+
+    def check_then_change(*args):
+        check(*args)
+        with connect() as db:
+            other = db.execute("""INSERT INTO ledger_accounts(tenant_id,code,name,account_type)
+                VALUES (%s,'2010','Trade payables','liability') RETURNING id""", (tenant,)).fetchone()["id"]
+            db.execute("INSERT INTO erp_posting_accounts(tenant_id,purpose,account_id) VALUES (%s,'payable',%s)",
+                       (tenant, other))
+    monkeypatch.setattr(runner, "check_plan", check_then_change)
+    outcome = decide(company, users["admin"], proposal)
+    assert (outcome.status, outcome.error_code) == ("failed", "HTTP_409")
+    assert "journal changed" in outcome.event["detail"]["message"]
+    assert state(company, document) == before  # not approved, not saved to records, not posted
+
+
 def test_approve_and_post_is_one_transaction(company, monkeypatch):
     connect, _, users, _, _ = company
     document, revision = submitted(company)
