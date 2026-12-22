@@ -295,6 +295,23 @@ def test_the_claim_goes_on_to_another_companys_job(world):
                        ([job, other],))
 
 
+def test_a_job_put_back_once_is_not_claimed_again_in_the_same_round(world, monkeypatch):
+    """If the claim's statement ever missed a stop the second reading sees, the worker must not go round for ever."""
+    job, readings = _job(world, world["a"]), []
+
+    def stopped(db, claimed):
+        readings.append(str(claimed["id"]))
+        assert len(readings) < 5, "the same job goes round and round"
+        return True
+    with monkeypatch.context() as patch, world["connect"]() as db:
+        patch.setattr(dispatcher, "_stopped", stopped)
+        assert dispatcher.claim(db, [JOB]) is None
+    with world["connect"]() as db:
+        row = db.execute("SELECT status, attempts FROM agent_jobs WHERE id=%s", (job,)).fetchone()
+        db.execute("UPDATE agent_jobs SET status='succeeded', finished_at=now() WHERE id=%s", (job,))
+    assert (row["status"], row["attempts"]) == ("queued", 0)
+
+
 @pytest.mark.parametrize("scope", ["company", "all"])
 def test_the_nightly_outcomes_stop_under_a_platform_hold(world, scope):
     with world["connect"]() as db:

@@ -340,8 +340,8 @@ async def lifespan(_app: FastAPI):
     log_statement_timeout()
     # With the default in-process queue this API is also the extraction worker:
     # start the loop that recovers expired leases and dispatches waiting jobs.
-    from services.queue.backend import queue_backend
     from services.agents import dispatcher
+    from services.queue.backend import queue_backend
     dispatcher.start()  # the agent worker may start (by the supervisor's tick) until this API stops
     inline_queue = queue_backend() == "inline"
     if inline_queue:

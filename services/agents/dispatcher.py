@@ -176,6 +176,7 @@ def claim(db, job_types: Iterable[str]) -> dict | None:
     types = sorted(job_types)
     if not types:
         return None
+    put_back = set()
     while (job := _claim_next(db, types)) is not None:
         if job["job_type"] in RUNS_WHILE_STOPPED or not _stopped(db, job):
             return job
@@ -183,6 +184,9 @@ def claim(db, job_types: Iterable[str]) -> dict | None:
                 claimed_at = NULL WHERE id = %s AND claim_token = %s""", (job["id"], job["claim_token"]))
         log.info("Agent job %s (%s) put back: the company was stopped while it was claimed", job["id"],
                  job["job_type"])
+        if job["id"] in put_back:  # the claiming statement does not see this stop: leave the round, never spin
+            return None
+        put_back.add(job["id"])
     return None
 
 
