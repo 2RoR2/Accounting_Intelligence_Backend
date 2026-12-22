@@ -333,18 +333,27 @@ def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
 
 # An action's amount for the daily value cap: the ``amount`` argument, or the bank line's amount in the stored plan,
 # which the action worked out from the database (a match's arguments name no amount), or the bill's total that the Bills
-# playbook writes in the evidence of its own submissions (AG-28; no other row's evidence counts). The largest of them.
+# playbook writes in the evidence of its own submissions (AG-28; no other row's evidence counts), or the debits of a
+# bill's journal in the stored plan (AG-26; no amount if one figure is not the posting code's text). The largest of them.
 _AMOUNT = """GREATEST(
         CASE WHEN a.arguments->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.arguments->>'amount')::numeric END,
         CASE WHEN a.proposal->'bankLine'->>'amount' ~ '^-?[0-9]{1,12}(\\.[0-9]{1,2})?$'
              THEN abs((a.proposal->'bankLine'->>'amount')::numeric) END,
         CASE WHEN a.lane = 'bill.prepare' AND a.agent_key = 'bills' AND a.action = 'document.submit_for_review'
-              AND a.evidence->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.evidence->>'amount')::numeric END)"""
+              AND a.evidence->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.evidence->>'amount')::numeric END,
+        CASE WHEN a.action = 'document.post_bill' AND jsonb_typeof(a.proposal->'lines') = 'array' THEN (
+            SELECT CASE WHEN bool_and(COALESCE(l.item->>'debit', '') ~ '^[0-9]{1,12}\\.[0-9]{2}$'
+                                  AND COALESCE(l.item->>'credit', '') ~ '^[0-9]{1,12}\\.[0-9]{2}$')
+                        THEN sum(CASE WHEN l.item->>'debit' ~ '^[0-9]{1,12}\\.[0-9]{2}$'
+                                      THEN (l.item->>'debit')::numeric END) END
+            FROM jsonb_array_elements(a.proposal->'lines') AS l(item)) END)"""
 
 
 def usage(db, tenant_id, at=None, *, before: Mapping | None = None) -> dict:
     """Today's automatic decisions per lane: how many, and the sum of their amounts (``_AMOUNT``).
 
+    A lane's figure counts the action it is registered for, so the covered steps of one bill are one item (AG-26); a
+    lane that is no longer registered counts them all. ``*posted`` is what all tier 2 posting lanes used together.
     With ``before`` (an ``agent_actions`` row about to run) it is what that row's run has to fit beside: the other
     actions decided today ahead of it, and those that ran today whenever they were decided."""
     params = {"zone": ZONE, "tenant": tenant_id, "at": at or _clock(db)}
@@ -357,31 +366,64 @@ def usage(db, tenant_id, at=None, *, before: Mapping | None = None) -> dict:
               AND e.event_type = 'executed' AND e.created_at >= {start}
               AND e.created_at < {start} + interval '1 day'))"""
     rows = db.execute(f"""
-        SELECT a.lane, count(*) AS items, COALESCE(sum({_AMOUNT}), 0) AS value,
-               count(*) FILTER (WHERE left(a.action, 8) = 'message.') AS messages
+        SELECT a.lane, a.action, a.tier, count(*) AS items, COALESCE(sum({_AMOUNT}), 0) AS value
         FROM agent_actions a
         WHERE a.tenant_id = %(tenant)s AND a.lane IS NOT NULL AND a.mode = 'live' AND a.tier IN ('tier1', 'tier2')
           AND {counted}
-        GROUP BY a.lane""", params).fetchall()
-    found: dict = {row["lane"]: {"items": row["items"], "value": policy.money(row["value"]) or Decimal("0.00")}
-                   for row in rows}
-    found["*messages"] = {"items": sum(row["messages"] for row in rows), "value": Decimal("0.00")}
+        GROUP BY a.lane, a.action, a.tier""", params).fetchall()
+    lanes = lane_registry.registry()
+
+    def total(chosen) -> dict:
+        return {"items": sum(row["items"] for row in chosen),
+                "value": policy.money(sum((row["value"] for row in chosen), Decimal(0))) or Decimal("0.00")}
+    found = {name: total([row for row in rows if row["lane"] == name
+                          and (name not in lanes or lanes[name].action == row["action"])])
+             for name in sorted({row["lane"] for row in rows})}
+    found["*messages"] = {"items": sum(row["items"] for row in rows if row["action"].startswith("message.")),
+                          "value": Decimal("0.00")}
+    found["*posted"] = total([row for row in rows if policy.is_posting(row["tier"], row["action"])])
     return found
+
+
+def _stored_plan_hash(action_name: str, proposal) -> str | None:
+    """The hash of a posting's stored plan, by the function its action hashed it with. None if it cannot be read."""
+    try:
+        if action_name == "document.post_bill":
+            import main  # noqa: F401  (the route modules import from main, so it is loaded first)
+            from services.routes.erp import documents
+            return documents._scanned_plan_hash(date.fromisoformat(proposal["journalDate"]), [
+                (line["accountId"], line["debit"], line["credit"]) for line in proposal["lines"]])
+        if action_name in ("bank.post_matched_payment", "bank.record_charge"):
+            from services.agents.actions import bank
+            return bank._hash(proposal) if proposal else None
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+    return None
 
 
 def cap_reached(db, tenant_id, row: Mapping) -> str | None:
     """Why this decided action no longer fits its lane's limit and daily caps, or None. Read when the agent runs it,
     under the company's log lock: every decision is written under that lock, so two workers that decided at once are
-    counted one after the other here."""
+    counted one after the other here.
+
+    A posting is checked twice more (AG-26). The amount is read from the stored plan, so that plan must be the one its
+    ``plan_hash`` names. And the two-person amount is read again: it may have been lowered since the decision."""
     definition = lane_registry.registry().get(row["lane"])
     if definition is None:
         return "lane_unknown"
+    if definition.action != row["action"]:
+        return "lane_action"  # it would run without being counted
+    posting = policy.is_posting(row["tier"], row["action"])
+    if posting and (not row["plan_hash"] or _stored_plan_hash(row["action"], row["proposal"]) != row["plan_hash"]):
+        return "stored_plan"
     at = _clock(db)
     _version, settings, _lanes = _company_state(db, tenant_id, at)
-    amount = db.execute(f"SELECT {_AMOUNT} AS amount FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s",
-                        (row["id"], tenant_id)).fetchone()["amount"]
+    amount = policy.money(db.execute(f"SELECT {_AMOUNT} AS amount FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s",
+                                     (row["id"], tenant_id)).fetchone()["amount"])
+    if posting and not policy.below_two_people(amount, approval_limit(db, tenant_id)):
+        return "two_people"
     fits, why = policy.limit_status(definition, {"settings": settings, "platform": active_platform(db, at),
-                                                 "usage": usage(db, tenant_id, at, before=row)}, policy.money(amount))
+                                                 "usage": usage(db, tenant_id, at, before=row)}, amount)
     return None if fits else why
 
 
@@ -828,6 +870,7 @@ def set_two_people(db, user: Mapping, tenant_id, amount, note=None) -> dict:
     elif not note:
         raise PolicyRefusal(422, "AGENT_POLICY_NOTE_REQUIRED", "Clearing the two-person limit needs a note of the "
                                                                "reason.", why="clear_without_note")
+    _lock(db, str(tenant_id))  # a run that decided under the old amount and holds this shared posts first (AG-26)
     before = approval_limit(db, tenant_id)
     if before == limit:
         raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "That is the limit already saved.", why="no_change")

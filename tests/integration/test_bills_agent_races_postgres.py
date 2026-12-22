@@ -176,7 +176,8 @@ def test_only_the_bills_agents_own_figure_counts(live):
                                  tier="tier1", mode="live", subject=("document", document),
                                  arguments={"documentId": document, "contentRevision": revision},
                                  evidence={"amount": "999.00"}, lane=bill_prepare.NAME, reasons=["synthetic"])
-        assert policy_store.usage(db, live["tenant"])[bill_prepare.NAME] == {"items": 3, "value": expected}
+        # The other agent's submission is the lane's own action, so it is an item; the approval is not (AG-26).
+        assert policy_store.usage(db, live["tenant"])[bill_prepare.NAME] == {"items": 2, "value": expected}
 
 
 # ------------------------------------------------------------------------------------------------ AG-39's batch job
