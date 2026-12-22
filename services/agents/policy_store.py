@@ -78,7 +78,8 @@ POLICY_LOCK = "autonomy_policies:"
 # then the rows of the record, in the order of the route that does the same by hand (``runner.lock_subject``).
 # A run, a claim and a job take the first two shared; a hold and a stop take theirs exclusive. A tier 2 run takes the
 # third shared too (``share_policy``, AG-42); a save of the settings or a lane takes it exclusive. A job's own lock
-# (``agent_bank_shadow:`` and the like) comes after the first two and before the action.
+# (``agent_bank_shadow:`` and the like) comes after the first two and before the action. The payee check's lock
+# (``payee_check:``, SEC-06) comes after the document's row, and nothing that holds it takes one of these.
 LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, "agent_batch:", "agent_action:", "agent_log:")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
 STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
@@ -331,11 +332,14 @@ def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
 
 
 # An action's amount for the daily value cap: the ``amount`` argument, or the bank line's amount in the stored plan,
-# which the action worked out from the database (a match's arguments name no amount). The larger when both are there.
+# which the action worked out from the database (a match's arguments name no amount), or the bill's total that the Bills
+# playbook writes in the evidence of its own submissions (AG-28; no other row's evidence counts). The largest of them.
 _AMOUNT = """GREATEST(
         CASE WHEN a.arguments->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.arguments->>'amount')::numeric END,
         CASE WHEN a.proposal->'bankLine'->>'amount' ~ '^-?[0-9]{1,12}(\\.[0-9]{1,2})?$'
-             THEN abs((a.proposal->'bankLine'->>'amount')::numeric) END)"""
+             THEN abs((a.proposal->'bankLine'->>'amount')::numeric) END,
+        CASE WHEN a.lane = 'bill.prepare' AND a.agent_key = 'bills' AND a.action = 'document.submit_for_review'
+              AND a.evidence->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.evidence->>'amount')::numeric END)"""
 
 
 def usage(db, tenant_id, at=None, *, before: Mapping | None = None) -> dict:

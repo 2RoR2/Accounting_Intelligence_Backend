@@ -1,0 +1,12 @@
+# Role matrix for services/routes/agents/payee.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# SEC-06 (docs/specs/SEC-06.md): an accountant (their own or assigned documents) or a local admin records a call-back;
+# only a local admin switches the hold. No support session binds a company under /api/agents.
+
+"GET /api/agents/payee/documents/{document_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/payee/documents/{document_id}/call-backs" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/payee/hold" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"PUT /api/agents/payee/hold" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/agents/payee/report" = { roles = ["accountant", "local_admin"], super_admin = "no" }

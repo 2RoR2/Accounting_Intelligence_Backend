@@ -308,12 +308,20 @@ def test_approve_and_post_is_never_an_agent_and_only_a_local_admin(company):
     connect, _, users, _, _ = company
     document, revision = submitted(company)
     args = {"documentId": document, "expectedContentRevision": revision}
-    for key in ("controls", "bills", "intake"):
+    for key in ("controls", "intake"):
         refused("AGENT_ACTION_NEVER_AN_AGENT", propose, company, agent(company, key), "document.approve_and_post", args)
     parsed = actions.ApproveAndPostArgs(**args)
     with connect() as db:
-        refused("AGENT_ACTION_NEVER_AN_AGENT", actions.run_approve_and_post, db, agent(company, "controls"), parsed)
+        for key in ("controls", "bills", "intake"):
+            refused("AGENT_ACTION_NEVER_AN_AGENT", actions.run_approve_and_post, db, agent(company, key), parsed)
         refused("AGENT_ACTION_ROLE", actions.run_approve_and_post, db, users["colleague"], parsed)
+    # The Bills agent may ask for it (AG-28), at tier 3; it cannot approve it or run it itself.
+    asked = propose(company, agent(company, "bills"), "document.approve_and_post", args)
+    assert asked["tier"] == "tier3"
+    refused("AGENT_ACTION_DECIDER", decide, company, agent(company, "bills"), asked)
+    with connect() as db:
+        refused("AGENT_ACTION_NO_POLICY", runner.execute_as_agent, db, agent(company, "bills"), asked["id"],
+                registry=REGISTRY)
     # An accountant may propose it; only a local admin who did not propose it approves it.
     proposal = propose(company, users["accountant"], "document.approve_and_post", args)
     refused("AGENT_ACTION_ROLE", decide, company, users["colleague"], proposal)
