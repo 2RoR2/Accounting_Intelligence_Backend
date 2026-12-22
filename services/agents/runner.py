@@ -322,14 +322,17 @@ def _same_id(one, other) -> bool:
         return False
 
 
-def _own_source(db, execution: _Execution, row: Mapping, posting: Posting, source_type, source_id) -> bool:
-    """Whether what is about to be posted is the subject the action was logged for."""
+def _own_source(db, execution: _Execution, row: Mapping, posting: Posting, source_type, source_id, *,
+                journal: bool) -> bool:
+    """Whether what is about to be posted is the subject the action was logged for. ``journal``: the journal writer
+    asks, so the source must be the journal's own kind, not the bank line it comes from."""
     if row["subject_type"] != posting.subject_type or not row["subject_id"]:
+        return False
+    allowed = {posting.source_type} if journal else {posting.source_type, posting.subject_type}
+    if source_type not in allowed:
         return False
     if source_type == posting.subject_type:  # the posting code names the document or the bank line itself
         return _same_id(source_id, row["subject_id"])
-    if source_type != posting.source_type:
-        return False
     if source_type == "erp_document":  # made in this run, from the action's own bank line
         return execution.document_id is not None and _same_id(source_id, execution.document_id)
     if source_type == "settlement" and _same_id(source_id, source_id):
@@ -383,7 +386,7 @@ def posting_authority(db, user: Mapping, source_type: str, source_id, *, documen
         raise refuse(f"decision:{row['tier']},{row['mode']},{row['effect_class']},{status_of(events)}")
     if posting is None or lane is None or lane.action != row["action"] or lane.tier != "tier2":
         raise refuse(f"lane:{row['lane']} action:{row['action']}")
-    if not _own_source(db, execution, row, posting, source_type, source_id):
+    if not _own_source(db, execution, row, posting, source_type, source_id, journal=spend):
         raise refuse(f"another_subject:{source_type}")
     owner = db.execute("""SELECT id,name FROM users WHERE id=%s AND tenant_id=%s AND role='local_admin'
         AND status='active' FOR SHARE""", (row["lane_owner_id"], row["tenant_id"])).fetchone()
@@ -484,9 +487,9 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
     registry = registry or default_registry()
     with db.transaction():
         policy_store.share_stops(db, agent.get("tenant_id"))  # first in policy_store.LOCK_ORDER
-        decided = db.execute("SELECT tier FROM agent_actions WHERE id=%s AND tenant_id=%s",
-                             (action_id, agent.get("tenant_id"))).fetchone()  # the log never changes a row
-        if decided and decided["tier"] == "tier2":
+        # Read before the action's lock, to keep the lock order: a row of the log never changes.
+        if db.execute("SELECT 1 FROM agent_actions WHERE id=%s AND tenant_id=%s AND tier='tier2'",
+                      (action_id, agent.get("tenant_id"))).fetchone():
             policy_store.share_policy(db, agent["tenant_id"])
         _lock(db, action_id)
         row, events = load(db, agent.get("tenant_id"), action_id)

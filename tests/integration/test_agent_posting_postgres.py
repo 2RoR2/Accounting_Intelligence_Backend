@@ -377,7 +377,7 @@ def test_a_second_journal_for_the_same_subject_under_another_key_is_refused(book
     assert failed_with_403(run(books, row, registry=with_run(BILL, twice))) and journals(books) == []
 
 
-@pytest.mark.parametrize("source", ["manual", "erp_document", "settlement", "adjustment", "reversal"])
+@pytest.mark.parametrize("source", ["manual", "erp_document", "settlement", "adjustment", "reversal", "bank_transaction"])
 def test_the_journal_writer_accepts_only_the_logged_source(books, source):
     """A journal of another kind, or for a document the run did not make from its bank line, is refused."""
     fee = a_charge(books)
@@ -426,9 +426,10 @@ def test_an_actor_or_a_row_that_claims_an_authority_is_refused(books):
 def test_a_bank_charges_history_says_who_posted_and_under_whose_lane(books):
     row = propose(books, CHARGE, a_charge(books))
     document = run(books, row).result["documentId"]
-    last = ok(books.request("GET", f"/api/erp/documents/money-out/{document}/history"))["events"][-1]
-    assert (last["toStatus"], last["actorName"], last["reason"]) == (
-        "ready", "Bank agent", sentence(row, "Bank agent", "bank charges"))
+    history = ok(books.request("GET", f"/api/erp/documents/money-out/{document}/history"))["events"]
+    # Picked by its status: the events of one transaction share a time, so the list has no order between them.
+    assert [(event["actorName"], event["reason"]) for event in history if event["toStatus"] == "ready"] == [
+        ("Bank agent", sentence(row, "Bank agent", "bank charges"))]
 
 
 def test_a_scanned_bills_history_says_who_posted_and_under_whose_lane(books):
