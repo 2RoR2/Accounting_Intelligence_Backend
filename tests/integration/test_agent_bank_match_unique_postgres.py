@@ -7,6 +7,8 @@
 - A reversed bill and a partly paid bill are not matched.
 - The confirmation shows in Activity with its undo; off, paused or stopped, nothing is confirmed or stored.
 - A run never deadlocks with a person's confirmation.
+- The payment job a confirmed match asks for (AG-26) goes when the match goes, and the payment lane does not trust this
+  lane's matches before it has proved itself. In shadow, the lane collects its own evidence.
 
 Runs against a disposable loopback PostgreSQL database (TEST_DATABASE_URL), with the D5-D7 fixtures. Synthetic data.
 """
@@ -23,11 +25,15 @@ import main  # noqa: F401  (loads the application before the route modules: they
 from services.agents import lanes as lane_registry
 from services.agents import ledger, policy, policy_store
 from services.agents.actions import bank as bank_actions
+from services.agents.facts import bank_payments as payment_facts
 from services.agents.facts import bank_unique as facts
+from services.agents.jobs import outcomes
 from services.agents.lanes import bank_match_reference, bank_match_unique
 from services.agents.playbooks import bank as playbook
+from services.agents.playbooks import bank_payments
 from services.agents.principals import ensure_agent_users
 from services.routes.bank import routes as bank_routes
+from tests.integration import test_agent_bank_payment_postgres as pay
 from tests.integration.test_agent_bank_match_postgres import (  # noqa: F401  (a pytest fixture)
     _counts,
     _events,
@@ -560,6 +566,102 @@ def test_a_person_waiting_for_a_line_the_run_holds_is_never_a_deadlock(books, mo
     assert "amount" in str(getattr(error, "detail", error)).lower() and "deadlock" not in str(error).lower()
     with books.connect() as db:
         assert all(report.ok for report in ledger.verify_company(db, books.tenant))
+
+
+# ------------------------------------------------------------------------------------------------ the payment job (AG-26)
+
+@pytest.fixture
+def paying(books, company, monkeypatch):
+    """The same company as AG-26's own tests see it, with ``bank.payment`` live and one posted bill to match."""
+    monkeypatch.setenv("QUEUE_TENANT_ID", str(books.tenant))
+    monkeypatch.setattr(bank_payments, "_connect", books.connect)
+    with books.connect() as db:
+        books.agents = ensure_agent_users(db, books.tenant)
+        books.vendor = db.execute("INSERT INTO vendors(tenant_id,vendor_name) VALUES (%s,'Alpha Supplies') RETURNING id",
+                                  (books.tenant,)).fetchone()["id"]
+    books.company, books.owner = company, books.users["admin"]
+    switch_on(books, pay.LANE)
+    pay.a_bill(books)
+    books.paid_line = books.line(description="IBG ALPHA SUPPLIES")
+    return books
+
+
+def test_the_payment_of_a_match_waits_until_this_lane_has_proved_itself(paying):
+    assert paying.run()["confirmed"] == 1
+    job, = pay.jobs(paying)
+    assert (job["subject_id"], job["created_by"]) == (paying.paid_line, paying.agents["bank"]["id"])
+    assert len(pay.work(paying)) == 1
+    pay.proposal_for_a_person(paying, paying.paid_line, f"source_below_threshold:{LANE}")
+
+
+def test_a_proven_lanes_match_is_paid_once(paying):
+    pay.evidence(paying, LANE)
+    assert paying.run()["confirmed"] == 1
+    pay.work(paying)
+    payment, = pay.payments(paying)
+    assert payment["posted_by"] == paying.agents["bank"]["id"]
+    assert paying.run()["confirmed"] == 0 and pay.jobs(paying) == []
+
+
+def test_undoing_a_match_stops_the_payments_of_this_lanes_matches(paying):
+    pay.evidence(paying, LANE)
+    paying.run()
+    row, = _rows(paying.connect, paying.tenant, "live")
+    with paying.connect() as db:
+        assert payment_facts.source_problem(db, paying.tenant, LANE) is None
+    decide(paying, row["subject_id"], "reversed")
+    with paying.connect() as db:
+        assert payment_facts.source_problem(db, paying.tenant, LANE) == f"source_suspended:{LANE}"
+    assert len(pay.work(paying)) == 1 and pay.payments(paying) == []
+
+
+@pytest.mark.parametrize("where", ["in the action", "after the action", "refused after the action"])
+def test_the_payment_job_goes_with_a_match_that_failed(paying, monkeypatch, where):
+    from dataclasses import replace
+
+    from services.agents import runner
+    queue, execute, queued = bank_payments.queue, runner.execute_as_agent, []
+
+    def asked(db, *args, **kwargs):
+        queued.append(queue(db, *args, **kwargs))
+        if where == "in the action":
+            raise RuntimeError("SAMPLE failure after the job was written")
+        return queued[-1]
+
+    def executed(*args, **kwargs):
+        outcome = execute(*args, **kwargs)
+        if where == "refused after the action":
+            raise runner.RunnerRefusal(409, "AGENT_ACTION_SAMPLE", "SAMPLE refusal")
+        return replace(outcome, status="failed", error_code="SAMPLE") if where == "after the action" else outcome
+
+    monkeypatch.setattr(bank_payments, "queue", asked)
+    monkeypatch.setattr(runner, "execute_as_agent", executed)
+    before = _counts(paying.connect, paying.tenant)
+    assert paying.run()["confirmed"] == 0
+    assert queued == [True]  # the job was written, and is gone
+    assert pay.jobs(paying) == [] and candidates(paying) == []
+    assert _counts(paying.connect, paying.tenant) == before and _rows(paying.connect, paying.tenant, "live") == []
+    assert shadow(paying, paying.paid_line)["evidence"]["notActed"]
+
+
+# ------------------------------------------------------------------------------------------------ evidence in shadow
+
+def test_in_shadow_the_lane_collects_evidence_for_the_lines_it_would_match(books):
+    with books.connect() as db:
+        policy_store.set_lane(db, books.users["admin"], books.tenant, LANE, "shadow")
+    match, far = books.bill(), books.bill(BINA, "70.00")
+    lines = books.line(), books.line("70.00", "IBG UNKNOWN")
+    books.run()
+    assert f"shadow:{LANE}" in shadow(books, lines[0])["reasons"]
+    assert f"shadow:{LANE}" not in shadow(books, lines[1])["reasons"]
+    for line, record in zip(lines, (match, far), strict=True):
+        decide(books, suggest(books, line, record))
+    with books.connect() as db:
+        assert outcomes.record(db, books.tenant)["recorded"] == 2
+        found = [row["detail"]["lanes"] for row in db.execute("""SELECT e.detail FROM agent_action_events e
+            JOIN agent_actions a ON a.id=e.action_id WHERE e.tenant_id=%s AND e.event_type=%s ORDER BY a.seq""",
+                                                              (books.tenant, outcomes.EVENT)).fetchall()]
+    assert sorted(found, key=len) == [{}, {LANE: "tier1"}]
 
 
 # ------------------------------------------------------------------------------------------------ time
