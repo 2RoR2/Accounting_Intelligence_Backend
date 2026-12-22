@@ -1,0 +1,10 @@
+{
+ "openItems": 2000,
+ "settledInvoices": 7919,
+ "customers": 400,
+ "runs": 7,
+ "medianSeconds": 0.0138,
+ "slowestSeconds": 0.0186,
+ "python": "3.13.7",
+ "note": "arithmetic only; FC-01 adds the database read of one snapshot"
+}

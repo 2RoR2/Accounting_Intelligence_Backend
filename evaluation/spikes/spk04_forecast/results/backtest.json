@@ -1,0 +1,1942 @@
+{
+ "seed": 404,
+ "parameters": {
+  "ownMin": 5,
+  "k": 5,
+  "weeks": 13
+ },
+ "rules": {
+  "N11": {
+   "miss": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7542,
+       "direction": 0.7436,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.8136,
+       "direction": 0.5253,
+       "actualCents": 1159628477
+      },
+      "expected": {
+       "miss": 0.4003,
+       "direction": 0.1927,
+       "actualCents": 1159628477
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.7325,
+       "direction": 0.0369,
+       "actualCents": 2060848004
+      },
+      "expected": {
+       "miss": 0.4278,
+       "direction": 0.0368,
+       "actualCents": 2060848004
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.1589,
+       "direction": -0.0109,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2425,
+       "direction": -0.0173,
+       "actualCents": 372807431
+      },
+      "expected": {
+       "miss": 0.232,
+       "direction": -0.0041,
+       "actualCents": 372807431
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.285,
+       "direction": 0.0,
+       "actualCents": 434882003
+      },
+      "expected": {
+       "miss": 0.2743,
+       "direction": 0.0,
+       "actualCents": 434882003
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7161,
+       "direction": 0.5531,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1568,
+       "direction": 0.6291,
+       "actualCents": 273007159
+      },
+      "expected": {
+       "miss": 0.4997,
+       "direction": 0.1654,
+       "actualCents": 273007159
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.9904,
+       "direction": 0.0,
+       "actualCents": 502413557
+      },
+      "expected": {
+       "miss": 0.4991,
+       "direction": 0.0,
+       "actualCents": 502413557
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.6756,
+       "direction": 1.6553,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.4508,
+       "direction": 0.901,
+       "actualCents": 474117884
+      },
+      "expected": {
+       "miss": 0.8461,
+       "direction": 0.3817,
+       "actualCents": 474117884
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0437,
+       "direction": 0.0719,
+       "actualCents": 1057222866
+      },
+      "expected": {
+       "miss": 0.7269,
+       "direction": 0.0717,
+       "actualCents": 1057222866
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.4876,
+       "direction": -0.2349,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.2295,
+       "direction": 0.4193,
+       "actualCents": 39696003
+      },
+      "expected": {
+       "miss": 0.6545,
+       "direction": -0.0277,
+       "actualCents": 39696003
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.1082,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      },
+      "expected": {
+       "miss": 0.7777,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      }
+     }
+    }
+   },
+   "weekAlone": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7542,
+       "direction": 0.7436,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.3036,
+       "direction": -0.1777,
+       "actualCents": 266195696
+      },
+      "expected": {
+       "miss": 0.2794,
+       "direction": 0.0229,
+       "actualCents": 266195696
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 24176165
+      },
+      "expected": {
+       "miss": 0.9223,
+       "direction": -0.8097,
+       "actualCents": 24176165
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.1589,
+       "direction": -0.0109,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2841,
+       "direction": 0.0257,
+       "actualCents": 69157750
+      },
+      "expected": {
+       "miss": 0.271,
+       "direction": 0.0186,
+       "actualCents": 69157750
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7161,
+       "direction": 0.5531,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.5777,
+       "direction": -0.1967,
+       "actualCents": 70440905
+      },
+      "expected": {
+       "miss": 0.4253,
+       "direction": 0.0271,
+       "actualCents": 70440905
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.6756,
+       "direction": 1.6553,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.521,
+       "direction": -0.3195,
+       "actualCents": 114742695
+      },
+      "expected": {
+       "miss": 0.5395,
+       "direction": 0.0261,
+       "actualCents": 114742695
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 23638004
+      },
+      "expected": {
+       "miss": 0.9453,
+       "direction": -0.8053,
+       "actualCents": 23638004
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.4876,
+       "direction": -0.2349,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1077,
+       "direction": 0.1223,
+       "actualCents": 11854346
+      },
+      "expected": {
+       "miss": 0.6271,
+       "direction": -0.0075,
+       "actualCents": 11854346
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      },
+      "expected": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      }
+     }
+    }
+   },
+   "reductionAt4Weeks": {
+    "all": 0.508,
+    "on_time": 0.0433,
+    "late_20": 0.568,
+    "erratic": 0.4168,
+    "new": 0.4677
+   },
+   "byQuarterAt4Weeks": {
+    "Q1": {
+     "committed": {
+      "miss": 0.8513,
+      "direction": 0.596,
+      "actualCents": 181361367
+     },
+     "expected": {
+      "miss": 0.7358,
+      "direction": 0.5504,
+      "actualCents": 181361367
+     },
+     "reduction": 0.1357
+    },
+    "Q2": {
+     "committed": {
+      "miss": 0.8142,
+      "direction": 0.458,
+      "actualCents": 318051009
+     },
+     "expected": {
+      "miss": 0.3857,
+      "direction": 0.1336,
+      "actualCents": 318051009
+     },
+     "reduction": 0.5263
+    },
+    "Q3": {
+     "committed": {
+      "miss": 0.8185,
+      "direction": 0.5828,
+      "actualCents": 321516911
+     },
+     "expected": {
+      "miss": 0.3369,
+      "direction": 0.159,
+      "actualCents": 321516911
+     },
+     "reduction": 0.5884
+    },
+    "Q4": {
+     "committed": {
+      "miss": 0.7881,
+      "direction": 0.496,
+      "actualCents": 338699190
+     },
+     "expected": {
+      "miss": 0.2944,
+      "direction": 0.0888,
+      "actualCents": 338699190
+     },
+     "reduction": 0.6264
+    }
+   },
+   "withNewSalesAt4Weeks": {
+    "committed": {
+     "miss": 0.8046,
+     "direction": 0.3836,
+     "actualCents": 912153559
+    },
+    "expected": {
+     "miss": 0.432,
+     "direction": 0.112,
+     "actualCents": 912153559
+    }
+   },
+   "rule": {
+    "prior": "company",
+    "deadBand": 0.0
+   },
+   "measures": {
+    "missAtLeast20PercentSmallerAt4Weeks": {
+     "reduction": 0.508,
+     "pass": true
+    },
+    "noWorseForOnTimeCustomers": {
+     "committed": 0.2425,
+     "expected": 0.232,
+     "pass": true
+    },
+    "twoThousandOpenItemsUnder2Seconds": {
+     "seconds": "in timing.json, which depends on the machine",
+     "pass": true
+    }
+   },
+   "passed": true
+  },
+  "N11 + 3-day dead band": {
+   "miss": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7334,
+       "direction": 0.722,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.8136,
+       "direction": 0.5253,
+       "actualCents": 1159628477
+      },
+      "expected": {
+       "miss": 0.394,
+       "direction": 0.189,
+       "actualCents": 1159628477
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.7325,
+       "direction": 0.0369,
+       "actualCents": 2060848004
+      },
+      "expected": {
+       "miss": 0.4212,
+       "direction": 0.0368,
+       "actualCents": 2060848004
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2425,
+       "direction": -0.0173,
+       "actualCents": 372807431
+      },
+      "expected": {
+       "miss": 0.2425,
+       "direction": -0.0173,
+       "actualCents": 372807431
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.285,
+       "direction": 0.0,
+       "actualCents": 434882003
+      },
+      "expected": {
+       "miss": 0.285,
+       "direction": 0.0,
+       "actualCents": 434882003
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7161,
+       "direction": 0.5531,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1568,
+       "direction": 0.6291,
+       "actualCents": 273007159
+      },
+      "expected": {
+       "miss": 0.4981,
+       "direction": 0.1671,
+       "actualCents": 273007159
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.9904,
+       "direction": 0.0,
+       "actualCents": 502413557
+      },
+      "expected": {
+       "miss": 0.4973,
+       "direction": 0.0,
+       "actualCents": 502413557
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.6858,
+       "direction": 1.6654,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.4508,
+       "direction": 0.901,
+       "actualCents": 474117884
+      },
+      "expected": {
+       "miss": 0.8431,
+       "direction": 0.3821,
+       "actualCents": 474117884
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0437,
+       "direction": 0.0719,
+       "actualCents": 1057222866
+      },
+      "expected": {
+       "miss": 0.724,
+       "direction": 0.0717,
+       "actualCents": 1057222866
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.4876,
+       "direction": -0.2349,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.2295,
+       "direction": 0.4193,
+       "actualCents": 39696003
+      },
+      "expected": {
+       "miss": 0.6545,
+       "direction": -0.0277,
+       "actualCents": 39696003
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.1082,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      },
+      "expected": {
+       "miss": 0.7777,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      }
+     }
+    }
+   },
+   "weekAlone": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7334,
+       "direction": 0.722,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.3036,
+       "direction": -0.1777,
+       "actualCents": 266195696
+      },
+      "expected": {
+       "miss": 0.2764,
+       "direction": 0.0184,
+       "actualCents": 266195696
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 24176165
+      },
+      "expected": {
+       "miss": 0.9223,
+       "direction": -0.8097,
+       "actualCents": 24176165
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2841,
+       "direction": 0.0257,
+       "actualCents": 69157750
+      },
+      "expected": {
+       "miss": 0.2841,
+       "direction": 0.0257,
+       "actualCents": 69157750
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7161,
+       "direction": 0.5531,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.5777,
+       "direction": -0.1967,
+       "actualCents": 70440905
+      },
+      "expected": {
+       "miss": 0.419,
+       "direction": 0.0333,
+       "actualCents": 70440905
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.6858,
+       "direction": 1.6654,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.521,
+       "direction": -0.3195,
+       "actualCents": 114742695
+      },
+      "expected": {
+       "miss": 0.5307,
+       "direction": 0.0076,
+       "actualCents": 114742695
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 23638004
+      },
+      "expected": {
+       "miss": 0.9453,
+       "direction": -0.8053,
+       "actualCents": 23638004
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.4876,
+       "direction": -0.2349,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1077,
+       "direction": 0.1223,
+       "actualCents": 11854346
+      },
+      "expected": {
+       "miss": 0.6271,
+       "direction": -0.0075,
+       "actualCents": 11854346
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      },
+      "expected": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      }
+     }
+    }
+   },
+   "reductionAt4Weeks": {
+    "all": 0.5157,
+    "on_time": 0.0,
+    "late_20": 0.5694,
+    "erratic": 0.4189,
+    "new": 0.4677
+   },
+   "byQuarterAt4Weeks": {
+    "Q1": {
+     "committed": {
+      "miss": 0.8513,
+      "direction": 0.596,
+      "actualCents": 181361367
+     },
+     "expected": {
+      "miss": 0.7338,
+      "direction": 0.5528,
+      "actualCents": 181361367
+     },
+     "reduction": 0.138
+    },
+    "Q2": {
+     "committed": {
+      "miss": 0.8142,
+      "direction": 0.458,
+      "actualCents": 318051009
+     },
+     "expected": {
+      "miss": 0.377,
+      "direction": 0.1308,
+      "actualCents": 318051009
+     },
+     "reduction": 0.537
+    },
+    "Q3": {
+     "committed": {
+      "miss": 0.8185,
+      "direction": 0.5828,
+      "actualCents": 321516911
+     },
+     "expected": {
+      "miss": 0.3146,
+      "direction": 0.1506,
+      "actualCents": 321516911
+     },
+     "reduction": 0.6156
+    },
+    "Q4": {
+     "committed": {
+      "miss": 0.7881,
+      "direction": 0.496,
+      "actualCents": 338699190
+     },
+     "expected": {
+      "miss": 0.3035,
+      "direction": 0.0854,
+      "actualCents": 338699190
+     },
+     "reduction": 0.6149
+    }
+   },
+   "withNewSalesAt4Weeks": {
+    "committed": {
+     "miss": 0.8046,
+     "direction": 0.3836,
+     "actualCents": 912153559
+    },
+    "expected": {
+     "miss": 0.4207,
+     "direction": 0.1086,
+     "actualCents": 912153559
+    }
+   },
+   "rule": {
+    "prior": "company",
+    "deadBand": 3
+   },
+   "measures": {
+    "missAtLeast20PercentSmallerAt4Weeks": {
+     "reduction": 0.5157,
+     "pass": true
+    },
+    "noWorseForOnTimeCustomers": {
+     "committed": 0.2425,
+     "expected": 0.2425,
+     "pass": true
+    },
+    "twoThousandOpenItemsUnder2Seconds": {
+     "seconds": "in timing.json, which depends on the machine",
+     "pass": true
+    }
+   },
+   "passed": true
+  },
+  "N11, blended toward the due date": {
+   "miss": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.8039,
+       "direction": 0.7933,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.8136,
+       "direction": 0.5253,
+       "actualCents": 1159628477
+      },
+      "expected": {
+       "miss": 0.4233,
+       "direction": 0.2093,
+       "actualCents": 1159628477
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.7325,
+       "direction": 0.0369,
+       "actualCents": 2060848004
+      },
+      "expected": {
+       "miss": 0.4415,
+       "direction": 0.0368,
+       "actualCents": 2060848004
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.1538,
+       "direction": -0.0035,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2425,
+       "direction": -0.0173,
+       "actualCents": 372807431
+      },
+      "expected": {
+       "miss": 0.2271,
+       "direction": -0.0024,
+       "actualCents": 372807431
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.285,
+       "direction": 0.0,
+       "actualCents": 434882003
+      },
+      "expected": {
+       "miss": 0.2601,
+       "direction": 0.0,
+       "actualCents": 434882003
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7427,
+       "direction": 0.5868,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1568,
+       "direction": 0.6291,
+       "actualCents": 273007159
+      },
+      "expected": {
+       "miss": 0.5182,
+       "direction": 0.1758,
+       "actualCents": 273007159
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.9904,
+       "direction": 0.0,
+       "actualCents": 502413557
+      },
+      "expected": {
+       "miss": 0.5139,
+       "direction": 0.0,
+       "actualCents": 502413557
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.6953,
+       "direction": 1.6749,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.4508,
+       "direction": 0.901,
+       "actualCents": 474117884
+      },
+      "expected": {
+       "miss": 0.8518,
+       "direction": 0.3846,
+       "actualCents": 474117884
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0437,
+       "direction": 0.0719,
+       "actualCents": 1057222866
+      },
+      "expected": {
+       "miss": 0.7298,
+       "direction": 0.0717,
+       "actualCents": 1057222866
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.9214,
+       "direction": 0.9214,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.2295,
+       "direction": 0.4193,
+       "actualCents": 39696003
+      },
+      "expected": {
+       "miss": 0.8605,
+       "direction": 0.3355,
+       "actualCents": 39696003
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.1082,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      },
+      "expected": {
+       "miss": 0.862,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      }
+     }
+    }
+   },
+   "weekAlone": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.8039,
+       "direction": 0.7933,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.3036,
+       "direction": -0.1777,
+       "actualCents": 266195696
+      },
+      "expected": {
+       "miss": 0.3041,
+       "direction": 0.0189,
+       "actualCents": 266195696
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 24176165
+      },
+      "expected": {
+       "miss": 0.9223,
+       "direction": -0.8097,
+       "actualCents": 24176165
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.1538,
+       "direction": -0.0035,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2841,
+       "direction": 0.0257,
+       "actualCents": 69157750
+      },
+      "expected": {
+       "miss": 0.2591,
+       "direction": 0.0206,
+       "actualCents": 69157750
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7427,
+       "direction": 0.5868,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.5777,
+       "direction": -0.1967,
+       "actualCents": 70440905
+      },
+      "expected": {
+       "miss": 0.4374,
+       "direction": 0.0362,
+       "actualCents": 70440905
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.6953,
+       "direction": 1.6749,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.521,
+       "direction": -0.3195,
+       "actualCents": 114742695
+      },
+      "expected": {
+       "miss": 0.5462,
+       "direction": -0.0035,
+       "actualCents": 114742695
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 23638004
+      },
+      "expected": {
+       "miss": 0.9453,
+       "direction": -0.8053,
+       "actualCents": 23638004
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.9214,
+       "direction": 0.9214,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1077,
+       "direction": 0.1223,
+       "actualCents": 11854346
+      },
+      "expected": {
+       "miss": 0.8276,
+       "direction": 0.123,
+       "actualCents": 11854346
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      },
+      "expected": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      }
+     }
+    }
+   },
+   "reductionAt4Weeks": {
+    "all": 0.4797,
+    "on_time": 0.0635,
+    "late_20": 0.552,
+    "erratic": 0.4129,
+    "new": 0.3001
+   },
+   "byQuarterAt4Weeks": {
+    "Q1": {
+     "committed": {
+      "miss": 0.8513,
+      "direction": 0.596,
+      "actualCents": 181361367
+     },
+     "expected": {
+      "miss": 0.7554,
+      "direction": 0.5552,
+      "actualCents": 181361367
+     },
+     "reduction": 0.1127
+    },
+    "Q2": {
+     "committed": {
+      "miss": 0.8142,
+      "direction": 0.458,
+      "actualCents": 318051009
+     },
+     "expected": {
+      "miss": 0.4062,
+      "direction": 0.1441,
+      "actualCents": 318051009
+     },
+     "reduction": 0.5011
+    },
+    "Q3": {
+     "committed": {
+      "miss": 0.8185,
+      "direction": 0.5828,
+      "actualCents": 321516911
+     },
+     "expected": {
+      "miss": 0.3593,
+      "direction": 0.1762,
+      "actualCents": 321516911
+     },
+     "reduction": 0.561
+    },
+    "Q4": {
+     "committed": {
+      "miss": 0.7881,
+      "direction": 0.496,
+      "actualCents": 338699190
+     },
+     "expected": {
+      "miss": 0.3221,
+      "direction": 0.1169,
+      "actualCents": 338699190
+     },
+     "reduction": 0.5913
+    }
+   },
+   "withNewSalesAt4Weeks": {
+    "committed": {
+     "miss": 0.8046,
+     "direction": 0.3836,
+     "actualCents": 912153559
+    },
+    "expected": {
+     "miss": 0.449,
+     "direction": 0.1227,
+     "actualCents": 912153559
+    }
+   },
+   "rule": {
+    "prior": "due",
+    "deadBand": 0.0
+   },
+   "measures": {
+    "missAtLeast20PercentSmallerAt4Weeks": {
+     "reduction": 0.4797,
+     "pass": true
+    },
+    "noWorseForOnTimeCustomers": {
+     "committed": 0.2425,
+     "expected": 0.2271,
+     "pass": true
+    },
+    "twoThousandOpenItemsUnder2Seconds": {
+     "seconds": "in timing.json, which depends on the machine",
+     "pass": true
+    }
+   },
+   "passed": true
+  },
+  "blended toward the due date + 3-day dead band": {
+   "miss": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7806,
+       "direction": 0.7691,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.8136,
+       "direction": 0.5253,
+       "actualCents": 1159628477
+      },
+      "expected": {
+       "miss": 0.4147,
+       "direction": 0.2061,
+       "actualCents": 1159628477
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.7325,
+       "direction": 0.0369,
+       "actualCents": 2060848004
+      },
+      "expected": {
+       "miss": 0.4343,
+       "direction": 0.0368,
+       "actualCents": 2060848004
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2425,
+       "direction": -0.0173,
+       "actualCents": 372807431
+      },
+      "expected": {
+       "miss": 0.2425,
+       "direction": -0.0173,
+       "actualCents": 372807431
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.285,
+       "direction": 0.0,
+       "actualCents": 434882003
+      },
+      "expected": {
+       "miss": 0.285,
+       "direction": 0.0,
+       "actualCents": 434882003
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7427,
+       "direction": 0.5868,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1568,
+       "direction": 0.6291,
+       "actualCents": 273007159
+      },
+      "expected": {
+       "miss": 0.5182,
+       "direction": 0.1758,
+       "actualCents": 273007159
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.9904,
+       "direction": 0.0,
+       "actualCents": 502413557
+      },
+      "expected": {
+       "miss": 0.5139,
+       "direction": 0.0,
+       "actualCents": 502413557
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.7009,
+       "direction": 1.6805,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.4508,
+       "direction": 0.901,
+       "actualCents": 474117884
+      },
+      "expected": {
+       "miss": 0.854,
+       "direction": 0.3861,
+       "actualCents": 474117884
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0437,
+       "direction": 0.0719,
+       "actualCents": 1057222866
+      },
+      "expected": {
+       "miss": 0.7291,
+       "direction": 0.0717,
+       "actualCents": 1057222866
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.9945,
+       "direction": 0.9945,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.2295,
+       "direction": 0.4193,
+       "actualCents": 39696003
+      },
+      "expected": {
+       "miss": 0.9562,
+       "direction": 0.3629,
+       "actualCents": 39696003
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.1082,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      },
+      "expected": {
+       "miss": 0.9321,
+       "direction": 0.0026,
+       "actualCents": 66329578
+      }
+     }
+    }
+   },
+   "weekAlone": {
+    "all": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7806,
+       "direction": 0.7691,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.3036,
+       "direction": -0.1777,
+       "actualCents": 266195696
+      },
+      "expected": {
+       "miss": 0.2892,
+       "direction": 0.0199,
+       "actualCents": 266195696
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 24176165
+      },
+      "expected": {
+       "miss": 0.9223,
+       "direction": -0.8097,
+       "actualCents": 24176165
+      }
+     }
+    },
+    "on_time": {
+     "1w": {
+      "committed": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      },
+      "expected": {
+       "miss": 0.175,
+       "direction": -0.079,
+       "actualCents": 116207415
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.2841,
+       "direction": 0.0257,
+       "actualCents": 69157750
+      },
+      "expected": {
+       "miss": 0.2841,
+       "direction": 0.0257,
+       "actualCents": 69157750
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "late_20": {
+     "1w": {
+      "committed": {
+       "miss": 2.9775,
+       "direction": 2.9775,
+       "actualCents": 65574593
+      },
+      "expected": {
+       "miss": 0.7427,
+       "direction": 0.5868,
+       "actualCents": 65574593
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.5777,
+       "direction": -0.1967,
+       "actualCents": 70440905
+      },
+      "expected": {
+       "miss": 0.4374,
+       "direction": 0.0362,
+       "actualCents": 70440905
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      },
+      "expected": {
+       "miss": null,
+       "direction": null,
+       "actualCents": 0
+      }
+     }
+    },
+    "erratic": {
+     "1w": {
+      "committed": {
+       "miss": 4.1589,
+       "direction": 4.1589,
+       "actualCents": 119126945
+      },
+      "expected": {
+       "miss": 1.7009,
+       "direction": 1.6805,
+       "actualCents": 119126945
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.521,
+       "direction": -0.3195,
+       "actualCents": 114742695
+      },
+      "expected": {
+       "miss": 0.5472,
+       "direction": -0.0035,
+       "actualCents": 114742695
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 23638004
+      },
+      "expected": {
+       "miss": 0.9453,
+       "direction": -0.8053,
+       "actualCents": 23638004
+      }
+     }
+    },
+    "new": {
+     "1w": {
+      "committed": {
+       "miss": 1.3811,
+       "direction": 1.3811,
+       "actualCents": 8618292
+      },
+      "expected": {
+       "miss": 0.9945,
+       "direction": 0.9945,
+       "actualCents": 8618292
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.1077,
+       "direction": 0.1223,
+       "actualCents": 11854346
+      },
+      "expected": {
+       "miss": 0.9746,
+       "direction": 0.115,
+       "actualCents": 11854346
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      },
+      "expected": {
+       "miss": 1.0,
+       "direction": -1.0,
+       "actualCents": 538161
+      }
+     }
+    }
+   },
+   "reductionAt4Weeks": {
+    "all": 0.4903,
+    "on_time": 0.0,
+    "late_20": 0.552,
+    "erratic": 0.4114,
+    "new": 0.2223
+   },
+   "byQuarterAt4Weeks": {
+    "Q1": {
+     "committed": {
+      "miss": 0.8513,
+      "direction": 0.596,
+      "actualCents": 181361367
+     },
+     "expected": {
+      "miss": 0.7398,
+      "direction": 0.5528,
+      "actualCents": 181361367
+     },
+     "reduction": 0.131
+    },
+    "Q2": {
+     "committed": {
+      "miss": 0.8142,
+      "direction": 0.458,
+      "actualCents": 318051009
+     },
+     "expected": {
+      "miss": 0.3953,
+      "direction": 0.1424,
+      "actualCents": 318051009
+     },
+     "reduction": 0.5145
+    },
+    "Q3": {
+     "committed": {
+      "miss": 0.8185,
+      "direction": 0.5828,
+      "actualCents": 321516911
+     },
+     "expected": {
+      "miss": 0.3355,
+      "direction": 0.1708,
+      "actualCents": 321516911
+     },
+     "reduction": 0.5901
+    },
+    "Q4": {
+     "committed": {
+      "miss": 0.7881,
+      "direction": 0.496,
+      "actualCents": 338699190
+     },
+     "expected": {
+      "miss": 0.334,
+      "direction": 0.1138,
+      "actualCents": 338699190
+     },
+     "reduction": 0.5762
+    }
+   },
+   "withNewSalesAt4Weeks": {
+    "committed": {
+     "miss": 0.8046,
+     "direction": 0.3836,
+     "actualCents": 912153559
+    },
+    "expected": {
+     "miss": 0.4336,
+     "direction": 0.1198,
+     "actualCents": 912153559
+    }
+   },
+   "rule": {
+    "prior": "due",
+    "deadBand": 3
+   },
+   "measures": {
+    "missAtLeast20PercentSmallerAt4Weeks": {
+     "reduction": 0.4903,
+     "pass": true
+    },
+    "noWorseForOnTimeCustomers": {
+     "committed": 0.2425,
+     "expected": 0.2425,
+     "pass": true
+    },
+    "twoThousandOpenItemsUnder2Seconds": {
+     "seconds": "in timing.json, which depends on the machine",
+     "pass": true
+    }
+   },
+   "passed": true
+  }
+ },
+ "ledger": {
+  "customers": 40,
+  "habits": {
+   "on_time": 12,
+   "late_20": 10,
+   "erratic": 10,
+   "new": 8
+  },
+  "invoices": 1059,
+  "neverPaid": 8,
+  "issued": [
+   "2026-01-01",
+   "2026-12-31"
+  ],
+  "origins": 52
+ }
+}
