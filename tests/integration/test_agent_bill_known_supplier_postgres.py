@@ -1238,6 +1238,25 @@ def test_the_bills_job_takes_its_locks_in_the_documented_order(known):
     assert order == ["platform_holds", "agent_stops", "autonomy_policies", "agent_log"], taken
 
 
+@pytest.mark.parametrize("step", STEPS)
+def test_each_step_run_by_itself_takes_the_policy_lock_before_its_own(known, step):
+    document, _revision = _bill(known)
+    row, taken = _chain(known, document, _journal(known, document))[step], []
+    with known["connect"]() as db:
+        execute = db.execute
+
+        def recording(query, params=None, **kwargs):
+            if "pg_advisory_xact_lock" in str(query):
+                taken.append(str(params[0]).split(":")[0])
+            return execute(query, params, **kwargs)
+        db.execute = recording
+        try:
+            runner.execute_as_agent(db, _agents(known)[BY[step]], row["id"])
+        except runner.RunnerRefusal:
+            db.rollback()  # a later step before the first: only the locks matter here
+    assert taken.index("autonomy_policies") < taken.index("agent_action") < taken.index("agent_log"), taken
+
+
 def _saves(books, db, what):
     if what == "pause":
         return policy_store.pause(db, books["admin_user"], books["tenant"], policy_store.stop_key("company"), "test")

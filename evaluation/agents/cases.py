@@ -275,7 +275,8 @@ def _company_cases(book, books) -> list[Case]:
                           "document", "world", (doc.item_id,), "post",
                           {"proposal_tier": TIER3, "agent_decision": "approved", "document_status": "completed",
                            "journals": 1, "person_settled_a_finding": False,
-                           "engine": "ceiling:two_people" if over else "no_lane"},
+                           # AG-16 registered the lane. It is off, so the engine names it and the answer stays tier 3.
+                           "engine": "ceiling:two_people" if over else "lane:bill.known_supplier"},
                           today=TODAY_BILLS, uses_model=True,
                           note=(f"RM {doc.total} is at or above the company's two-people limit of RM {limit}: the "
                                 f"engine names the ceiling, and a person approves." if over else

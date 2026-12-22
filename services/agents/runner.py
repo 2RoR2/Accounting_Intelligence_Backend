@@ -550,10 +550,12 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
     registry = registry or default_registry()
     with db.transaction():
         policy_store.share_stops(db, agent.get("tenant_id"))  # first in policy_store.LOCK_ORDER
-        # Read before the action's lock, to keep the lock order: a row of the log never changes.
-        covering = [lane.name for lane in lane_registry.registry().values() if lane.covers]
-        if db.execute("SELECT 1 FROM agent_actions WHERE id=%s AND tenant_id=%s AND (tier='tier2' OR lane=ANY(%s))",
-                      (action_id, agent.get("tenant_id"), covering)).fetchone():
+        # Read before the action's lock, to keep the lock order: a row of the log never changes. A posting takes this
+        # lock, and so does a step a lane covers: a posting of its record was decided in the same run and lane.
+        if db.execute("""SELECT 1 FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s AND (a.tier='tier2' OR EXISTS (
+                SELECT 1 FROM agent_actions p WHERE p.tenant_id=a.tenant_id AND p.subject_type=a.subject_type
+                    AND p.subject_id=a.subject_id AND p.run_id=a.run_id AND p.lane=a.lane AND p.tier='tier2'))""",
+                      (action_id, agent.get("tenant_id"))).fetchone():
             policy_store.share_policy(db, agent["tenant_id"])
         _lock(db, action_id)
         row, events = load(db, agent.get("tenant_id"), action_id)
