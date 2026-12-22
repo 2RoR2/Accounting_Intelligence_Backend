@@ -1,0 +1,12 @@
+# Role matrix for services/routes/agents/batches.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# AG-17: the daily batch is reviewed by an accountant or a local admin; a Super Admin is refused, with or without a
+# support session, as on the other agent routes (docs/specs/AG-17.md).
+
+"GET /api/agents/batches" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/batches/prepare" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/batches/{batch_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/batches/{batch_id}/items/{action_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/batches/{batch_id}/close" = { roles = ["accountant", "local_admin"], super_admin = "no" }

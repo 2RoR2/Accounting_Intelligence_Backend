@@ -124,7 +124,10 @@ pull request.
 
 **Known advisories.** `.github/pip-audit-known.txt` lists, by ID, the advisories already present in the
 versions production installed when the audit was added. Pillow, Starlette and anyio were upgraded past
-theirs in DEP-01 (`docs/specs/DEP-01.md`); the cryptography lines remain. Every line has an
+theirs in DEP-01 (`docs/specs/DEP-01.md`); the cryptography lines remain. DEP-02 carries Pillow
+13.0.0's `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`), which has no fixed release: it is in `ImageMath`,
+which this code never uses (`docs/specs/DEP-02.md`). Remove that line once Pillow ships a fix and the
+locks are upgraded past it. Every line has an
 `expires=YYYY-MM-DD` date, 30 days at most. Once a date passes, the audit fails on every branch until the
 package is upgraded or someone decides again, in a pull request, and writes a new date no more than 30 days
 ahead. Do not add a line to make the audit pass.
