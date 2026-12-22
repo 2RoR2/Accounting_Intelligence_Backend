@@ -82,6 +82,7 @@ def db_env(database, monkeypatch):
 
     with connect() as db:
         db.execute("DELETE FROM agent_jobs")
+    dispatcher.start()  # as the API does: an earlier test may have shut one down in this process
     yield {**database, "connect": connect}
     dispatcher.stop()
     with inline._lock:

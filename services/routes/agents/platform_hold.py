@@ -28,10 +28,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from main import connect, require_workspace_user
 from security.refusals import refuse, request_id
 from services.agents import policy
-from services.agents.policy_store import PolicyRefusal
+from services.agents.policy_store import HOLD_LOCK, PolicyRefusal
 
 PLATFORM_ROLE = "super_admin"
-LOCK = "platform_holds"
 PLACED, RESUMED = "agent_policy.paused", "agent_policy.resumed"  # SEC-05's stop-switch rows
 REASON_MAX = 2000
 LIST_LIMIT = 200
@@ -70,8 +69,10 @@ def _reason(reason) -> str:
 
 
 def _lock(db) -> None:
-    """One writer at a time, so two Super Admins cannot place the same hold twice or lift one twice."""
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (LOCK,))
+    """One writer at a time, so two Super Admins cannot place the same hold twice or lift one twice. An agent's run
+    holds this lock shared (``policy_store.share_stops``, first in ``policy_store.LOCK_ORDER``), so a hold waits for the
+    runs in progress and every later run sees it (AG-38)."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (HOLD_LOCK,))
 
 
 def _held_companies(db, tenant_id) -> list:

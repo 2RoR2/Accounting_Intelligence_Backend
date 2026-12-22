@@ -151,6 +151,12 @@ def _actor_columns(actor: Mapping) -> dict:
 
 # ------------------------------------------------------------------------------------------------ append
 
+def lock(db, tenant_id) -> None:
+    """The company's log lock, which every append takes, kept until the transaction ends. A run takes it before its
+    record's row (``policy_store.LOCK_ORDER``); under it no other decision is written, so a daily cap can be counted."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (LOCK_PREFIX + str(tenant_id),))
+
+
 def _append(db, table: str, values: dict) -> dict:
     tenant_id = values["tenant_id"]
     with db.transaction(), db.cursor(row_factory=dict_row) as cur:

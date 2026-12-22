@@ -17,13 +17,15 @@ Hard rules, applied whatever the policy answers:
 4. An agent runs an action only on a stored tier 1 or tier 2 decision that names a policy row and a lane, in live
    mode, and only an action it proposed itself. When it runs, no stop is in force (``policy_store.stopped``: the
    company's stop switch or a platform hold, the agent paused, the review batch missing or overdue, the lane no
-   longer live): a decision taken before a stop does not run after it.
+   longer live): a decision taken before a stop does not run after it. And it still fits the lane's limit and daily
+   caps beside what was decided before it (``policy_store.cap_reached``), also when two workers run at once.
 5. A ``never`` proposal cannot be approved.
 6. A shadow row (``mode='shadow'``) is a record of what an agent would have done. No one approves, rejects or runs
    it (AG-11, docs/specs/AG-11.md).
 
 Every decision and every execution runs under an advisory lock per action (``agent_action:<id>``) held until the
-transaction ends, so two approvals of one action are taken one after the other. An action with a plan has its record
+transaction ends, so two approvals of one action are taken one after the other. Every lock is taken in the order
+``policy_store.LOCK_ORDER`` names, and the record's rows last. An action with a plan has its record
 locked first (``SUBJECT_LOCKS``, the row its own run locks first, held until the transaction ends); then its plan is
 worked out again and its hash compared with the stored one, so what was approved cannot change before it runs. An
 action runs inside a savepoint
@@ -50,6 +52,7 @@ from pydantic import ValidationError
 from services.agents import ledger, policy_store
 from services.agents.config import AGENT_ROLE
 from services.agents.registry import PERSON_ROLES, Action, Registry, default_registry
+from services.bank.match_lock import CONFIRM_LINES
 
 LOCK_PREFIX = "agent_action:"
 SUBJECT_LOCK_PREFIX = "agent_subject:"
@@ -58,13 +61,11 @@ STATUSES = ("pending", "approved", "rejected", "executed", "failed")
 AGENT_RUNNABLE_TIERS = ("tier1", "tier2")
 
 # The row each subject's own run locks first, by subject type: locked before the plan check, in the same order as
-# the route the action calls, so the check and the run see one state. A bank match locks its bank line (as
-# ``decide_match`` does: ``FOR UPDATE OF b``).
+# the route the action calls, so the check and the run see one state. A bank match locks its bank line and the other
+# lines its confirmation changes, as ``decide_match`` does.
 SUBJECT_LOCKS = {
     "document": "SELECT id FROM documents WHERE id=%s AND tenant_id=%s FOR UPDATE",
-    "reconciliation_candidate": """SELECT b.id FROM reconciliation_candidates c
-        JOIN bank_transactions b ON b.id=c.bank_transaction_id AND b.tenant_id=c.tenant_id
-        WHERE c.id=%s AND c.tenant_id=%s FOR UPDATE OF b""",
+    "reconciliation_candidate": CONFIRM_LINES,
     "bank_transaction": "SELECT id FROM bank_transactions WHERE id=%s AND tenant_id=%s FOR UPDATE",
     "inbound_message": "SELECT id FROM inbound_messages WHERE id=%s AND tenant_id=%s FOR UPDATE",
     "journal": "SELECT id FROM journal_headers WHERE id=%s AND tenant_id=%s FOR UPDATE",
@@ -283,7 +284,9 @@ def check_plan(db, actor: Mapping, row: Mapping, action: Action, args, stored_ha
 
 
 def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
-    """Run one approved or agent-decided action, under the action's lock, in the caller's transaction."""
+    """Run one approved or agent-decided action, under the action's lock, in the caller's transaction. The log's lock
+    comes before the record's rows (an approval's own event has taken it already)."""
+    ledger.lock(db, row["tenant_id"])
     try:
         args = action.args.model_validate(row["arguments"])
     except ValidationError:
@@ -311,6 +314,7 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
                             why=f"role:{agent.get('role')}")
     registry = registry or default_registry()
     with db.transaction():
+        policy_store.share_stops(db, agent.get("tenant_id"))  # first in policy_store.LOCK_ORDER
         _lock(db, action_id)
         row, events = load(db, agent.get("tenant_id"), action_id)
         status = status_of(events)
@@ -334,4 +338,9 @@ def execute_as_agent(db, agent: Mapping, action_id, *, registry: Registry | None
             raise RunnerRefusal(409, "AGENT_ACTION_STOPPED",
                                 "The agents are stopped or paused here, so this action waits for a person.",
                                 why=",".join(stops))
+        ledger.lock(db, row["tenant_id"])  # every decision is written under it, so the caps are counted one at a time
+        over = policy_store.cap_reached(db, row["tenant_id"], row)
+        if over:
+            raise RunnerRefusal(409, "AGENT_ACTION_DAILY_CAP",
+                                "The lane's limit or daily cap is reached, so this action waits for a person.", why=over)
         return _execute(db, agent, row, action)

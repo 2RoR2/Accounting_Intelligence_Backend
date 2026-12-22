@@ -168,10 +168,32 @@ def claim(db, job_types: Iterable[str]) -> dict | None:
     agent paused (``agent.<agent_key>``), or a platform hold in force over it or over every company (RBAC-03). Its
     rows stay queued and run once the stop is lifted. A lane's pause is checked when the agent decides, since one job
     may touch several lanes. The report-only types in ``RUNS_WHILE_STOPPED`` are claimed regardless. The holds are
-    read for every claim, so if they cannot be read nothing is claimed."""
+    read for every claim, so if they cannot be read nothing is claimed.
+
+    A stop may be committed while the claiming statement runs. So the stops are read again under the hold and stop
+    locks, which the caller's transaction then keeps until its claim is committed; a job of a company stopped
+    meanwhile goes back as it was, and the next due one is tried (its statement sees that stop)."""
     types = sorted(job_types)
     if not types:
         return None
+    while (job := _claim_next(db, types)) is not None:
+        if job["job_type"] in RUNS_WHILE_STOPPED or not _stopped(db, job):
+            return job
+        db.execute("""UPDATE agent_jobs SET status = 'queued', attempts = attempts - 1, claim_token = NULL,
+                claimed_at = NULL WHERE id = %s AND claim_token = %s""", (job["id"], job["claim_token"]))
+        log.info("Agent job %s (%s) put back: the company was stopped while it was claimed", job["id"],
+                 job["job_type"])
+    return None
+
+
+def _stopped(db, job: dict) -> bool:
+    from services.agents import policy_store
+    policy_store.share_stops(db, job["tenant_id"])
+    stops = policy_store.stops(db, job["tenant_id"])
+    return stops["company"] or job["agent_key"] in stops["agents"]
+
+
+def _claim_next(db, types: list[str]) -> dict | None:
     scope = _scope()
     row = db.execute("""WITH due AS (
             SELECT id FROM agent_jobs j
@@ -267,6 +289,7 @@ _lock = threading.Lock()
 _wake = threading.Event()
 _stop = threading.Event()
 _worker: threading.Thread | None = None
+_closed = False  # the API is shutting down: no worker starts until ``start()``
 _handlers: dict[str, Handler] | None = None
 
 
@@ -292,6 +315,8 @@ def _work() -> None:
 def _ensure_worker() -> None:
     global _worker
     with _lock:
+        if _closed:
+            return
         if _worker is None or not _worker.is_alive():
             _stop.clear()
             _worker = threading.Thread(target=_work, name="agent-worker", daemon=True)
@@ -318,12 +343,23 @@ def tick() -> dict | None:
         return None
 
 
-def stop(timeout: float = 5.0) -> None:
+def start() -> None:
+    """The API starts (``main.lifespan``): a tick may start the worker again after ``stop(final=True)``."""
+    global _closed
+    with _lock:
+        _closed = False
+
+
+def stop(timeout: float = 5.0, *, final: bool = False) -> None:
     """Stop the agent worker (tests, and the API's shutdown: ``main.lifespan``, AG-38). The worker finishes the job it
     is running and claims no other; one still running after ``timeout`` is released by its lease. Once the thread has
-    ended the stop is cleared, so a later start (a new lifespan, a test's own ``drain``) works again."""
-    global _worker
+    ended the stop is cleared, so a later start (a new lifespan, a test's own ``drain``) works again.
+
+    ``final`` is the API's shutdown: a supervisor tick that is still running when the wait for it ends would start a
+    new worker, so none starts until ``start()``."""
+    global _worker, _closed
     with _lock:
+        _closed = _closed or final
         _stop.set()
         _wake.set()
         thread, _worker = _worker, None

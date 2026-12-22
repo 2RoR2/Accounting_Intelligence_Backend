@@ -341,6 +341,8 @@ async def lifespan(_app: FastAPI):
     # With the default in-process queue this API is also the extraction worker:
     # start the loop that recovers expired leases and dispatches waiting jobs.
     from services.queue.backend import queue_backend
+    from services.agents import dispatcher
+    dispatcher.start()  # the agent worker may start (by the supervisor's tick) until this API stops
     inline_queue = queue_backend() == "inline"
     if inline_queue:
         from services.queue import inline
@@ -351,10 +353,10 @@ async def lifespan(_app: FastAPI):
     finally:
         if inline_queue:
             inline.stop_supervisor()
-        # The agent worker (AG-08) is woken by the supervisor's tick, so it stops after the supervisor (AG-38): no
-        # tick can start it again. A job it was running is released by its lease if unfinished. No database call.
-        from services.agents import dispatcher
-        dispatcher.stop()
+        # The agent worker (AG-08) is woken by the supervisor's tick, so it stops after the supervisor (AG-38), and
+        # no tick still running can start it again. A job it was running is released by its lease if unfinished. No
+        # database call.
+        dispatcher.stop(final=True)
 
 
 app = FastAPI(

@@ -17,8 +17,11 @@ settings and lanes, the stop switch and pauses, the review-batch state, and the 
   ``model_unchanged`` compares a document's readers with them (``settings.confirmedModels`` in the snapshot the facts
   read): the readers every live lane of the action was confirmed with.
 - **A stop and an agent's run are taken one after the other** (AG-38): a pause, and switching a lane off, take the
-  company's stop lock; ``stopped()`` reads the stops under the same lock, shared. An action an agent runs after a
-  stop is refused, and a stop set while an agent's run is in progress waits for that run to finish.
+  company's stop lock; placing a platform hold takes the hold lock; ``stopped()`` reads the stops under both, shared.
+  An action an agent runs after a stop is refused, and a stop set while an agent's run is in progress waits for that
+  run to finish. ``LOCK_ORDER`` is the one order in which these and the other locks are taken.
+- **What is in force is read by the clock** (``clock_timestamp()``), never by ``now()``, which is the moment the
+  transaction began: a version saved while this transaction waited for a lock would be missed.
 
 Every query filters by the company, except those on the one platform row. A refusal is a ``PolicyRefusal`` with a
 status, a reason code and a message; the routes add the request ID.
@@ -66,7 +69,16 @@ SET_STOP_ROLES = frozenset({"local_admin", "accountant"})
 ADMIN_ROLES = frozenset({"local_admin"})
 NOTE_MAX = 2000
 READERS_DAYS = 30
+HOLD_LOCK = "platform_holds"
 STOP_LOCK = "agent_stops:"
+POLICY_LOCK = "autonomy_policies:"
+# The one order of the agents' advisory locks (docs/specs/AG-38.md, "The lock order"). A transaction takes the ones it
+# needs from left to right and never goes back, so two of them cannot wait for each other:
+#   the platform hold, the company's stops, its policy versions, its review batch, one action, its agent log;
+# then the rows of the record, in the order of the route that does the same by hand (``runner.lock_subject``).
+# A run, a claim and a job take the first two shared; a hold and a stop take theirs exclusive. A job's own lock
+# (``agent_bank_shadow:`` and the like) comes after the first two and before the action.
+LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, "agent_batch:", "agent_action:", "agent_log:")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
 STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
 
@@ -199,13 +211,19 @@ def _time(value):
 
 def _lock(db, scope: str) -> None:
     """Serialise the versions of one policy (the platform's, or one company's) inside the transaction."""
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"autonomy_policies:{scope}",))
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (POLICY_LOCK + scope,))
+
+
+def _clock(db):
+    """The time now, not the time this transaction began (``now()``)."""
+    return db.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
 
 
 def active_platform(db, at=None) -> dict:
     """The platform version in force: the highest one whose effective_from has passed."""
     row = db.execute("""SELECT * FROM autonomy_policies WHERE tenant_id IS NULL
-                        AND effective_from <= COALESCE(%s::timestamptz, now()) ORDER BY version DESC LIMIT 1""",
+                        AND effective_from <= COALESCE(%s::timestamptz, clock_timestamp())
+                        ORDER BY version DESC LIMIT 1""",
                      (at,)).fetchone()
     if not row:
         raise PolicyUnavailable("no platform policy is in force")
@@ -220,8 +238,10 @@ def _latest_platform(db) -> dict:
 
 
 def active_company(db, tenant_id, at=None):
+    """The company's version in force at ``at``, or now by the clock (see the module's text)."""
     return db.execute("""SELECT * FROM autonomy_policies WHERE tenant_id=%s
-                         AND effective_from <= COALESCE(%s::timestamptz, now()) ORDER BY version DESC LIMIT 1""",
+                         AND effective_from <= COALESCE(%s::timestamptz, clock_timestamp())
+                         ORDER BY version DESC LIMIT 1""",
                       (tenant_id, at)).fetchone()
 
 
@@ -290,7 +310,7 @@ def working_days_after(day: date, today: date) -> int:
 def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
     """The daily review batch (5.10). A day before today with tier 2 items executed live needs a closed batch: with
     no batch row at all it is missing; with an open one it is overdue after ``lapse_days`` working days."""
-    today = db.execute("SELECT (COALESCE(%s::timestamptz, now()) AT TIME ZONE %s)::date AS today",
+    today = db.execute("SELECT (COALESCE(%s::timestamptz, clock_timestamp()) AT TIME ZONE %s)::date AS today",
                        (at, ZONE)).fetchone()["today"]
     rows = db.execute("""
         WITH days AS (
@@ -309,26 +329,55 @@ def batch_state(db, tenant_id, lapse_days: int, at=None) -> dict:
             "unreviewedDays": [row["day"].isoformat() for row in rows]}
 
 
-def usage(db, tenant_id, at=None) -> dict:
-    """Today's automatic decisions per lane: how many, and the sum of their ``amount`` arguments."""
-    params = {"zone": ZONE, "tenant": tenant_id, "at": at}
-    window = """a.created_at >= ((COALESCE(%(at)s::timestamptz, now()) AT TIME ZONE %(zone)s)::date::timestamp
-                                 AT TIME ZONE %(zone)s)
-                AND a.created_at < ((COALESCE(%(at)s::timestamptz, now()) AT TIME ZONE %(zone)s)::date::timestamp
-                                    AT TIME ZONE %(zone)s) + interval '1 day'"""
+# An action's amount for the daily value cap: the ``amount`` argument, or the bank line's amount in the stored plan,
+# which the action worked out from the database (a match's arguments name no amount). The larger when both are there.
+_AMOUNT = """GREATEST(
+        CASE WHEN a.arguments->>'amount' ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$' THEN (a.arguments->>'amount')::numeric END,
+        CASE WHEN a.proposal->'bankLine'->>'amount' ~ '^-?[0-9]{1,12}(\\.[0-9]{1,2})?$'
+             THEN abs((a.proposal->'bankLine'->>'amount')::numeric) END)"""
+
+
+def usage(db, tenant_id, at=None, *, before: Mapping | None = None) -> dict:
+    """Today's automatic decisions per lane: how many, and the sum of their amounts (``_AMOUNT``).
+
+    With ``before`` (an ``agent_actions`` row about to run) it is what that row's run has to fit beside: the other
+    actions decided today ahead of it, and those that ran today whenever they were decided."""
+    params = {"zone": ZONE, "tenant": tenant_id, "at": at or _clock(db)}
+    start = "((%(at)s::timestamptz AT TIME ZONE %(zone)s)::date::timestamp AT TIME ZONE %(zone)s)"
+    counted = f"a.created_at >= {start} AND a.created_at < {start} + interval '1 day'"
+    if before is not None:
+        params.update(id=before["id"], seq=before["seq"])
+        counted = f"""a.id <> %(id)s AND (({counted} AND a.seq < %(seq)s) OR EXISTS (
+            SELECT 1 FROM agent_action_events e WHERE e.tenant_id = a.tenant_id AND e.action_id = a.id
+              AND e.event_type = 'executed' AND e.created_at >= {start}
+              AND e.created_at < {start} + interval '1 day'))"""
     rows = db.execute(f"""
-        SELECT a.lane, count(*) AS items,
-               COALESCE(sum(CASE WHEN a.arguments->>'amount' ~ '^[0-9]{{1,12}}(\\.[0-9]{{1,2}})?$'
-                                 THEN (a.arguments->>'amount')::numeric END), 0) AS value,
+        SELECT a.lane, count(*) AS items, COALESCE(sum({_AMOUNT}), 0) AS value,
                count(*) FILTER (WHERE left(a.action, 8) = 'message.') AS messages
         FROM agent_actions a
         WHERE a.tenant_id = %(tenant)s AND a.lane IS NOT NULL AND a.mode = 'live' AND a.tier IN ('tier1', 'tier2')
-          AND {window}
+          AND {counted}
         GROUP BY a.lane""", params).fetchall()
     found: dict = {row["lane"]: {"items": row["items"], "value": policy.money(row["value"]) or Decimal("0.00")}
                    for row in rows}
     found["*messages"] = {"items": sum(row["messages"] for row in rows), "value": Decimal("0.00")}
     return found
+
+
+def cap_reached(db, tenant_id, row: Mapping) -> str | None:
+    """Why this decided action no longer fits its lane's limit and daily caps, or None. Read when the agent runs it,
+    under the company's log lock: every decision is written under that lock, so two workers that decided at once are
+    counted one after the other here."""
+    definition = lane_registry.registry().get(row["lane"])
+    if definition is None:
+        return "lane_unknown"
+    at = _clock(db)
+    _version, settings, _lanes = _company_state(db, tenant_id, at)
+    amount = db.execute(f"SELECT {_AMOUNT} AS amount FROM agent_actions a WHERE a.id=%s AND a.tenant_id=%s",
+                        (row["id"], tenant_id)).fetchone()["amount"]
+    fits, why = policy.limit_status(definition, {"settings": settings, "platform": active_platform(db, at),
+                                                 "usage": usage(db, tenant_id, at, before=row)}, policy.money(amount))
+    return None if fits else why
 
 
 def approval_limit(db, tenant_id) -> Decimal | None:
@@ -346,7 +395,9 @@ def _active_local_admins(db, tenant_id, ids) -> set[str]:
 
 
 def snapshot(db, tenant_id, at=None) -> dict:
-    """Everything ``policy.decide`` reads for one company, as plain values. Raises ``PolicyUnavailable``."""
+    """Everything ``policy.decide`` reads for one company, as plain values. Raises ``PolicyUnavailable``. One moment
+    for all of it: ``at``, or now by the clock."""
+    at = at or _clock(db)
     platform = active_platform(db, at)
     row, settings, lane_state = _company_state(db, tenant_id, at)
     owners = _active_local_admins(db, tenant_id, [entry.get("owner") for entry in lane_state.values()])
@@ -446,15 +497,23 @@ def _stop_lock(db, tenant_id, *, shared: bool) -> None:
     db.execute(f"SELECT {function}(hashtextextended(%s, 0))", (STOP_LOCK + str(tenant_id),))
 
 
+def share_stops(db, tenant_id) -> None:
+    """What an agent's run, a job's claim and an acting job take first: the platform hold lock, then the company's
+    stop lock, both shared and kept until the transaction ends. A hold or a stop waits for them; one that was there
+    first has been committed, and is read, once this returns."""
+    db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (HOLD_LOCK,))
+    _stop_lock(db, tenant_id, shared=True)
+
+
 def stopped(db, tenant_id, *, agent_key: str | None, lane: str | None) -> tuple[str, ...]:
     """Why an agent cannot run a decided action now, or ``()``. Read when the agent runs it, so a decision taken
     before a stop does not run after it. The same stops as ``policy.decide``: the company's stop switch or a platform
     hold, the agent paused, the review batch missing or overdue. And the lane: still registered, live, confirmed at
     today's figures, owned by an active local admin and not paused. A policy that cannot be read stops everything.
 
-    The company's stop lock is taken shared first and kept until the transaction ends: a pause waits for a run in
-    progress, and a run after a pause sees it."""
-    _stop_lock(db, tenant_id, shared=True)
+    The hold and stop locks are taken shared first (``share_stops``): a pause or a hold waits for a run in progress,
+    and a run after one sees it."""
+    share_stops(db, tenant_id)
     try:
         with db.transaction():
             snap = snapshot(db, tenant_id)
@@ -695,6 +754,8 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
                             why="never_list")
     if mode not in MODES:
         raise _refuse_input("mode", f"The mode is one of {', '.join(MODES)}.")
+    if mode != "live":  # switching a lane off stops it: after any agent run in progress, and before the policy lock
+        _stop_lock(db, tenant_id, shared=False)
     _lock(db, str(tenant_id))
     _row, settings, lanes = _company_state(db, tenant_id)
     current = lanes.get(lane.name) or {"mode": "off"}
@@ -728,7 +789,6 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
     else:
         if (current.get("mode") or "off") == mode:
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", f"The lane is already {mode}.", why="no_change")
-        _stop_lock(db, tenant_id, shared=False)  # switching a lane off stops it: after any agent run in progress
         entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None, "readers": None,
                  "changedInVersion": version}
     _insert_company(db, user, tenant_id, version, settings, {**lanes, lane.name: entry}, note)
