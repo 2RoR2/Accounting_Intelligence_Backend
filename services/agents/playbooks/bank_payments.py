@@ -157,8 +157,8 @@ def pay(db, tenant_id, line_id, *, job: dict | None = None) -> dict:
     from services.routes.accounting import routes as accounting
 
     action = default_registry().action(ACTION)
-    if action is None:
-        raise RuntimeError(f"{ACTION} is not registered")
+    if action is None or action.plan is None:
+        raise RuntimeError(f"{ACTION} is not registered with a plan")
     policy_store.share_stops(db, tenant_id)
     policy_store.share_policy(db, tenant_id)
     policy_store.share_sources(db, tenant_id)
