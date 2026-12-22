@@ -562,6 +562,8 @@ async def create_bank_import(request: Request):
 
 
 def confirm_bank_import(import_id: str, request: Request):
+    from services.agents.playbooks import bank
+
     user = require_workspace_user(request, {"local_admin", "accountant"})
     import_id = _uuid_or_422(import_id, "import id")
     with connect() as db:
@@ -586,6 +588,7 @@ def confirm_bank_import(import_id: str, request: Request):
         for row in rows:
             if row['direction'] and row['currency'] and row['posted_date'] and row['signed_amount_decimal'] is not None:
                 _save_bank_transaction_anomaly(db, row, _calculate_bank_transaction_anomaly(db, row, batch['source_bank_account_ref']))
+        bank.queue(db, user["tenant_id"], import_id=import_id, created_by=user["id"])
         _bank_audit(db, user, 'bank.import_confirmed', import_id, {'rows': len(rows), 'candidates': proposed, 'account': batch['source_bank_account_ref']})
     return {'importId': str(import_id), 'status': 'confirmed', 'rowCount': len(rows), 'candidatesProposed': proposed}
 
