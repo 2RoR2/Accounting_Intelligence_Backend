@@ -22,6 +22,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
 from main import ReviewDecisionInput, ReviewInput, connect, require_workspace_user
+from services.controls.payee_check import CODES as PAYEE_CODES
 from services.review.readiness import (STAGE_STATUSES, _value, assess_documents, field_is_verified, lane_for, reason,
                                        summary_values)
 from services.review.risk import rank, risk, spot_check
@@ -116,6 +117,8 @@ def _detail_text(exc):
 
 def _reason_from_error(exc):
     text = _detail_text(exc)
+    if isinstance(exc.detail, dict) and exc.detail.get('code') in PAYEE_CODES:  # SEC-06: keep its code and request ID
+        return reason(exc.detail['code'], text, requestId=exc.detail['requestId'])
     if exc.status_code == 404:
         return reason('not_found', 'Document not found.')
     if exc.status_code == 403:

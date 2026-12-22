@@ -15,6 +15,10 @@ The two ledger actions show the journal before anything is written: ``plan`` run
 is always rolled back and returns the journal and its hash (the posting preview's ``planHash``). The runner compares
 that hash again just before the action runs and refuses a changed journal.
 
+The payee hold (SEC-06, services/controls/payee_check.py): a bill whose bank account differs from the supplier's
+earlier approved bills is refused by both approvals until a person's call-back confirms it. An agent never approves or
+posts such a bill, also after a call-back.
+
 Undo: ``return_in_review`` returns a submitted document; ``undo_approval`` withdraws an approval before the document
 is saved to records; ``reverse_posting`` reverses a posted journal, as a local admin does from the ledger.
 """
@@ -30,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.agents.config import AGENT_ROLE
 from services.agents.registry import Action
 from services.agents.runner import RunnerRefusal
+from services.controls import payee_check
 
 NOTE = "Agent action (AG-06)"
 BILL_KINDS = ("invoice", "bill")  # posting.SCANNED_TYPES["bill"]: supplier bills only, never a receipt or credit note
@@ -79,7 +84,18 @@ def _decision_input(args: ReviewArgs, decision: str = "approved"):
 
 def _refusal(exc: HTTPException) -> RunnerRefusal:
     detail = exc.detail if isinstance(exc.detail, str) else (exc.detail or {}).get("message", "Refused.")
-    return RunnerRefusal(exc.status_code, REFUSED, str(detail)[:500], why=f"http_{exc.status_code}")
+    return RunnerRefusal(exc.status_code, _payee_code(exc) or REFUSED, str(detail)[:500], why=f"http_{exc.status_code}")
+
+
+def _payee_code(exc: HTTPException) -> str | None:
+    code = exc.detail.get("code") if isinstance(exc.detail, dict) else None
+    return code if code in payee_check.CODES else None
+
+
+def _agent_payee_check(db, actor: Mapping, document: Mapping) -> None:
+    """No lane posts a bill with a changed account, also one a person approved after a call-back."""
+    if actor.get("role") == AGENT_ROLE:
+        payee_check.require_clear(db, actor, document)
 
 
 def _never_an_agent(actor: Mapping) -> None:
@@ -153,7 +169,16 @@ def run_submit(db, actor: Mapping, args: Any):
 
 
 def run_approve(db, actor: Mapping, args: Any):
-    return _routes()._decide_document_review(db, actor, str(args.documentId), _decision_input(args))
+    try:
+        return _routes()._decide_document_review(db, actor, str(args.documentId), _decision_input(args))
+    except HTTPException as exc:
+        code = _payee_code(exc)
+        if code is None:
+            raise
+        # The runner stores a failure's text only: put the code and the request ID in it.
+        detail: Any = exc.detail
+        raise HTTPException(exc.status_code,
+                            f"{code}: {detail['message']} (request {detail['requestId']})") from None
 
 
 def return_in_review(db, person: Mapping, document_id, expected_content_revision: int, *, decision: str = "returned"):
@@ -207,6 +232,7 @@ def plan_post_bill(db, actor: Mapping, args: Any):
         document = _lock_bill(db, actor, args.documentId)
         if document["status"] != "validated":
             raise HTTPException(409, "Only an approved bill that is not yet saved to records can be posted here.")
+        _agent_payee_check(db, actor, document)
 
         def step():
             record = _routes()._standardise_document(db, actor, str(args.documentId))
@@ -217,7 +243,7 @@ def plan_post_bill(db, actor: Mapping, args: Any):
 
 
 def run_post_bill(db, actor: Mapping, args: Any):
-    _lock_bill(db, actor, args.documentId)
+    _agent_payee_check(db, actor, _lock_bill(db, actor, args.documentId))
     record = _routes()._standardise_document(db, actor, str(args.documentId))
     posted = _erp()._post_scanned_record(db, actor, record["id"], _post_input(args))
     return {"documentId": str(args.documentId), "recordId": str(record["id"]), "journalId": str(posted["id"])}
@@ -253,6 +279,7 @@ def _simulate_approval(db, actor: Mapping, args: ApproveAndPostArgs) -> None:
     if not submission:
         raise HTTPException(422, "The document has not been submitted for approval.")
     routes._require_approvable_document(db, document, actor)
+    payee_check.require_clear(db, actor, document)
     db.execute("SELECT set_config('app.user_id',%s,true), set_config('app.status_reason',%s,true)",
                (str(actor["id"]), "Dry run of approve and post"))
     db.execute("""INSERT INTO review_decisions(submission_id,document_id,tenant_id,reviewed_by,decision,note,
