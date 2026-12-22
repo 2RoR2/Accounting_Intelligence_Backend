@@ -518,8 +518,10 @@ def _statement_balance(db, tenant, ref, as_of):
                           "endsOn": period["ends_on"]}
 
 
-def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_balance=None):
-    """Statement balance against book balance for one bank account at `as_of`, with every unmatched item listed."""
+def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_balance=None, *, trace=False):
+    """Statement balance against book balance for one bank account at `as_of`, with every unmatched item listed.
+
+    `trace` adds every statement line and book entry with how it cleared, for the evidence pack (EVD-01)."""
     accounts = bank_accounts(db, tenant)
     if ref is None:
         if not accounts:
@@ -538,11 +540,12 @@ def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_
     # Reconciling items start at the first statement line: what the books held before it is the statement's opening
     # balance (often a manual opening entry dated on the first period's first day), checked as one figure below.
     coverage = chosen["firstLine"] or as_of + timedelta(days=1)
-    lines = db.execute("""SELECT t.id,t.posted_date,t.description,t.reference,t.signed_amount_decimal AS amount,t.status
+    lines = db.execute("""SELECT t.id,t.posted_date,t.description,t.reference,t.signed_amount_decimal AS amount,t.status,
+            t.source_row,t.import_id,i.source_hash
         FROM bank_transactions t JOIN bank_imports i ON i.id=t.import_id AND i.tenant_id=t.tenant_id
         WHERE t.tenant_id=%s AND i.status='confirmed' AND i.source_bank_account_ref=%s AND t.posted_date<=%s
             AND t.signed_amount_decimal IS NOT NULL
-        ORDER BY t.posted_date,t.source_row""", (tenant, ref, as_of)).fetchall()
+        ORDER BY t.posted_date,t.source_row,t.id""", (tenant, ref, as_of)).fetchall()
     # A statement line is in the books through the journal of the payment it posted (settlement) or of the money
     # document it recorded (receipt, payment voucher, money in or out).
     links = db.execute("""SELECT t.id AS bank_id,j.id AS journal_id FROM bank_transactions t
@@ -557,13 +560,13 @@ def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_
     journals_of = {}
     for link in links:
         journals_of.setdefault(link["bank_id"], set()).add(link["journal_id"])
-    entries = db.execute(f"""SELECT j.id AS journal_id,j.journal_date,j.source_type,MIN(j.description) AS description,
+    entries = db.execute(f"""SELECT j.id AS journal_id,j.journal_date,j.source_type,j.source_id,MIN(j.description) AS description,
             SUM(l.debit-l.credit) AS amount,bool_or({OPENING_JOURNAL}) AS opening,
             bool_or(j.source_type='reversal' OR EXISTS (SELECT 1 FROM journal_headers undo WHERE undo.tenant_id=j.tenant_id
                 AND undo.reversed_journal_id=j.id AND undo.status='posted' AND undo.journal_date<=%(end)s)) AS reversed
         {POSTED_LINES}
         WHERE {POSTED_JOURNALS} AND l.account_id=%(account)s AND j.journal_date<=%(end)s
-        GROUP BY j.id,j.journal_date,j.source_type
+        GROUP BY j.id,j.journal_date,j.source_type,j.source_id
         ORDER BY j.journal_date,j.id""", {"tenant": tenant, "account": ledger["id"], "end": as_of}).fetchall()
     book_balance = sum((e["amount"] for e in entries), ZERO)
     in_books = {e["journal_id"] for e in entries}
@@ -572,7 +575,7 @@ def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_
     # reversed by the cutoff (it and its reversal cancel out).
     open_book = [e for e in entries if e["journal_id"] not in linked and not e["opening"] and not e["reversed"]
                  and e["journal_date"] >= coverage and e["amount"] != ZERO]
-    statement_only, cleared_by_amount = [], 0
+    statement_only, twins = [], {}
     for line in lines:
         if journals_of.get(line["id"], set()) & in_books:
             continue
@@ -581,7 +584,7 @@ def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_
                      and e["amount"] == line["amount"]), None)
         if twin is not None:
             open_book.remove(twin)
-            cleared_by_amount += 1
+            twins[line["id"]] = twin["journal_id"]
             continue
         statement_only.append({"bankTransactionId": str(line["id"]), "date": line["posted_date"],
                                "description": line["description"], "reference": line["reference"],
@@ -607,8 +610,8 @@ def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_
                "adjustedStatementBalance": adjusted_statement, "adjustedBookBalance": adjusted_book,
                "difference": (adjusted_statement - adjusted_book) if adjusted_statement is not None else None,
                "statementLines": len(lines), "clearedLines": len(lines) - len(statement_only),
-               "clearedByDateAndAmount": cleared_by_amount}
-    return {"report": "bank-reconciliation", "title": "Bank reconciliation", "currency": CURRENCY, "asOf": as_of,
+               "clearedByDateAndAmount": len(twins)}
+    found = {"report": "bank-reconciliation", "title": "Bank reconciliation", "currency": CURRENCY, "asOf": as_of,
             "bankAccountRef": ref, "bankAccountName": chosen["name"],
             "account": {"accountId": str(ledger["id"]), "code": ledger["code"], "name": ledger["name"]},
             "statementSource": source, "coverageFrom": coverage, "summary": summary,
@@ -616,6 +619,39 @@ def bank_reconciliation(db, tenant, as_of, ref=None, account_id=None, statement_
             "note": "Statement lines not in the books are added to the book balance; book entries not on the statement "
                     "are added to the statement balance. Opening balance entries and reversed pairs are not "
                     "reconciling items."}
+    if trace:
+        found["trace"] = _trace(lines, entries, journals_of, twins, coverage)
+    return found
+
+
+def _trace(lines, entries, journals_of, twins, coverage):
+    """Every statement line and book entry of the reconciliation, with how it cleared or why it is left out."""
+    in_books = {e["journal_id"] for e in entries}
+    lines_of, statement_lines, book_entries = {}, [], []
+    for line in lines:
+        journals = sorted(journals_of.get(line["id"], set()) & in_books)
+        cleared = "linked" if journals else "none"
+        if not journals and line["id"] in twins:
+            journals, cleared = [twins[line["id"]]], "same-date-and-amount"
+        for journal in journals:
+            lines_of.setdefault(journal, []).append(str(line["id"]))
+        statement_lines.append({
+            "id": str(line["id"]), "importId": str(line["import_id"]), "sourceRow": line["source_row"],
+            "date": line["posted_date"], "description": line["description"], "reference": line["reference"],
+            "amount": line["amount"], "status": line["status"], "fileSha256": line["source_hash"], "cleared": cleared,
+            "journalIds": [str(journal) for journal in journals]})
+    paired = set(twins.values())
+    for e in entries:
+        state = ("same-date-and-amount" if e["journal_id"] in paired else "linked" if e["journal_id"] in lines_of
+                 else "opening" if e["opening"] else "reversed" if e["reversed"]
+                 else "before-first-line" if e["journal_date"] < coverage else "zero" if e["amount"] == ZERO
+                 else "not-on-statement")
+        book_entries.append({
+            "journalId": str(e["journal_id"]), "date": e["journal_date"], "description": e["description"],
+            "sourceType": e["source_type"], "sourceId": str(e["source_id"]) if e["source_id"] else None,
+            "amount": e["amount"], "state": state, "reversed": e["reversed"],
+            "bankTransactionIds": lines_of.get(e["journal_id"], [])})
+    return {"statementLines": statement_lines, "bookEntries": book_entries}
 
 
 def _bank_reconciliation_sheet(report):

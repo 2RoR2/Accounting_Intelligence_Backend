@@ -55,7 +55,7 @@ EFFECT_CLASSES = ("read", "draft", "status", "ledger", "external", "config")  # 
 TIERS = ("tier1", "tier2", "tier3", "never")
 MODES = ("shadow", "live")
 EVENT_TYPES = ("approved", "rejected", "executed", "sent", "failed", "sampled", "reviewed", "flagged", "undone",
-               "expired", "outcome_recorded")  # plan 5.6
+               "expired", "outcome_recorded", "pack_built")  # plan 5.6; pack_built: EVD-01
 LOG_ROLES = ("local_admin", "accountant", AGENT_ROLE, "system")  # never super_admin: the platform never decides
 
 # Argument keys whose values are personal data. A log row can never be edited, so they are masked before it is

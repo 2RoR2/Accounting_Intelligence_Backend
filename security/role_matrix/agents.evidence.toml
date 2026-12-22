@@ -1,0 +1,10 @@
+# Role matrix for services/routes/agents/evidence.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# EVD-01: the workbook is refused further to an accountant who may not open every document in it; a Super Admin is
+# refused, with or without a support session, as on the other agent routes (docs/specs/EVD-01.md).
+
+"POST /api/agents/evidence-packs" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/evidence-packs" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/evidence-packs/{pack_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/evidence-packs/{pack_id}/workbook" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/evidence-packs/{pack_id}/page" = { roles = ["accountant", "local_admin"], super_admin = "no" }
