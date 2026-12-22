@@ -11,6 +11,7 @@ and it runs as that person.
 
 Each action has a ``plan``: what it would do, read without writing, and the hash of that. The runner computes it
 when the action is proposed and again before it runs, and refuses the run if anything it covers has changed.
+``bank.post_matched_payment`` also compares it itself, as it writes (AG-26).
 Plans and arguments are stored in the agent log, so they hold ids, dates, amounts and account codes, never a bank
 line's or a document's free text.
 
@@ -34,6 +35,7 @@ from services.agents.registry import Action
 M = TypeVar("M", bound=BaseModel)
 PEOPLE = frozenset({"local_admin", "accountant"})
 LOCAL_ADMIN = frozenset({"local_admin"})
+PLAN_CHANGED = "The journal changed since you previewed it. Preview it again."
 
 
 class ConfirmMatchArgs(BaseModel):
@@ -167,7 +169,17 @@ def plan_post_matched_payment(db, actor, args: BaseModel):
     return proposal, _hash(proposal)
 
 
-def post_matched_payment(db, actor, args: BaseModel):
+def _same_journal(written, planned) -> bool:
+    """The written lines are the planned ones: account, code, debit and credit, in order."""
+    keys = ("accountId", "code", "debit", "credit")
+    return [[line[key] for key in keys] for line in written] == [[line[key] for key in keys] for line in planned]
+
+
+def post_matched_payment(db, actor, args: BaseModel, plan_hash):
+    """Post the payment ``plan_hash`` describes, or refuse. The payables account comes from the bill's journal or the
+    company's setting, which nothing locks here, so another transaction may change it after the runner compared the
+    plan. The plan is therefore compared again after the locks, and the lines that were written are compared with it
+    (AG-26); a refusal undoes the journal with the runner's savepoint."""
     from psycopg.errors import RaiseException
 
     args = _as(args, PostMatchedPaymentArgs)
@@ -183,10 +195,16 @@ def post_matched_payment(db, actor, args: BaseModel):
         # Posting again after a person reversed the payment would pay twice; that is a person's explicit choice.
         raise HTTPException(409, "The payment for this bank line was posted and then reversed. A person posts it "
                                  "again from the bank line if that is meant.")
+    proposal, now = plan_post_matched_payment(db, actor, args)
+    if now != plan_hash:
+        raise HTTPException(409, PLAN_CHANGED)
     try:
-        return bank._post_matched_payment(db, actor, str(args.bankTransactionId), args.journalDate)
+        result = bank._post_matched_payment(db, actor, str(args.bankTransactionId), args.journalDate)
     except RaiseException as error:
         raise HTTPException(409, error.diag.message_primary) from error
+    if not result["idempotent"] and not _same_journal(result["lines"], (proposal["journal"] or {}).get("lines", [])):
+        raise HTTPException(409, PLAN_CHANGED)
+    return result
 
 
 # ------------------------------------------------------------------------------------------------ record_charge
@@ -222,7 +240,7 @@ ACTIONS = (
                        "Posts no journal.",
            undo="Reverse the match with a reason"),
     Action(name="bank.post_matched_payment", effect_class="ledger", run=post_matched_payment,
-           args=PostMatchedPaymentArgs, roles=LOCAL_ADMIN, plan=plan_post_matched_payment,
+           args=PostMatchedPaymentArgs, roles=LOCAL_ADMIN, plan=plan_post_matched_payment, run_checks_plan=True,
            subject_type="bank_transaction", subject=_field("bankTransactionId"),
            description="Post the payment journal for a bank line whose match is confirmed.",
            undo="A local admin reverses the journal"),
