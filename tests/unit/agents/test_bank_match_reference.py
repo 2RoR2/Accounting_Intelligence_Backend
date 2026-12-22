@@ -86,7 +86,7 @@ def test_the_playbook_acts_on_any_runnable_match_lane(monkeypatch):
     assert playbook.runnable(Decision("tier1", bank_match_reference.NAME, policy=REF))
     later = lane_registry.build([*lane_registry.registry().values(),
                                  Lane("bank.match.unique", "bank.confirm_match", "tier1", facts=("bank_unique_match",))],
-                                {"bank.confirm_match": "status"})
+                                {"bank.confirm_match": "status", "document.submit_for_review": "status"})
     monkeypatch.setattr(lane_registry, "_registry", later)  # a later lane (AG-25) needs no code here
     assert playbook.runnable(Decision("tier1", "bank.match.unique", policy=REF))
 
