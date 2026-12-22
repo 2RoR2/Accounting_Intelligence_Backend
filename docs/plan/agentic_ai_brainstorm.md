@@ -14,6 +14,24 @@ session in its own worktree will not see it unless it is given the path or a com
 **Decided (relayed), 17 December (4.11):** the three plan files go into the backend repository through a docs-only
 pull request, which the coordinator opens. Until it is merged, the two sentences above still hold.
 
+**Added on 22 December: sixteen packages, the look, and how an agent posts (9.11)**
+
+- **Decided.** Jonathan, typed in the planner session: "yes, write them, and yes for AG-38, AG-39 and SEC-12".
+- **Three packages close a gap** between the merged parts of the agent runtime: AG-38, AG-39 and SEC-12.
+- **Eleven packages carry eight ideas** that make the product show its proof and its speed.
+- **Nine are built before UAT and five after it** (9.10). The fourteen moved no agreed package.
+- **The plan now has 131 decided packages,** with FIX-03 and AG-42 below. Counts in sections 4, 13 and 14 are
+  records of 17 December.
+- **Decided later that day: UI-10 and UI-11 are built before UAT.** Jonathan answered "Yes, before UAT" (9.11). So
+  twelve UI packages are built before UAT, and five after it.
+- **Decided last that day: three rules for the look.** Jonathan answered "Yes, all three" (9.11). Every screen
+  package gets a look sign-off before its merge. Each of UI-08 to UI-16 gets a screen brief before it is built.
+  FIX-03, a small package, mends the top bar.
+- **Decided that day: an agent posts as its own user, only inside a live tier 2 lane that a local admin owns**
+  (9.11). Jonathan left the judgment to the planner. AG-42 builds it, before the first lanes that post.
+- **Decided that day: strict rounds, in the grid's order.** A whole round is merged before the next begins, and no
+  package is moved for its size or its risk (9.11).
+
 **Added last on 17 December: "Accept all, start". Open points answered, the UI track and a fourth builder (4.11)**
 
 - **Decided (relayed).** Jonathan accepted every recommendation the coordinator put to him, in his words "Accept all,
@@ -227,8 +245,9 @@ cannot talk its way around.
   accountant and by how surely this team can build them. Five short tests come first. Of the 32 packages
   for them, ten are approved, 19 are approved in principle and three are held (14.9).
 
-The work is cut into 115 decided packages: 70 in section 9, nine role packages in 15.9, nine in 13.7, five spikes and
-five core packages in 14.8, and seventeen UI packages in `agentic_ui_ux_design.md` (4.11). Another 19 are approved in
+The work is cut into 131 decided packages: 70 in section 9, sixteen more in 9.11, nine role packages in 15.9,
+nine in 13.7, five spikes and five core packages in 14.8, and seventeen UI packages in `agentic_ui_ux_design.md`
+(4.11). Another 19 are approved in
 principle (14.9). The **core slice** is 56 packages: phases
 0 to 3, and five from section 14. Builders start with it, and it already changes the workload. No dates are fixed; the
 team builds through the semester break.
@@ -789,6 +808,9 @@ Invoices from a known supplier that the agent has coded the same way several tim
 hold: every extracted value passed the check against the page; there are no fraud or duplicate flags; the
 amount is under the limit; the period is open. An accountant reviews these in a daily batch. A mistake is fixed
 with a reversing entry, never by deleting the record.
+
+**Added on 22 December (9.11).** The posting code lets an agent post only inside a live tier 2 lane that a
+local admin owns, and it records the agent as the one who posted. AG-42 builds it.
 
 **Tier 3: everything else.** A person approves each entry, as today.
 
@@ -2503,8 +2525,8 @@ Sizes: S is up to about a day, M two to four days, L about a week, for one build
 
 There are 70 packages here. Decided on 17 December and defined elsewhere: nine role packages in 15.9, nine packages in
 13.7, five spikes and five core packages in 14.8, and seventeen UI packages in `agentic_ui_ux_design.md`, section 7
-(4.11). So the plan has 115 decided packages, and 19 more in 14.8 are
-approved in principle.
+(4.11). Sixteen more were decided on 22 December and are in 9.11. So the plan has 131 decided packages, and 19
+more in 14.8 are approved in principle.
 The 42 of revision 2 stay: 36 backend, 2 hosting and 4 frontend. Revision 3 added 16,
 each marked **new in revision 3**: 5 for the synthetic world (DATA), 1 for mail (MAIL), 1 UAT kit, 5 for
 retrieval (RAG), 3 for the AI box (BOX) and 1 integration on hold (INT-02). Packages marked **new** or
@@ -3459,8 +3481,8 @@ waves below: they wait only for DOC-02 and for each other, and the frontend buil
 | 2 | AG-04, AG-08, DATA-05, DATA-06, RBAC-01, OBS-01; then FC-01 | Core, and with the core |
 | 3 | AG-05, AG-06, AG-07, AG-09, SEC-05; then RBAC-03 | Core |
 | 4 | AG-10, AG-11, AG-13, FE-01, MAIL-02; then AG-12, RAG-01, SEC-06, SEC-07; then EVD-01 | Core |
-| 5 | AG-14 first; then AG-15, AG-17, AG-18, AG-26, AG-28, AG-32, MAIL-03, RBAC-05; then AG-16, AG-25, AG-34; FE-11, then FE-02 alongside, then FE-06, then FE-07; UAT-01 last | Core |
-| 6 | Firm mode first: FIRM-01 (p), then FIRM-02 (p) and FE-09 (p), with AG-33. Then RBAC-04, next on the schema file; AG-19, AG-20, AG-21, AG-27, AG-29, AG-30, BOX-01, RAG-03, RBAC-02, RBAC-06; then RAG-02, RAG-04, BOX-02; then AG-31, FE-10. Beside them (p): DATA-07, EVD-02, EINV-01, EINV-02, EINV-03, REC-01, FC-02, LRN-01, LRN-02, AG-35, AG-36, DIG-01, FE-08, CAP-01; and AG-37 and BOX-04, each after one package of wave 7 (9.10) | After the core: next |
+| 5 | AG-14 first; then AG-15, AG-17, AG-18, AG-26, AG-28, AG-32, MAIL-03, RBAC-05; then AG-16, AG-25, AG-34; FE-11, then FE-02 alongside, then FE-06, then FE-07; UAT-01 last. Added on 22 December (9.11), with the core: AG-38, AG-39, AG-42, SEC-12, DATA-08, LED-02, FE-12, FE-13, FE-14, FIX-03, and UAT-02 before UAT with people | Core |
+| 6 | Firm mode first: FIRM-01 (p), then FIRM-02 (p) and FE-09 (p), with AG-33. Then RBAC-04, next on the schema file; AG-19, AG-20, AG-21, AG-27, AG-29, AG-30, BOX-01, RAG-03, RBAC-02, RBAC-06; then RAG-02, RAG-04, BOX-02; then AG-31, FE-10. Beside them (p): DATA-07, EVD-02, EINV-01, EINV-02, EINV-03, REC-01, FC-02, LRN-01, LRN-02, AG-35, AG-36, DIG-01, FE-08, CAP-01; and AG-37 and BOX-04, each after one package of wave 7 (9.10). Added on 22 December (9.11): AG-40, AG-41, FE-15, FE-16, FE-17 | After the core: next |
 | 7 | AG-22, AG-23, AG-24, INT-01, RAG-05, BOX-03; FE-03, FE-04, FE-05; then RBAC-07; INT-02 on hold | After the core: stretch |
 
 A wave lists what may run together, not what must. Three packages in waves 6 and 7 depend on nothing agentic
@@ -3478,7 +3500,7 @@ file, the sign-in routes and `main.py` after them (9.8).
 |---|---|
 | `database/PostgreSQL Database schema.sql`, `database/migrations/` | AG-01, then AG-03, then RBAC-03, then MAIL-02, then SEC-06, then EVD-01, then AG-34, then FIRM-01 (p), then RBAC-04, then RAG-03, then RBAC-06, then EINV-02 (p), then REC-01 (p), then FC-02 (p) |
 | `services/routes/registry.py` | AG-04 |
-| `main.py` | SEC-04, then SEC-03 (the protected path list), then AG-03, then OBS-01 (one call at start-up, the error handler and its routes), then RBAC-06 (the read-only guard) |
+| `main.py` | SEC-04, then SEC-03 (the protected path list), then AG-03, then OBS-01 (one call at start-up, the error handler and its routes), then AG-38 (the lifespan only), then RBAC-06 (the read-only guard) |
 | `services/routes/security/routes.py` | SEC-01, then AG-03 |
 | `services/routes/admin/routes.py`, `services/routes/validation/routes.py` | AG-03. Then, in the admin file only: RBAC-05, then RBAC-06, then RBAC-07 |
 | `security/authentication.py` | SEC-01 |
@@ -3487,8 +3509,8 @@ file, the sign-in routes and `main.py` after them (9.8).
 | `.github/workflows/ci-cd.yml`, `requirements.txt`, `requirements-dev.txt`, `scripts/render_build.sh` | SEC-02. Then EVAL-01, in the pipeline file only. Then OBS-01, in `requirements.txt` and `requirements.lock` only, and only if it adds a client library |
 | `services/queue/inline.py` | AG-08 |
 | `services/routes/documents/routes.py` | AG-03 (people queries only), then AG-06, then MAIL-02 (the upload body becomes a function), then SEC-06 (the review decision only), then RBAC-07 |
-| `services/routes/bank/routes.py` | AG-07, then RBAC-07 |
-| `services/routes/erp/posting.py`, `services/routes/erp/documents.py` | LED-01 |
+| `services/routes/bank/routes.py` | AG-07, then AG-39 (one call in the import confirmation), then RBAC-07 |
+| `services/routes/erp/posting.py`, `services/routes/erp/documents.py` | LED-01. Then, in `documents.py` only: AG-42 (the posting rule in `_make_ready`) |
 | `services/agents/policy.py` | AG-04 creates it, AG-05 replaces it |
 | `services/agents/playbooks/bills.py` | AG-10 creates it; AG-28, then AG-16, extend it |
 | `services/agents/playbooks/bank.py` | AG-11 creates it, AG-15 extends it |
@@ -3502,18 +3524,21 @@ file, the sign-in routes and `main.py` after them (9.8).
 | `Dockerfile`, `deploy/` | SEC-02 (the install line of the `Dockerfile` only), then OPS-01; BOX-01 adds `deploy/ai-box/` only |
 | `docs/MASTER_PLAN.md`, `docs/AI_SECURITY.md` | AG-14 |
 | Frontend `routes.ts` and navigation | UI-06 (the shell and the navigation), then FE-01, FE-11, FE-02, FE-06, FE-07, FE-09 (p), FE-10, FE-08 (p), CAP-01 (p), FE-03, FE-04, one at a time. The frontend builder builds one package at a time (9.10) |
-| The frontend's other shared files: the shared components, the stylesheets, `package.json` and its lock file | The UI packages, one at a time. Each one's files are listed in `agentic_ui_ux_design.md`, 7.2 |
+| The frontend's other shared files: the shared components, the stylesheets, `package.json` and its lock file | The UI packages, one at a time. Each one's files are listed in `agentic_ui_ux_design.md`, 7.2. FE-12 and UAT-02 each add one script line to `package.json`, and FIX-03 edits the top bar of the shell after UI-06 (9.11) |
 | `.claude/settings.json` | DOC-01 in the backend repository, DOC-02 in the frontend's (4.11) |
 | `ai/synthetic/sme_books.py` | DATA-02 |
 | `ai/synthetic/paper.py` | DATA-03 |
-| `services/admin/manage.py` | DATA-05 |
+| `services/admin/manage.py` | DATA-05, then DATA-08 (two commands) |
 | `services/notifications/mailer.py` | MAIL-01 |
 | `services/extraction/lite/structure.py` | SEC-07 (the fence marker), then RAG-02 |
 | `services/extraction/lite/sanitise.py`, `docs/SECURITY_TEST_RESULTS.md` | SEC-07 |
 | `services/agents/actions/documents.py` | AG-06 creates it; SEC-06 adds the payee hold |
 | `services/agents/playbooks/investigate.py` | AG-21 creates it, RAG-05 extends it |
 | `render.yaml` | OPS-01, then MAIL-03 (its own keys only) |
-| `services/agents/policy_store.py` | AG-05 creates it; RBAC-03 adds the hold check |
+| `services/agents/policy_store.py` | AG-05 creates it; RBAC-03 adds the hold check; AG-38 records the readers a lane was confirmed with |
+| `services/agents/runner.py`, `services/agents/dispatcher.py` | AG-38, after the packages that created them. Then, in the runner only: AG-42 |
+| `services/agents/jobs/bills_scan.py` | AG-39 (one call), after the package that created it |
+| `security/ai_guard.py` | SEC-12 |
 | `services/routes/agents/policy.py` | AG-05 creates it; RBAC-05 adds the fresh-code check |
 | `services/alerts/rules.py` | SEC-05 creates it; RBAC-04 adds one rule |
 | `security/role_matrix/` | RBAC-01 creates it, with one file for each route module. After that, a package edits only the file of a route module it owns (15.9) |
@@ -3544,13 +3569,13 @@ owner.
 | `services/agents/facts/`: `bank_unique.py`, `bank_payments.py`, `bank_charges.py`, `recurring.py`, `receipts.py`, `messages.py` | AG-25, AG-26, AG-27, AG-29, AG-30, AG-31 |
 | `services/agents/actions/`: `documents.py`, `bank.py`, `journals.py`, `bank_charges.py`, `receipts.py`, `close.py`, `collections.py`, `messages.py`, `intake.py` | AG-06, AG-07, AG-17, AG-27, AG-30, AG-19, AG-20, AG-31, MAIL-02 |
 | `services/agents/playbooks/`: `bank_payments.py`, `bank_charges.py`, `receipts.py`, `close.py`, `collections.py`, `investigate.py`, `messages.py` | AG-26, AG-27, AG-30, AG-19, AG-20, AG-21, AG-31 |
-| `services/agents/jobs/`: `outcomes.py`, `workload.py`, `controls_sweep.py`, `mail_intake.py` | AG-12, AG-32, AG-24, MAIL-03 |
+| `services/agents/jobs/`: `outcomes.py`, `workload.py`, `controls_sweep.py`, `mail_intake.py`, `batch_prepare.py` | AG-12, AG-32, AG-24, MAIL-03, AG-39 |
 | `services/routes/agents/`: `policy.py`, `shadow.py`, `batches.py`, `workload.py`, `export.py`, `usage.py`, `platform.py`, `ledger_export.py`, `intake.py` | AG-05, AG-12, AG-17, AG-32, AG-22, AG-23, AG-33, INT-01, MAIL-03 |
 | `services/collections/sending.py` | AG-31 |
 | `services/exports/` | INT-01, then INT-02 |
 | `ai/schemas/world_truth.schema.json`, `ai/evaluation/world_truth.py`, `ai/evaluation/world_score.py` | DATA-01 |
 | `ai/synthetic/world/`: `profiles.py`, `books.py`, `people.py`; `styles/`; `bank.py`, `cases.py` | DATA-02; DATA-03; DATA-04 |
-| `services/admin/world_seed.py`, `docs/WORLD_DATA.md`, `docs/demo/world_roster.example.json` | DATA-05 |
+| `services/admin/world_seed.py`, `docs/WORLD_DATA.md`, `docs/demo/world_roster.example.json` | DATA-05. DATA-08 adds one part to `docs/WORLD_DATA.md` |
 | `services/agents/retrieval/`: `suppliers.py`, `exceptions.py` | RAG-01, RAG-05 |
 | `services/agents/playbooks/supplier_link.py` | RAG-01 |
 | `services/extraction/lite/examples.py` | RAG-02 |
@@ -3588,6 +3613,14 @@ together: when a builder is done, it takes the next package whose needs are met.
 has a fourth column. Every frontend package moved into it, in the round it already had, and the ten UI packages built
 before UAT are beside them. A slot marked "Free" is where a frontend package was.
 
+**Added on 22 December (9.11).** Nine packages decided that day are in the grid: AG-38, AG-39, SEC-12, DATA-08,
+LED-02, FE-12, FE-13, FE-14 and UAT-02. Each took a free slot or goes second in a slot. Later that day Jonathan
+moved UI-10 and UI-11 to before UAT; they are in rounds 15 and 16. No other agreed package moved. FIX-03,
+decided last, is third in builder 4's slot of round 13, and AG-42 is third in builder 3's.
+
+**Decided on 22 December: the rounds are strict** (9.11). A whole round is merged, backed up and deployed before
+the next begins, and the packages of a round are built in the order of the grid.
+
 | Round | Builder 1: the agent runtime | Builder 2 | Builder 3 | Builder 4: the frontend |
 |---|---|---|---|---|
 | 1 | AG-01, then DOC-01 | SEC-01 | DATA-01, then DOC-02 | Starts when DOC-02 is merged |
@@ -3601,13 +3634,13 @@ before UAT are beside them. A slot marked "Free" is where a frontend package was
 | 9 | AG-10 | AG-11 | AG-13 | UI-05 |
 | 10 | AG-12 | RAG-01, then RBAC-03 | DATA-06 | UI-06 |
 | 11 | AG-14, then DOC-03 | MAIL-02 | Free | FE-01 |
-| 12 | AG-15 | AG-17 | SEC-07 | UI-07 |
-| 13 | AG-28 | SEC-06 | AG-18 | FE-11 |
+| 12 | AG-15 | AG-17 | SEC-07, then AG-38 | UI-07 |
+| 13 | AG-28 | SEC-06, then SEC-12 | AG-18, then AG-39, then AG-42 | FE-11, then FE-12, then FIX-03 |
 | 14 | AG-16 | AG-26 | AG-25, then EVD-01 | UI-17, then UI-08, then UI-09 |
-| 15 | AG-32, then AG-34 | Free | OPS-02, then FC-01 | FE-02 |
-| 16 | MAIL-03 | ASK-01 | RBAC-05 | FE-06 |
-| 17 | Free | Fixes from review | Fixes from review | FE-07 |
-| 18 | UAT-01 | Fixes from review | Fixes from review | Fixes from review |
+| 15 | AG-32, then AG-34 | DATA-08 | OPS-02, then FC-01 | FE-02, then UI-10 |
+| 16 | MAIL-03 | ASK-01, then LED-02 | RBAC-05 | FE-06, then FE-13, then UI-11 |
+| 17 | Free | Fixes from review | Fixes from review | FE-07, then FE-14 |
+| 18 | UAT-01 | Fixes from review | Fixes from review | UAT-02 |
 
 - **Round 1, as decided on the relay** (4.11). Builder 1: AG-01, then DOC-01. Builder 2: SEC-01. Builder 3: DATA-01,
   then DOC-02, which runs in the frontend repository as its own session. SPK-01, SPK-04 and SPK-05 run beside them,
@@ -3630,7 +3663,8 @@ before UAT are beside them. A slot marked "Free" is where a frontend package was
   because nothing in the core slice waits for them. OPS-01 comes after SEC-02, which edits the install line
   of the `Dockerfile` first.
 - The frontend packages are in the frontend repository: DOC-02, FIX-01, FIX-02, LEGAL-01, FE-01, FE-11, FE-02, FE-06
-  and FE-07, and now the ten UI packages built before UAT. Builder 4 builds them one at a time (9.10).
+  and FE-07, and now the UI packages built before UAT: ten on 17 December, and twelve since 22 December, beside
+  four frontend packages of 9.11. Builder 4 builds them one at a time (9.10).
 - **Email intake fills rounds 10, 11 and 16.** DATA-06 comes before MAIL-02, so that the intake checks are
   measured on labelled emails. MAIL-03 waits for OPS-01, which edits `render.yaml` first.
 - **The later security packages follow what they guard or test.** SEC-05 comes after AG-08 and MAIL-01.
@@ -3699,7 +3733,12 @@ is built before UAT, then what is next, then the stretch. Each has a round for t
 below, so the list covers 115 decided packages. A fourth builder owns the frontend: every frontend package is in
 builder 4's column, in the round it already had. No agreed package changed its round.
 
-- **Before UAT, rounds 1 to 18:** the core slice of 56, the nine packages of 13.7, ten UI packages and three spikes.
+**Updated on 22 December (9.11).** The sixteen packages decided that day are in a third table below, so the list
+covers 131 decided packages. Each took a free slot or goes second in a slot. Later that day Jonathan moved UI-10
+and UI-11 to before UAT. They are the only agreed packages whose round changed.
+
+- **Before UAT, rounds 1 to 18:** the core slice of 56, the nine packages of 13.7, twelve UI packages, three spikes,
+  and eleven of the sixteen packages of 9.11.
   Two more spikes
   are approved and have no builder round.
 - **Next, rounds 19 to 31:** firm mode first, then wave 6 with the role packages decided as next, and beside them the
@@ -3853,8 +3892,8 @@ a time. They are counted apart from the core slice (9.7).
 | 125 | UI-17 | Chart parts | M | UI track, before UAT | 14 | 4 | UI-04. It can be pulled forward |  |
 | 126 | UI-08 | Document review | M | UI track, before UAT | 14 | 4 | UI-04. Second in its slot, after UI-17 |  |
 | 127 | UI-09 | Dashboards | M | UI track, before UAT | 14 | 4 | UI-05, UI-06, UI-17. Third in its slot, after UI-08 |  |
-| 128 | UI-10 | Lists and records | M | UI track, after UAT | 19 | 4 | UI-05 |  |
-| 129 | UI-11 | Bank and money | M | UI track, after UAT | 20 | 4 | UI-05, UI-17 |  |
+| 128 | UI-10 | Lists and records | M | UI track, before UAT | 15 | 4 | UI-05. Second in its slot, after FE-02 |  |
+| 129 | UI-11 | Bank and money | M | UI track, before UAT | 16 | 4 | UI-05, UI-17. Third in its slot, after FE-13 |  |
 | 130 | UI-12 | Forms | M | UI track, after UAT | 22 | 4 | UI-04 |  |
 | 131 | UI-13 | Settings and admin | M | UI track, after UAT | 23 | 4 | UI-04 |  |
 | 132 | UI-14 | Reports, ledger and close | M | UI track, after UAT | 25 | 4 | UI-05, UI-17 |  |
@@ -3866,23 +3905,48 @@ a time. They are counted apart from the core slice (9.7).
   needs only for the packages before UAT. The coordinator's readiness check confirms each.
 - **UI-09's file list is not in the UI page's 7.2,** which was written when UI-09 was after UAT. The readiness check
   settles it. A hand-drawn chart file is removed only when nothing imports it.
+- **UI-10 and UI-11 moved to before UAT on 22 December** (9.11), from rounds 19 and 20. UI-10 follows FE-02 and
+  UI-11 follows FE-13. Their file lists are not in the UI page's 7.2 either, so the readiness check settles them.
+
+**The sixteen packages decided on 22 December (9.11).** Their text is in 9.11. Eleven are built before UAT and
+five after it. FIX-03 and AG-42 were decided last. "With the core" means built before UAT and counted apart
+from the core slice, as the packages of 13.7 are.
+
+| # | Package | What it is | Size | Group | Round | Builder | Waits for | Longest chain |
+|---|---|---|---|---|---|---|---|---|
+| 135 | AG-38 | Connect the runner, the policy store and the dispatcher | M | With the core | 12 | 3 | AG-05, AG-06, AG-08, AG-09, RBAC-03. Second in its slot, after SEC-07 |  |
+| 136 | SEC-12 | The injection scan reads across rows and in three languages | S | With the core | 13 | 2 | SEC-07. Second in its slot, after SEC-06 |  |
+| 137 | AG-39 | Queue the agents where the work arrives | S | With the core | 13 | 3 | AG-11, AG-17, RAG-01. Second in its slot, after AG-18 |  |
+| 138 | FE-12 | Speed budget | S | With the core | 13 | 4 | UI-01. Second in its slot, after FE-11 |  |
+| 139 | DATA-08 | A demo company with saved reads | M | With the core | 15 | 2 | AG-09, DATA-05 |  |
+| 140 | LED-02 | Books-balance checks | S | With the core | 16 | 2 | AG-17, AG-34. Second in its slot, after ASK-01 |  |
+| 141 | FE-13 | Source in one click | S | With the core | 16 | 4 | FE-02, FE-06. Second in its slot, after FE-06 |  |
+| 142 | FE-14 | Tally strip | S | With the core | 17 | 4 | FE-06, FE-13, LED-02. Second in its slot, after FE-07 |  |
+| 143 | UAT-02 | The chain walk | S | With the core | 18 | 4 | AG-38, AG-39, DATA-08, FE-02, FE-06 |  |
+| 144 | AG-40 | Re-perform an action's facts | S | Next | 21 | 1 | AG-09, AG-38 |  |
+| 145 | AG-41 | Lane history for the autonomy dial | S | Next | 24 | 3 | AG-12, AG-16 |  |
+| 146 | FE-15 | Keyboard review and a command bar | M | Next | 28 | 4 | FE-02, UI-10 |  |
+| 147 | FE-16 | Re-perform on screen | S | Next | 28 | 4 | AG-40, FE-02. Second in its slot, after FE-15 |  |
+| 148 | FE-17 | The autonomy dial | M | Next | 29 | 4 | AG-41, FE-02 |  |
+| 149 | FIX-03 | Top bar: the breadcrumb and the user's name | S | With the core | 13 | 4 | UI-06. Third in its slot, after FE-12 |  |
+| 150 | AG-42 | An agent posts only inside a live tier 2 lane | S | With the core | 13 | 3 | AG-06, AG-07, AG-38, LED-01. Third in its slot, after AG-39 |  |
 
 **Rounds 19 to 34, as a grid.** Rounds 1 to 18 are the grid in 9.9. A package marked (p) is approved in principle.
 "Free" is a slot a frontend package left when it moved to builder 4's column.
 
 | Round | Builder 1 | Builder 2 | Builder 3 | Builder 4: the frontend | Group |
 |---|---|---|---|---|---|
-| 19 | FIRM-01 (p) | AG-33 | AG-19 | UI-10 | Next |
-| 20 | FIRM-02 (p) | RBAC-04 | DATA-07 (p) | UI-11 | Next |
-| 21 | Free | AG-20 | EVD-02 (p) | FE-09 (p) | Next |
+| 19 | FIRM-01 (p) | AG-33 | AG-19 |  | Next |
+| 20 | FIRM-02 (p) | RBAC-04 | DATA-07 (p) |  | Next |
+| 21 | AG-40 | AG-20 | EVD-02 (p) | FE-09 (p) | Next |
 | 22 | AG-21 | RBAC-02 | AG-27 | UI-12 | Next |
 | 23 | EINV-01 (p) | RAG-03 | AG-29 | UI-13 | Next |
-| 24 | AG-30 | RBAC-06 | Free | FE-10 | Next |
+| 24 | AG-30 | RBAC-06 | AG-41 | FE-10 | Next |
 | 25 | EINV-02 (p) | BOX-01 | RAG-02 | UI-14 | Next |
 | 26 | REC-01 (p) | EINV-03 (p) | AG-31 | UI-15 | Next |
 | 27 | FC-02 (p) | RAG-04 | BOX-02 | UI-16 | Next |
-| 28 | LRN-01 (p) | LRN-02 (p) | AG-36 (p) |  | Next |
-| 29 | AG-35 (p) | DIG-01 (p) | AG-24 |  | Next and stretch |
+| 28 | LRN-01 (p) | LRN-02 (p) | AG-36 (p) | FE-15, then FE-16 | Next |
+| 29 | AG-35 (p) | DIG-01 (p) | AG-24 | FE-17 | Next and stretch |
 | 30 | Free | BOX-03 | AG-37 (p) | FE-08 (p) | Next and stretch |
 | 31 | Free | BOX-04 (p) | AG-22 | CAP-01 (p) | Next and stretch |
 | 32 | AG-23 | INT-01 | Free | FE-03 | Stretch |
@@ -3895,6 +3959,11 @@ a time. They are counted apart from the core slice (9.7).
   FE-06, FE-07. That is about 34 working days for one builder, counting S as 1 day, M as 3 and L as 5. Those are the
   middles of the size bands in section 9, not measurements. It was 28 days before FE-06 and FE-07 joined the core
   slice. UAT-01 comes after everything else (9.7).
+- **Added on 22 December (9.11).** Eleven more packages are built before UAT, five of them in the frontend
+  repository, and UI-10 and UI-11 moved to before UAT. So 91 packages are built before UAT, and 26 of them by
+  builder 4. The figures in this list were worked out on 17 December and not again. By the same rough sizes
+  builder 4's column grows from about 46 working days to about 57, so the build before UAT is likely to be longer
+  than 51 by up to eleven days. That is a sum, not a simulation.
 - **The frontend sets the length.** 5 of the chain's 12 packages are in the frontend repository, and so are 19 of the
   78 packages built before UAT: DOC-02, FIX-01, FIX-02, LEGAL-01, FE-01, FE-11, FE-02, FE-06, FE-07 and the ten UI
   packages. Builder 4 builds them one at a time. By the rough sizes its column is about 46 working days of work,
@@ -3933,8 +4002,9 @@ a time. They are counted apart from the core slice (9.7).
   number is the round.
 - **One frontend package at a time, with builder 4 from round 2:** DOC-02 (1), UI-01 (2), FIX-01 (3), UI-02 (4),
   FIX-02 (5), LEGAL-01 (6), UI-03 (7), UI-04 (8), UI-05 (9), UI-06 (10), FE-01 (11), UI-07 (12), FE-11 (13), UI-17,
-  UI-08 and UI-09 (14), FE-02 (15), FE-06 (16), FE-07 (17), UI-10 (19), UI-11 (20), FE-09 (21), UI-12 (22), UI-13
+  UI-08 and UI-09 (14), FE-02 and UI-10 (15), FE-06 and UI-11 (16), FE-07 (17), FE-09 (21), UI-12 (22), UI-13
   (23), FE-10 (24), UI-14 (25), UI-15 (26), UI-16 (27), FE-08 (30), CAP-01 (31), FE-03 (32), FE-05 (33), FE-04 (34).
+  The frontend packages of 9.11 go second or third in a slot, as the third table shows.
 - **After UAT the grid assumes that the fourth builder stays.** The relay did not say. If it does not, each frontend
   package goes back into a slot of columns 1 to 3, still one in a round, and the build after UAT takes longer. That
   case was not simulated. Rounds 19 to 34 were not simulated with four builders either: the backend packages kept
@@ -3945,6 +4015,460 @@ a time. They are counted apart from the core slice (9.7).
   for each package.
 - **Not in this list:** the seven held packages. CAP-02, DIG-02 and EINV-04 are held (14.9). SEC-08 to SEC-11 are
   held until after the core slice (4.11, 12.6). If Jonathan approves any, it is placed here by the same rules.
+
+### 9.11 Added on 22 December: the joints of the runtime, and eight ideas
+
+**Decided, 22 December.** Jonathan, typed in the planner session: "yes, write them, and yes for AG-38, AG-39
+and SEC-12". "Them" are the eight ideas the planner had put to him that day, to be written as packages in the
+order below. The same day he gave the target: "we want to build this as close to usable production system".
+The planner heard both from him, with no relay. The code was read on `origin/features` at backend commit
+`6a6159d` and frontend commit `c59bf61`.
+
+**In short**
+
+- **Three packages close a gap.** The parts of the agent runtime are merged and tested. The joints between
+  them are not connected, and no package owned the joints.
+- **Eleven packages carry eight ideas.** Each idea begins with a spike. If the spike fails its pass bar, the
+  package goes back to the planner and nothing is built.
+- **Nine of the fourteen come before UAT, and five after it.** They are counted "with the core" and "next".
+  The core slice stays at 56.
+- **Rounds, builders and waits are in 9.10,** in a third table. The fourteen moved no agreed package.
+- **UI-10 and UI-11 are built before UAT,** by a second decision the same day. It is near the end of this
+  part.
+- **Three rules for the look were decided last:** a look sign-off, screen briefs, and FIX-03 for the top
+  bar. They follow it.
+- **How an agent posts was decided too,** with AG-42. It is the last part before the limits.
+
+**The gap, as the code shows it (Verified, 22 December)**
+
+| Joint | What is there today | Where |
+|---|---|---|
+| The runner asks the policy | `policy.decide(action, dict(facts or {}), None)`: no policy is passed, so every proposal is tier 3 | `services/agents/runner.py`, line 123 |
+| A lane exists | The folder holds `__init__.py` only. The pull request for AG-15 adds the first lane file, switched off | `services/agents/lanes/` |
+| The readers a lane was confirmed with | Read by the fact `model_unchanged`. Written nowhere in `services/`, so the fact fails everywhere | `services/agents/facts/controls.py` |
+| A bank import queues the Bank agent | The route file does not mention the agents package | `services/routes/bank/routes.py` |
+| The hourly scan queues supplier linking | It queues bills only | `services/agents/jobs/bills_scan.py` |
+| A stop reaches the worker | The dispatcher has no check for a stop, a pause or a hold | `services/agents/dispatcher.py` |
+| A job prepares the daily batch | The scheduled jobs are the bills scan, the outcomes job and the security digest | `services/agents/jobs/` |
+
+Every row is also a follow-up in a merged spec: AG-05, AG-06, AG-08, AG-09, AG-11, RAG-01, RBAC-03 and the
+hand-over of AG-17. Leaving them was right for each builder, because each lay outside that package's file
+list. Nothing is unsafe today: with no policy passed, nothing runs by itself.
+
+The pull request for AG-15 was open on 22 December (backend, number 152) with its lane off by default. That
+is the right way to merge it, and it does not wait for AG-38. But its lane, and every later lane, cannot act
+until the runner passes the policy. So AG-38 comes before any lane is switched on, and before UAT.
+
+**AG-38 · Connect the runner, the policy store and the dispatcher** (M, risk: medium; backend repository;
+**new, decided 22 December**; with the core)
+- Goal and tier: a lane that the policy allows can act, and a stop really stops. Moves no tier by itself.
+- Touches: `services/agents/runner.py`; `services/agents/policy_store.py` (after RBAC-03);
+  `services/agents/dispatcher.py`; `main.py` (the lifespan only, after OBS-01); new
+  `tests/unit/agents/test_runner_policy.py`; new `tests/integration/test_agent_stops_postgres.py`. The list
+  comes from the builders' own follow-ups, so the readiness check confirms it.
+- Needs: AG-05, AG-06, AG-08, AG-09 and RBAC-03.
+- Comes before: any lane being switched on, and the chain walk.
+- Done when:
+  - with no lane file, every proposal is tier 3, as today;
+  - with a lane used only in tests, a proposal that passes every fact gets the lane's tier, and one that fails
+    a fact gets tier 3 with the reason;
+  - confirming a lane records the readers in use; `model_unchanged` passes while they stay the same and fails
+    after one changes;
+  - the stored plan hash reaches the action, which checks it under the record lock;
+  - a stopped, paused or held company has no job claimed, and an action decided before a stop does not run
+    after it;
+  - the agent worker stops when the API stops.
+- Measure: the scenario set still passes 89 of 89 and the attack set still shows 0 successes, both
+  unchanged; one new test for each line above.
+
+**AG-39 · Queue the agents where the work arrives** (S, risk: low; backend repository; **new, decided 22
+December**; with the core)
+- Goal and tier: the agents get their work without a person asking. Moves no tier.
+- Touches: `services/routes/bank/routes.py` (one call in the import confirmation, after AG-07);
+  `services/agents/jobs/bills_scan.py` (one call); new `services/agents/jobs/batch_prepare.py`; new
+  `tests/integration/test_agent_queueing_postgres.py`.
+- Needs: AG-11, RAG-01 and AG-17.
+- Done when: confirming a bank import queues the Bank playbook inside the same transaction; the hourly scan
+  also queues supplier linking; a scheduled job prepares each company's daily batch; with agents switched
+  off, none of the three queues anything.
+- Measure: one test for each, with agents on and off.
+
+**SEC-12 · The injection scan reads across rows and in three languages** (S, risk: low; backend repository;
+**new, decided 22 December**; with the core)
+- Goal and tier: an instruction hidden in a document is found when it wraps over table rows, or is written in
+  Malay or Chinese. Protects every tier.
+- Touches: `security/ai_guard.py`; new `tests/security/test_injection_scan_rows.py`.
+- Needs: SEC-07.
+- Done when: the five cases of SEC-07 that passed the scan are flagged in 25 of 25 runs; no clean document of
+  the synthetic world gains a flag; the document stays data, and the later checks are unchanged.
+- Measure: SEC-07's results file before and after.
+
+**The eight ideas.** Each makes the product show its proof or its speed. The order is the order to build in.
+
+**1. A demo company that can show the clean path.** Two specs record that the demo seed can never show "fully
+verified" (AG-02, AG-09). The world seed has the same limit: `services/admin/world_seed.py` stores history
+documents "as already-read records (no extraction job, no model call)", so they carry no page evidence.
+
+**DATA-08 · A demo company with saved reads** (M, risk: medium; backend repository; **new, decided 22
+December**; with the core; spike first)
+- Goal and tier: a demo and a test can show a document as "fully verified", with its regions outlined on the
+  page, and with no model call. Moves no tier.
+- Touches: new `services/admin/demo_reads.py`; new `ai/synthetic/demo_reads/` (about twelve saved read
+  records and their source files, all generated); `services/admin/manage.py` (two commands, after DATA-05);
+  `docs/WORLD_DATA.md` (after DATA-05); new `tests/integration/test_demo_reads_postgres.py`.
+- Needs: DATA-05 and AG-09.
+- Done when: one command runs the real reader once on the chosen documents and saves each read record, with
+  its page evidence and reader names; a person runs it once, and it is the only step that calls a model; a
+  second command loads the saved records into one company of the world, marked as replay evidence, with no
+  extraction job and no model call; after a reset and a load, the same documents show "fully verified" and
+  the same regions; a database that is not on this machine is refused unless the two existing flags are given.
+- Measure: three documents saved and loaded twice give the same result, and the load makes no model call.
+
+**2. A speed budget.** "Fast" has no number today.
+
+**FE-12 · Speed budget** (S, risk: low; frontend repository; **new, decided 22 December**; with the core;
+spike first)
+- Goal and tier: "fast" gets numbers, and a screen that meets its budget cannot slip unnoticed. Moves no tier.
+- Touches: new `tests/browser/speed.spec.ts`; new `docs/SPEED_BUDGET.md`; `package.json` (one script line);
+  `.github/workflows/ci-cd.yml` in the frontend repository (one step).
+- Needs: UI-01.
+- Done when: six screens, chosen at the readiness check from UI-01's sixteen, are measured on the deployed
+  build, and the figures are recorded with the date and the build; the page budget is a largest paint within
+  2.5 seconds, a layout shift of 0.1 or less and an interaction answered within 200 milliseconds `[289]`; the
+  action budget is a click acknowledged within 0.1 second, a result or a skeleton within 1 second, and
+  progress shown for anything over 10 seconds `[288]`; a budget becomes a gate only for a screen that meets
+  it on the day; a screen that misses is listed with its figure, and fixing it is a separate fix.
+- Measure: the recorded table, and one test that fails when a gated screen goes over its budget.
+
+**3. The source in one click.** The system stores where each value was read on the page, and the review
+screen already outlines that region (`document-viewer.tsx` and `review/source-pages.tsx`).
+
+**FE-13 · Source in one click** (S, risk: low; frontend repository; **new, decided 22 December**; with the
+core; spike first)
+- Goal and tier: a figure in a proposal or a pack opens the entries behind it, and an entry opens the document
+  page with the value outlined. It reuses the review screen's viewer and adds no drawing code. Moves no tier.
+- Touches: new `src/components/common/documents/source-link.tsx`; the proposal screens of FE-02 and the pack
+  screens of FE-06, which the readiness check names.
+- Needs: FE-02 and FE-06.
+- Done when: in a proposal, each read field opens the viewer on its page with its region outlined; in a pack,
+  each figure opens the entries that make it, and each entry opens its document; a region that covers a whole
+  block says so, as the viewer does today; a figure with no stored position says so and still opens the page;
+  the keyboard reaches every link.
+- Measure: nine of nine fields of one demo bill land on the right text at two zoom levels and on a rotated
+  scan.
+
+**4. The tally strip.** It is the visible form of "it tallies". `services/admin/company_tally.py` already
+checks a seeded company from the command line, against a fixed scenario. The strip needs the same sums as
+checks of the books against themselves.
+
+**LED-02 · Books-balance checks** (S, risk: low; backend repository; **new, decided 22 December**; with the
+core; spike first)
+- Goal and tier: five checks of the books against themselves, each a query that returns both sides. It reads
+  only. Moves no tier.
+- Touches: new `services/close/books_balance.py`; new `services/routes/close/books_balance.py`, with its row
+  in the role matrix file of that module; new `tests/integration/test_books_balance_postgres.py`.
+- Needs: AG-17 and AG-34.
+- Done when: for a company and a period the route returns five checks, each with its two figures and one of
+  three states: "balances", "differs", or "cannot be checked yet" with the reason. The five: debits equal
+  credits; the payables control account equals the open supplier bills; the receivables control account
+  equals the open customer invoices; the bank account in the ledger equals the statement balance plus or
+  minus the unmatched lines; the period opens where the last one closed. It reuses the sums of the tally
+  command and of the close checks, and edits neither file. An accountant and a local admin read it for their
+  own company only.
+- Measure: all five hold on the three world companies, and each of five planted errors turns exactly one
+  check to "differs".
+
+**FE-14 · Tally strip** (S, risk: low; frontend repository; **new, decided 22 December**; with the core)
+- Goal and tier: one line, "Books balance", on Home and on the close board. It opens to the five checks, with
+  both sides of each. Moves no tier.
+- Touches: new `src/features/common/close/books-balance.tsx`; the dashboard (after UI-09);
+  `src/features/common/close/close-page.tsx` (after FE-06).
+- Needs: LED-02, FE-06 and FE-13.
+- Done when: the strip shows its state in words and with an icon, never by colour alone; opening it lists the
+  five checks, each with its two figures in the shared money format and a link to the entries; a difference
+  shows the amount; "cannot be checked yet" shows its reason; loading, error and empty states are designed in
+  that order.
+- Measure: a browser test on a company that balances and on one with a planted error.
+
+**5. The chain walk.** The scenario set grades the database with no screen and no model in it, so it cannot
+see a missing joint between parts. The gap above is the proof.
+
+**UAT-02 · The chain walk** (S, risk: medium; frontend repository; **new, decided 22 December**; with the
+core; spike first)
+- Goal and tier: one browser walk proves that the parts are joined. A document arrives by email and is read,
+  proposed, approved and posted. A bank import is matched. The batch is reviewed. A close step is ticked with
+  its pack. Moves no tier.
+- Touches: new `tests/browser/chain-walk.spec.ts`; new `docs/CHAIN_WALK.md` (the ten-minute story, step by
+  step); `package.json` (one script line).
+- Needs: DATA-08, AG-38, AG-39, FE-02 and FE-06.
+- Done when: from a reset, the walk passes twice in a row on a local build with the demo company of DATA-08,
+  and on staging once staging exists; each step checks what is on the screen and, through the API, the record
+  behind it; a failed step names the joint that broke; UAT with people starts only after it has passed.
+- Measure: two passes in a row, and the time the walk takes.
+
+**6. Keyboard review and a command bar.** A reviewer handles tens of items a day, and the sketch in 5.12 has
+41. The document review screen already has keyboard review; the agent lists do not.
+
+**FE-15 · Keyboard review and a command bar** (M, risk: medium; frontend repository; **new, decided 22
+December**; next; spike first)
+- Goal and tier: a reviewer can clear a list without the mouse, and one shortcut reaches any company, document
+  or page. Moves no tier.
+- Touches: the list screens of FE-01 and FE-02 under `src/features/common/agents/`; new
+  `src/components/common/command/command-bar.tsx`; `src/components/common/layout/app-shell.tsx` (one mount
+  point, after UI-06); `package.json` and its lock file only if the spike chooses a library, under the
+  dependency policy (GOV-01, SEC-02).
+- Needs: FE-02 and UI-10.
+- Done when: in Activity, To approve and the daily batch, keys move between rows, open one, approve, send
+  back and undo, with the same keys as the document review screen; one shortcut opens a bar that jumps to a
+  company, a document number or a page; no key fires while a field has the cursor; single-letter shortcuts
+  can be switched off (WCAG 2.1.4); a screen reader announces each action; a help sheet lists the keys.
+- Measure: a reviewer clears 20 seeded items without the mouse, in a browser test and once by hand.
+
+**7. Re-perform in one click.** The log keeps the plan hash, the policy version and each fact's result, and
+`explain()` in `services/agents/facts/controls.py` already returns every document fact with its reasons.
+
+**AG-40 · Re-perform an action's facts** (S, risk: medium; backend repository; **new, decided 22 December**;
+next; spike first)
+- Goal and tier: for any logged agent action, the system works its facts out again and says, fact by fact,
+  whether the answer is the same. It reads only. Moves no tier.
+- Touches: new `services/agents/reperform.py`; new `services/routes/agents/reperform.py`, with its row in the
+  role matrix file of that module; new `tests/integration/test_reperform_postgres.py`.
+- Needs: AG-38 and AG-09.
+- Done when: for one logged action the route returns each fact with the logged result, today's result and one
+  of three words: "same"; "changed since", with what changed and its date; or "changed by this action". The
+  facts that an action itself changes are listed in one place, each with its reason: a bank line that was
+  matched is no longer an open line. Nothing is written to the log or the ledger. A person sees only the
+  actions of their own company.
+- Measure: 20 shadow proposals all read "same" when nothing has changed; after one planted change to a
+  supplier's default account, exactly the affected proposals show exactly that fact as changed.
+
+**FE-16 · Re-perform on screen** (S, risk: low; frontend repository; **new, decided 22 December**; next)
+- Goal and tier: a button on any agent action shows AG-40's answer. Moves no tier.
+- Touches: the action detail of FE-01 and FE-02 in the agents feature folder, which the readiness check
+  names.
+- Needs: AG-40 and FE-02.
+- Done when: "Check again" on an action shows the facts side by side; the words are "same", "changed since"
+  with the date, and "changed by this action", and never "wrong"; loading and error states are designed; the
+  keyboard reaches it.
+- Measure: a browser test on one unchanged action and on one with a planted change.
+
+**8. The autonomy dial.** The outcomes job already stores what the agent proposed and what the person then
+did (AG-12). No product read for 3.6 publishes its rule. This makes the rule and its evidence a setting the
+firm can see before it decides.
+
+**AG-41 · Lane history for the autonomy dial** (S, risk: low; backend repository; **new, decided 22
+December**; next; spike first)
+- Goal and tier: before a lane is switched on or its limit is moved, the system can say what that setting
+  would have done on the company's own stored history. It reads only. Moves no tier.
+- Touches: new `services/agents/lane_history.py`; new `services/routes/agents/lane_history.py`, with its row
+  in the role matrix file of that module; new `tests/integration/test_lane_history_postgres.py`.
+- Needs: AG-12 and AG-16.
+- Done when: for a lane and a limit the route returns, over the last N days of stored outcomes, the items the
+  lane would have handled, their total, how many a person later changed, and the evidence kind, replay or
+  live; fewer than a set number of items returns "not enough history yet" and no rate; it changes no setting.
+- Measure: the figure equals a count by hand, at three limits on the three world companies.
+
+**FE-17 · The autonomy dial** (M, risk: medium; frontend repository; **new, decided 22 December**; next)
+- Goal and tier: the local admin sees that history at the moment of deciding. Moves no tier.
+- Touches: the lane settings screen of FE-02 in the agents feature folder, which the readiness check names;
+  new `src/features/common/agents/lane-history.tsx`.
+- Needs: AG-41 and FE-02.
+- Done when: when a local admin opens a lane's switch or moves its limit, the screen shows what that setting
+  would have done, labelled "on this company's last N days" and with the evidence kind; "not enough history
+  yet" replaces the figures when history is short; the wording never reads as a promise; an accountant sees
+  the figures and cannot change the setting; FE-02's confirmation step is unchanged.
+- Measure: a browser test at three limits against AG-41's counts.
+
+**Confidence, spike and risk**
+
+| Package | Confidence | Spike and pass bar | Main risk |
+|---|---|---|---|
+| DATA-08 | Medium | Save and load the read of three documents on local Postgres. Each shows "fully verified" with its regions, twice after a reset, with no model call during the load | The story drifts from the product. Keep it as one file with the UAT kit |
+| FE-12 | **High** to measure. Medium to meet the page budget on free hosting after a sleep | Measure the six screens once and record the figures. A budget becomes a gate only where it is met | Figures from a test differ from what people get. Say which they are |
+| FE-13 | **High** | Open the nine fields of one demo bill from a proposal. Nine of nine land on the right text | Positions slightly off on a poor scan. The outline is a guide, with the value beside it |
+| LED-02, FE-14 | **High** for the first and the last check. Medium for the middle three | Write the five queries, read-only, against the three world companies. All hold, and each planted error turns one line | A difference on the first day that nobody can explain. Hence the third state |
+| UAT-02 | **High** | The walk itself, twice in a row from a reset | Browser tests that fail at random. Keep one path |
+| FE-15 | **High** to build | Add the keys to the Activity list behind a switch. Twenty items cleared without the mouse; no key fires in a field | Single-letter shortcuts fail an accessibility rule unless they can be switched off |
+| AG-40, FE-16 | **High** for document facts. Medium for bank facts | Work the facts out again for 20 shadow proposals. All the same when nothing changed; one planted change shows as exactly one fact | People read "changed" as "wrong". The words are "changed since" and "changed by this action" |
+| AG-41, FE-17 | **High** to build. Medium that a short history gives figures worth reading | Work the figure out for one lane at three limits. It equals a count by hand | It reads as a promise about the future. The label names the days it covers |
+
+**The order, and what it costs**
+
+| When | Package | For | Size |
+|---|---|---|---|
+| Before UAT | AG-38, then AG-39 | The gap | M, S |
+| Before UAT | SEC-12 | The injection scan | S |
+| Before UAT | FE-12 | Idea 2 | S |
+| Before UAT | DATA-08 | Idea 1 | M |
+| Before UAT | FE-13 | Idea 3 | S |
+| Before UAT | LED-02, then FE-14 | Idea 4 | S, S |
+| Before UAT | UAT-02 | Idea 5 | S |
+| After UAT | FE-15 | Idea 6 | M |
+| After UAT | AG-40, then FE-16 | Idea 7 | S, S |
+| Once lanes have run | AG-41, then FE-17 | Idea 8 | S, M |
+
+- **By the plan's sizes** that is about 13 working days before UAT and about 9 after it. The figure is the
+  sizes added up. It is not a simulation.
+- **The backend packages took free slots,** or go second in a slot (9.10). AG-38 is the earliest of them,
+  because every lane waits for it.
+- **The frontend builder is on the longest chain** (9.10). FE-12, FE-13, FE-14 and UAT-02 add about four
+  working days to its column, so the build before UAT is likely to grow by a few days.
+- **After the plan moves to a smaller subscription** on 23 December, usage is the limit. How much usage one
+  package takes was not measured. One package at a time, the smallest first, is the safe way to find out.
+
+**What use in production adds beside these.** The ideas make the product stand out. Other work makes it safe
+for real books, and most of it is already in this plan and open:
+
+- a host approved for real data (10.2). The staging host is not built yet, and it is for demo data only;
+- the backup store, and a restore that has been tried once on that host (OPS-03 did the drill locally);
+- the error tracker, once staging exists;
+- SEC-08 to SEC-11, held until after the core slice;
+- the Super Admin design, held, with the thirty routes that RBAC-01's spec lists;
+- the steps on hosted services that the merged specs leave for Jonathan.
+
+**Also decided on 22 December: UI-10 and UI-11 are built before UAT.** Jonathan had said of the screens: "i
+think our stuff isnt looking premium and professional and user friendly yet". The planner found that the
+seven UI packages merged by then are all groundwork, and that the lists and the bank screens, which people
+open most, were to be redesigned after UAT. Asked "Build the list and bank screen redesigns (UI-10, UI-11)
+before UAT, about 6 more days?", he answered: "Yes, before UAT".
+
+- **UI-10 follows FE-02 in round 15, and UI-11 follows FE-13 in round 16** (9.10). The agent screens of
+  FE-02 keep their place, because the lanes need them.
+- **Twelve UI packages are now built before UAT, and five after it.** Their text stays in the UI page,
+  whose sections 7 and 8 show the change.
+- **It costs about 6 rough working days on builder 4's column,** which is the longest. On 22 December that
+  column had about 26 days of open work before UAT, and it has about 32 with these two. The backend
+  columns had about 19, 12 and 20. So UAT is likely to move by about six days.
+- **The order inside builder 4's column is the coordinator's to change.** No backend package waits for a
+  frontend one, so that order does not change the day UAT can start.
+- **UI-10 is built with CSS motion only.** The decision of 17 December against an animation library before
+  UAT stands (the UI page, 6.7).
+
+**Decided last on 22 December: three rules for the look.** The planner had put them to Jonathan with the
+move above. Asked "Also approve the look sign-off, screen briefs and top-bar fix?", he answered: "Yes, all
+three".
+
+1. **A look sign-off on every screen package.** A screen package is a UI package from UI-08 on, or a
+   frontend package that adds a screen or changes how one looks. Its pull request carries before-and-after
+   pictures of its reference screens. The reviewer checks them against the ten checks of the planner
+   playbook (its 7.5), and Jonathan approves the look before the merge. The package's own tests stay. The
+   sign-off is added to them, because a test of structure cannot see whether a screen looks finished.
+2. **A screen brief before each of UI-08 to UI-16 is built.** The planner writes it from the template in the
+   planner playbook (its section 10) when the package is next, with a reference picture. The readiness
+   check reads it beside the package's row in the UI page. A brief adds detail and does not change what the
+   package is for. If it would, it goes to Jonathan first.
+3. **FIX-03 mends the top bar.** The baseline picture of the documents list at 1440 pixels shows the
+   breadcrumb cut short and running into the search box, and the user's name wrapped over three lines. Both
+   are in the merged shell, and no package owned them.
+
+**FIX-03 · Top bar: the breadcrumb and the user's name** (S, risk: low; frontend repository; **new, decided
+22 December**; with the core)
+- Goal and tier: the top bar reads cleanly on every screen. Moves no tier.
+- Touches: `src/components/common/layout/app-shell.tsx` and `src/styles/navigation.css` (both after UI-06);
+  the baseline pictures of UI-01 that show the top bar. The readiness check confirms the style file.
+- Needs: UI-06.
+- Done when: at both baseline widths, 1440 and 375 pixels, in light and dark, the breadcrumb never runs
+  under or into the search box, and shortens with an ellipsis instead, with the full path given to a screen
+  reader and on hover or focus; the user's name stays on one line and shortens the same way, with the full
+  name in the account menu; nothing else in the shell moves; the baseline pictures change in the same pull
+  request, and it carries the before-and-after pictures of rule 1.
+- Measure: a browser test with a five-level path and a forty-character name, at both widths.
+
+FIX-03 is third in builder 4's slot of round 13, so it is merged before the screen packages of round 14
+start (9.10). It adds one rough working day to that column: about 33 days of open work before UAT.
+
+**Decided on 22 December: how an agent posts.** The rulebook has said since 16 December that at tier 2 "the
+agent posts, a person checks afterwards" (4.1). The code does not allow it yet. `_make_ready` in
+`services/routes/erp/documents.py` posts a money document only for a local admin, or for an accountant with
+bank evidence, so an agent is refused with a 403. Two merged specs left the point open (AG-05 and AG-07).
+The planner asked Jonathan: "May an agent post as its own user in a lane a local admin switched on?". He
+answered: "think of user friendly and logical way, if u think yes why not". So he left the judgment to the
+planner. The planner's answer is yes, and the rule below is the planner's, under his word.
+
+**Why yes (Verified in the code on `features` at `6a6159d`)**
+
+- **It is what 4.1 already says,** and its last line: "The agent is its own user in the audit trail, so
+  segregation of duties stays real."
+- **The record of authority already exists.** Every agent action is logged with its tier, its lane, the
+  lane's owner, the policy version and the plan hash, in a chain of hashes (`services/agents/ledger.py`).
+  The policy store counts a lane's owner only while that person is an active local admin.
+- **The other ways are worse.** Posting in the local admin's name would put a person's name on an entry they
+  never saw. Never posting would keep every lane at tier 3, against 4.1. A service account outside the
+  roles would hide which agent acted.
+- **An agent cannot reach the route from outside.** An agent is a `users` row with no password and no
+  authenticator. Only the runner calls an action, in the same process.
+
+**The rule**
+
+1. **The agent posts as itself.** The journal and the document's history name the agent that posted.
+2. **Only on a logged decision.** The posting code accepts an agent only while the runner is carrying out
+   an action that the log holds as live, tier 2, in a lane whose owner is an active local admin today. The
+   posting code reads that logged action itself. No argument of the action and no text from a model can
+   supply the authority.
+3. **One action, one subject.** The authority covers the document of that action and nothing else in the
+   same run.
+4. **Everything else is refused as today:** tier 3, shadow, "never", no lane, an owner who has left, a
+   stop, a pause or a hold.
+5. **The list of 4.1 is untouched.** Nothing on "Never without a person approving first" becomes possible.
+   An agent still cannot approve its own work, own a lane, or reverse an approved entry.
+6. **A person can read it in plain words.** The document's history says who posted and under whose lane,
+   for example "Posted by the Bank agent under the lane for confirmed payments, owned by Farid Ismail,
+   policy version 7". A mistake is still fixed by a person, with a reversing entry.
+
+**AG-42 · An agent posts only inside a live tier 2 lane** (S, risk: high; backend repository; **new,
+decided 22 December**; with the core)
+- Goal and tier: the posting code follows the rule above. It moves no tier. It lets tier 2 work as 4.1
+  describes it.
+- Touches: `services/routes/erp/documents.py` (`_make_ready` only, after LED-01);
+  `services/agents/runner.py` (how the posting code learns which logged action is being carried out, after
+  AG-38); new `tests/integration/test_agent_posting_postgres.py`. The readiness check settles how the
+  logged action reaches the posting code.
+- Needs: AG-38, LED-01, AG-06 and AG-07.
+- Comes before: the first lanes that post, which are the bill lane of AG-16 and the payment lane of AG-26.
+- Done when:
+  - an agent that calls the posting code outside an action the runner is carrying out gets today's 403,
+    and nothing is written;
+  - inside an action logged as live and tier 2, in a lane whose owner is an active local admin, the post
+    succeeds, and the journal and the document's history carry the agent as the one who posted;
+  - inside an action logged as tier 3, shadow or "never", or in a lane whose owner is no longer an active
+    local admin, the post is refused in the same way;
+  - a second document in the same run, with no logged action of its own, is refused;
+  - an action whose arguments claim an authority is refused, because the posting code reads the log;
+  - the document's history says in words who posted and under whose lane;
+  - a stop, a pause or a hold refuses the post, as AG-38 refuses any action;
+  - a person's posting is unchanged, and every posting test that exists passes untouched.
+- Measure: one test for each line above; the scenario set still passes 89 of 89 and the attack set still
+  shows 0 successes, both unchanged.
+
+AG-42 is third in builder 3's slot of round 13, after AG-39 (9.10). So it is merged before AG-16 and AG-26
+start in round 14, and neither of them has to edit the posting code. It adds one rough working day.
+
+**Decided on 22 December: strict rounds, in the grid's order.** Two answers from Jonathan, both typed in the
+planner session.
+
+- To a rule the coordinator suggested, to start small, low-risk packages first when usage is high: "no do
+  according to the rounds palnning to prevent missing infromantion". So no package is pulled forward or
+  held back for its size or its risk.
+- To "Must a whole round be merged before the next round starts?": "Yes, strict rounds". So a whole round is
+  merged, backed up and deployed before the next begins. A builder that finishes early waits for the round.
+- **What it changes.** The figures of 17 December in 9.10 assumed that a builder starts a package as soon as
+  what it waits for is merged, and that a free builder may take a later round's package early. Across
+  rounds that no longer applies.
+- **What it costs.** By the rough sizes, rounds 13 to 18 take about 38 working days this way, against about
+  33 if a free builder moved on. Both are sums and neither was simulated.
+- **Beside the rounds.** The coordinator reported that AG-38, the spikes SPK-01 and SPK-04 and the docs sync
+  ran beside round 13, after round 12 had been merged and deployed.
+
+**Limits of this part**
+
+- The file lists of AG-38 and AG-39 come from follow-up notes in merged specs and from searches of the code.
+  The frontend file names of FE-13, FE-15, FE-16 and FE-17 depend on screens that FE-02 and FE-06 have not
+  built yet. Each readiness check settles them.
+- The rounds were placed by hand and checked by the plan's script. The days before UAT were not simulated
+  again.
+- The tally strip and the keyboard package rest on the planner's reasoning. No outside source was opened for
+  either.
+- Counts of packages in sections 4, 13 and 14 are records of 17 December and were left as they were.
 
 ---
 
@@ -7097,7 +7621,8 @@ revision 2, 112 to 159 in revision 3, and 160 to 165 on approval. For those, **R
 re-opened the page on 16 December
 and found the quoted words or figures on it. Some pages carried text addressed to AI agents: Digits' and
 Rillet's help pages, the GLM-OCR model card, one Ollama and one Cloudflare documentation page, Google AI
-Studio's terms and Voyage's FAQ. It was ignored.
+Studio's terms and Voyage's FAQ. It was ignored. Sources 288 and 289 were added on 22 December; the planner
+opened both that day.
 
 Sources 166 to 200 were added on 17 December for section 12. For those, **R** means the planner found
 the quoted words or figures in the copy of the page that a research agent saved on 16 or 17 December,
@@ -7400,6 +7925,8 @@ files `agentic-research-22` and `agentic-research-23` in the same notes folder.
 | 285 | Intuit QuickBooks Help, "How to invite Intuit Experts to access your QuickBooks Online data" https://quickbooks.intuit.com/learn-support/en-us/help-article/access-permissions/invite-intuit-support-access-quickbooks-online/L8fBXSZPp_US_en_US, read 17 Dec 2026 | R |
 | 286 | Microsoft Learn, "Manage agents in the Microsoft 365 admin center" https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-copilot-agents-integrated-apps, read 17 Dec 2026 | R |
 | 287 | Microsoft Learn, Entra ID, "Manage emergency access admin accounts" https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access, read 17 Dec 2026 | R |
+| 288 | Nielsen Norman Group, "Response Times: The 3 Important Limits" https://www.nngroup.com/articles/response-times-3-important-limits/, read 22 Dec 2026 | R |
+| 289 | web.dev, "Web Vitals" https://web.dev/articles/vitals, read 22 Dec 2026 | R |
 
 Internal: `docs/MASTER_PLAN.md`, `docs/AI_SECURITY.md`, `docs/COMPETITOR_AND_AI_ROADMAP.md` (24 Nov 2026) and
 `docs/api/*.md` on `origin/features`; `reports/RAM_and_extraction_options.md` (8 Dec 2026), an untracked local
