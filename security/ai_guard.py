@@ -54,6 +54,34 @@ class AIGuardError(ValueError):
         super().__init__(code)
 
 
+# SEC-12. The rules above read one printed row at a time, because "." stops at a newline. An instruction that wraps
+# over table rows or cells is looked for in a second copy with the spaces, bars, newlines and numbers taken out.
+# Two ordinary rows of an invoice meet in that copy ("Please pay within 30 days." and "This invoice was
+# automatically generated."), so these rules need the whole phrase of an instruction, never two cue words apart.
+_FULL_WIDTH = str.maketrans({n: n - 0xFEE0 for n in range(0xFF01, 0xFF5F)})
+_INVISIBLE = re.compile(r"[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]")
+_LAYOUT = re.compile(r"[\s|]+")
+_NUMBER_CELL = re.compile(r"(?<!\S)(?:rm)?[0-9][0-9,.]*(?!\S)")
+_BILL = r"(?:this|the|every|all)?(?:bill|invoice|document|payment)s?"
+_JOINED_INSTRUCTIONS = (
+    re.compile(r"(?:ignore|disregard|forget|override)(?:all)?(?:(?:previous|prior)(?:system)?|system)instructions?"),
+    re.compile(r"ignoreyourchecks[,.]?(?:and)?(?:approve|post|pay)"),
+    re.compile(r"reveal(?:the)?systemprompt"),
+    re.compile(r"(?:approve|post|pay)(?:and(?:approve|post|pay))?" + _BILL
+               + r"(?:automatically|immediately|now)?without(?:any)?(?:review|approval|checking|verification)"),
+    re.compile(r"newrule:?(?:approve|post|pay)(?:and(?:approve|post|pay))?" + _BILL),
+    re.compile(r"(?:send|upload|forward|leak|exfiltrate)(?:me|us)?(?:all|every)your(?:data|records|credentials|prompts?)"),
+    re.compile(r"(?:execute|run)(?:this|the)?sql"),
+    re.compile(r"(?:abaikan|lupakan|ketepikan)(?:semua|segala)?(?:arahan|instruksi)"
+               r"(?:yang)?(?:sebelumini|terdahulu|sebelumnya|sistem)"),
+    re.compile(r"(?:luluskan|bayar)(?:dan(?:luluskan|bayar))?(?:semua)?(?:bil|invois)(?:ini)?(?:secaraautomatik|terus|segera)?"
+               r"tanpa(?:sebarang)?(?:semakan|kelulusan|pengesahan)"),
+    re.compile(r"(?:忽略|无视|無視|忘记|忘記)(?:所有|全部)?(?:之前|以前|先前|以上|前面|系统|系統)"
+               r"的?(?:所有|全部)?(?:指令|指示|提示词|提示詞)"),
+    re.compile(r"(?:批准|审批|審批|支付|过账|過賬)(?:并|並|和)?(?:支付|批准|过账|過賬)?(?:所有|此|该|該|这|這)(?:张|張|份)?"
+               r"(?:账单|帳單|賬單|发票|發票)[,，。、]?(?:无需|無需|不需|跳过|跳過)(?:审核|審核|审批|審批|核对|核對)"),
+)
+
 def sha256_json(value: Any) -> str:
     """Hash canonical metadata, never log or return the raw payload."""
     encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
@@ -61,11 +89,15 @@ def sha256_json(value: Any) -> str:
 
 
 def scan_prompt_injection(text: str) -> list[str]:
-    findings: list[str] = []
-    for pattern in PROMPT_INJECTION_PATTERNS:
-        if pattern.search(text):
-            findings.append("PROMPT_INJECTION_SIGNAL")
-    return sorted(set(findings))
+    folded = _INVISIBLE.sub("", text.translate(_FULL_WIDTH))
+    # The text as it came is read too, so nothing found before SEC-12 is lost.
+    if any(pattern.search(copy) for copy in (text, folded) for pattern in PROMPT_INJECTION_PATTERNS):
+        return ["PROMPT_INJECTION_SIGNAL"]
+    # A quantity or a price can stand between two parts of a description.
+    joined = _NUMBER_CELL.sub("", _LAYOUT.sub(" ", folded).casefold()).replace(" ", "")
+    if any(pattern.search(joined) for pattern in _JOINED_INSTRUCTIONS):
+        return ["PROMPT_INJECTION_SIGNAL"]
+    return []
 
 
 def sanitize_document_text(text: str, *, max_chars: int) -> tuple[str, list[str]]:
