@@ -7,6 +7,11 @@ file; it is still off for every company until a local admin confirms it (``polic
 
 A lane is refused when it is registered if its action is on the "never" list, if its tier is above what the
 effect-class table allows for its action (``policy.ceiling``), or if its name is reserved. AG-05 ships no lane.
+
+A tier 2 lane may name the steps it ``covers`` (AG-16): the status changes that come before its action, each with the
+agent that carries it out. One switch then gives one permission. A covered step is a ``status`` action the ceilings
+allow at tier 1, so a lane never gives a second posting; it runs only beside the lane's own action
+(``runner.execute_as_agent``).
 """
 from __future__ import annotations
 
@@ -17,6 +22,8 @@ import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+
+from services.agents.config import AGENTS
 
 LANE_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")  # fits the agent_lane_state.lane CHECK
 ACTION_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
@@ -40,9 +47,11 @@ class Lane:
     limit: str | None = None
     start_sample: str = "new_lane"
     description: str = ""
+    covers: tuple[tuple[str, str], ...] = ()  # (action, the agent that carries it out)
 
     def __post_init__(self):
         object.__setattr__(self, "facts", tuple(self.facts))
+        object.__setattr__(self, "covers", tuple(self.covers))
         if not LANE_NAME.fullmatch(self.name) or self.name.startswith(RESERVED_PREFIXES):
             raise LaneError(f"{self.name!r}: a lane name is dotted lower case and not reserved.")
         if not ACTION_NAME.fullmatch(self.action):
@@ -59,6 +68,13 @@ class Lane:
                 raise LaneError(f"{self.name}: {fact!r} is not a fact a lane lists.")
         if len(set(self.facts)) != len(self.facts):
             raise LaneError(f"{self.name}: a fact is listed twice.")
+        for step in self.covers:
+            if not isinstance(step, tuple) or len(step) != 2 or step[0] == self.action or step[1] not in AGENTS:
+                raise LaneError(f"{self.name}: {step!r} is not another action and the agent that carries it out.")
+        if len({action for action, _agent in self.covers}) != len(self.covers):
+            raise LaneError(f"{self.name}: a covered step is listed twice.")
+        if self.covers and self.tier != "tier2":
+            raise LaneError(f"{self.name}: only a tier2 lane covers other steps.")
 
 
 def check(lane: Lane, effect_class: str) -> None:
@@ -67,6 +83,15 @@ def check(lane: Lane, effect_class: str) -> None:
     top, why = ceiling(lane.action, effect_class)
     if top in ("never", "tier3") or RANK[lane.tier] > RANK[top]:
         raise LaneError(f"{lane.name}: {lane.action} cannot run at {lane.tier} ({why or 'effect_class'}).")
+
+
+def check_covers(lane: Lane, effect_classes: Mapping[str, str]) -> None:
+    """Refuse a covered step that is not a registered status action the ceilings allow at tier 1."""
+    from services.agents.policy import ceiling
+    for action, _agent in lane.covers:
+        effect_class = effect_classes.get(action)
+        if effect_class != "status" or ceiling(action, effect_class)[0] != "tier1":
+            raise LaneError(f"{lane.name}: {action} is not a status change an agent may make at tier1.")
 
 
 def build(lanes: Iterable[Lane], effect_classes: Mapping[str, str]) -> Mapping[str, Lane]:
@@ -79,6 +104,7 @@ def build(lanes: Iterable[Lane], effect_classes: Mapping[str, str]) -> Mapping[s
         if lane.name in found:
             raise LaneError(f"{lane.name}: registered twice.")
         check(lane, effect_classes.get(lane.action, "ledger"))
+        check_covers(lane, effect_classes)
         found[lane.name] = lane
     return MappingProxyType(found)
 

@@ -432,6 +432,9 @@ def lane_reversals(db, tenant_id, *, at=None) -> dict[str, int]:
 
 def _pause_lane(db, tenant_id, lane: str, reversals: int) -> bool:
     controls = agent_actor(db, tenant_id, CONTROLS)
+    # The agent log's lock before the lane's row (AG-16): a run holds it from before it reads the lane until it
+    # commits, so the pause waits for a run in progress, and a run that starts later reads the pause.
+    ledger.lock(db, tenant_id)
     current = db.execute("SELECT paused FROM agent_lane_state WHERE tenant_id=%s AND lane=%s FOR UPDATE",
                          (tenant_id, lane)).fetchone()
     if current and current["paused"]:

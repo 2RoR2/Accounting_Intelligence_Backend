@@ -7,6 +7,7 @@ shipped lane is switched on. Waiting is read from ``pg_locks``, never guessed wi
 # ruff: noqa: F811  (the module's fixture is imported, and tests take it as a parameter of the same name)
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ import pytest
 
 from services.agents import dispatcher, lanes, policy, policy_store, runner
 from services.agents.jobs import outcomes
+from services.agents.registry import Registry, default_registry
 from services.routes.agents import platform_hold
 from tests.integration.test_agent_stops_postgres import (  # noqa: F401  (pytest fixture)
     JOB,
@@ -198,24 +200,45 @@ def cap_of_one_more(world):
 
 
 def test_two_workers_at_once_do_not_pass_the_daily_cap(world, cap_of_one_more):
-    """Both decide while the lane has room for one more; the second one to run is refused."""
+    """Both decide while the lane has room for one more; the second one to run is refused. Two proposals can only be
+    decided at once when the action has no plan: with one, the log's lock comes first (AG-16, the test below)."""
     company = world["a"]
+    memo = default_registry().action("memo.draft")
+    no_plan = Registry({"memo.draft": dataclasses.replace(memo, plan=None)}, dict(default_registry().facts))
     first_doc, second_doc = _document(world, company), _document(world, company)
     agent = company["agents"]["bills"]
     with world["connect"]() as one, world["connect"]() as two:
-        first = runner.propose(one, agent, "memo.draft", {"documentId": first_doc})  # holds the company's log lock
+        for db in (one, two):
+            db.execute("SELECT 1")  # in a transaction, as in a job: the log's lock is kept until it ends
+        first = runner.propose(one, agent, "memo.draft", {"documentId": first_doc}, registry=no_plan)  # holds the log
 
         def second():
-            row = runner.propose(two, agent, "memo.draft", {"documentId": second_doc})  # decided, waits for the log
+            row = runner.propose(two, agent, "memo.draft", {"documentId": second_doc},
+                                 registry=no_plan)  # decided, waits for the log
             assert row["tier"] == "tier1"
-            return runner.execute_as_agent(two, agent, row["id"])
+            return runner.execute_as_agent(two, agent, row["id"], registry=no_plan)
         with _beside(second) as out:
             _waits(world, two.info.backend_pid)
-            assert runner.execute_as_agent(one, agent, first["id"]).status == "executed"
+            assert runner.execute_as_agent(one, agent, first["id"], registry=no_plan).status == "executed"
             one.commit()
         two.rollback()
     assert isinstance(out.get("error"), runner.RunnerRefusal), out
     assert (out["error"].code, out["error"].why) == ("AGENT_ACTION_DAILY_CAP", "daily_items")
+
+
+def test_an_action_with_a_plan_waits_and_is_decided_after_the_cap_is_used(world, cap_of_one_more):
+    """AG-16: the proposal takes the log's lock before its plan, so the second one counts the first."""
+    company = world["a"]
+    first_doc, second_doc = _document(world, company), _document(world, company)
+    agent = company["agents"]["bills"]
+    with world["connect"]() as one, world["connect"]() as two:
+        first = runner.propose(one, agent, "memo.draft", {"documentId": first_doc})
+        with _beside(lambda: runner.propose(two, agent, "memo.draft", {"documentId": second_doc})) as out:
+            _waits(world, two.info.backend_pid)
+            assert runner.execute_as_agent(one, agent, first["id"]).status == "executed"
+            one.commit()
+        two.rollback()
+    assert out["result"]["tier"] == "tier3" and "failed:under_limit:daily_items" in out["result"]["reasons"], out
 
 
 def test_an_action_decided_within_the_cap_still_runs(world, cap_of_one_more):

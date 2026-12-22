@@ -173,11 +173,12 @@ def test_each_proposal_holds_the_chain_the_facts_and_the_journal(scanned):
         assert [step["step"] for step in proposal["steps"]] == ["submit", "approve", "post"]
         assert [step["action"] for step in proposal["steps"]] == [name for _step, name in bills.STEPS]
         assert row["tier"] == bills.chain_tier(proposal["steps"])
-        # bill.prepare (AG-28) is registered but off, and no other Bills lane exists: every step stays with a person.
+        # bill.prepare (AG-28) and bill.known_supplier (AG-16) are registered but off: every step stays with a person.
         assert all(step["tier"] == "tier3" and step["lane"] is None for step in proposal["steps"])
         assert proposal["steps"][0]["reasons"][:2] == ["lane:bill.prepare", "failed:lane_on:off"]
-        assert all(step["reasons"] == [policy.NO_LANE] for step in proposal["steps"][1:])
-        assert "acted" not in row["evidence"] and "notActed" not in row["evidence"]
+        assert proposal["steps"][1]["reasons"] == [policy.NO_LANE]  # the approval has no lane of its own
+        assert proposal["steps"][2]["reasons"][:2] == ["lane:bill.known_supplier", "failed:lane_on:off"]
+        assert not {"acted", "notActed", "notPosted"} & set(row["evidence"])
         assert not proposal["facts"]["lane_on"]["passed"] and not proposal["facts"]["under_limit"]["passed"]
         if "error" in proposal["journal"]:
             assert row["plan_hash"] is None
