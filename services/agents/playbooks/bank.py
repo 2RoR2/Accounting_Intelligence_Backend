@@ -1,19 +1,52 @@
-"""The Bank agent in shadow mode (plan 5.7, 8 phase 2; AG-11, docs/specs/AG-11.md).
+"""The Bank agent: shadow proposals for every open line (AG-11), and live matches inside a lane (AG-15).
 
-For each line of a confirmed statement that is still waiting to be matched, the agent stores one shadow proposal in
-the agent log (AG-03's ``agent_actions``, mode ``shadow``): every open record of the line's amount with its labels
-(``services/agents/facts/bank.py``), the record it would pick, and the tier, lane and reasons AG-05's ``decide()``
-gives under the company's policy now. No model runs, and nothing changes: no match is confirmed, no candidate is
-saved, no journal is written, and no one can run a shadow proposal: the runner refuses an agent's run and a person's
-approval or rejection of one (``AGENT_ACTION_SHADOW``).
+Plan 5.7 and 8, phase 2; docs/specs/AG-11.md and docs/specs/AG-15.md.
+
+For each line of a confirmed statement that is still waiting to be matched, the agent works out:
+- every open record of the line's amount, with its labels (``services/agents/facts/bank.py``);
+- the record it would pick;
+- the tier, lane and reasons AG-05's ``decide()`` gives under the company's policy now.
+
+No model runs. Then one of two things happens.
+
+**Shadow (AG-11), the default.** The agent stores one shadow proposal in the agent log (AG-03's ``agent_actions``,
+mode ``shadow``), and nothing changes:
+- no match is confirmed;
+- no candidate is saved;
+- no journal is written.
+
+No one can run a shadow proposal: the runner refuses an agent's run, and a person's approval or rejection, with
+``AGENT_ACTION_SHADOW``. The proposal is the action ``bank.confirm_match`` with the bank line as its subject. The
+agent's question is which record the line pays; a line with no clear record still gets its one proposal, with no
+record picked, at tier 3.
+
+**Live (AG-15).** The agent acts only when all of these hold:
+- ``decide()`` answers tier 1 or 2 through a lane registered for ``bank.confirm_match``, whichever lane that is
+  (``bank.match.reference`` today). A lane is live only after a local admin switches it on, and never while the
+  company is stopped or the Bank agent is paused;
+- the matching rules stored a candidate for the line and record, and it is still proposed;
+- the exact rule matches the pair when run again now;
+- the line's reconciliation period is not completed.
+
+Then the agent stores a live ``bank.confirm_match`` (the AG-07 action, with its plan and plan hash), and runs it
+through the runner as itself (``runner.execute_as_agent``). That checks again that the decision is a stored tier 1
+or 2 decision under a policy and a lane. It confirms the match, posts no journal, and writes the ``executed`` event
+in the same transaction.
+
+The match then shows in Activity (``GET /api/agents/actions``) with its undo: an accountant or local admin reverses it
+with a reason through the existing reverse-match decision (plan 5.10).
+
+If any of the playbook's own checks fails, or the runner refuses, the line gets its shadow proposal as before. The
+evidence of that proposal names the check (``notActed``).
 
 The dispatcher finds this playbook by folder (AG-08). ``queue()`` adds a job for one company; with ``AGENTS`` off it
 adds nothing, and ``run()`` returns before reading anything. A run covers every open line of the company that has no
-proposal yet, up to ``MAX_LINES_PER_RUN`` (the rest go to a follow-on job), so a job for one import also catches up
-on any line an earlier run missed. One proposal per line: a line that already has one is never proposed again.
+proposal yet, up to ``MAX_LINES_PER_RUN``; the rest go to a follow-on job, so a job for one import also catches up
+on any line an earlier run missed.
 
-The proposal is the action ``bank.confirm_match`` with the bank line as its subject: the agent's question is which
-record the line pays, and a line with no clear record still gets its one proposal (with no record picked, tier 3).
+One proposal per line, shadow or live. A line that already has one is never proposed again. So:
+- a match a person reverses is never confirmed again by the agent;
+- a line proposed in shadow before a lane went live stays with the person.
 """
 from __future__ import annotations
 
@@ -33,6 +66,13 @@ AGENT = "bank"
 ACTION = "bank.confirm_match"
 SUBJECT = "bank_transaction"
 MODE = "shadow"
+LIVE = "live"
+LIVE_SUBJECT = "reconciliation_candidate"  # the AG-07 action's own subject
+# Why a line the policy would let through was not acted on (the shadow proposal's evidence, ``notActed``).
+NO_STORED_CANDIDATE = "no_stored_candidate"
+CANDIDATE_NOT_PROPOSED = "candidate_not_proposed"
+EXACT_RULE_NOT_MET = "exact_rule_not_met"
+PERIOD_COMPLETED = "reconciliation_period_completed"
 MAX_LINES_PER_RUN = 200
 MAX_CANDIDATES = 20  # stored per proposal, best first; the count of all of them is stored too
 LOCK = "agent_bank_shadow:"
@@ -130,6 +170,78 @@ def _decide(db, tenant_id, action, inputs: dict, snapshot):
     return policy.decide(action, policy_store.gather_facts(db, tenant_id, action, inputs, snapshot), snapshot)
 
 
+# ------------------------------------------------------------------------------------------------ acting (AG-15)
+
+def runnable(decision) -> bool:
+    """The policy lets the agent act: tier 1 or 2, under a policy row, through a lane registered for this action.
+    Which lane does not matter here: a later match lane needs no code in this playbook."""
+    from services.agents import lanes, runner
+    if decision.tier not in runner.AGENT_RUNNABLE_TIERS or not decision.lane or not decision.policy:
+        return False
+    return any(lane.name == decision.lane for lane in lanes.for_action(ACTION))
+
+
+def not_ready(db, tenant_id, line, chosen: facts.Candidate | None) -> str | None:
+    """Why the agent cannot confirm this match now, or None. These are what every match lane needs, read again now:
+    the matching rules' own candidate (which the action confirms), still proposed; the exact rule matching the pair
+    when run now (a candidate a person added by hand, under any name, is never confirmed by the agent); and the
+    line's reconciliation period not completed (the database's own test, ``bank_period_completed``)."""
+    if chosen is None or chosen.candidate_id is None:
+        return NO_STORED_CANDIDATE
+    stored = db.execute("""SELECT status FROM reconciliation_candidates
+        WHERE id=%s AND tenant_id=%s AND bank_transaction_id=%s AND record_id=%s""",
+                        (chosen.candidate_id, tenant_id, line["id"], chosen.record_id)).fetchone()
+    if not stored or stored["status"] != "proposed":
+        return CANDIDATE_NOT_PROPOSED
+    # The AG-11 facts module's read-only run of the bank routes' exact rule (amount, currency, direction and
+    # reference: _eligible_records and _matching_records), for this one line, now.
+    if (str(line["id"]), chosen.record_id) not in facts._exact(db, tenant_id, [line]):
+        return EXACT_RULE_NOT_MET
+    if db.execute("SELECT bank_period_completed(%s, %s, %s) AS done",
+                  (tenant_id, line["import_id"], line["posted_date"])).fetchone()["done"]:
+        return PERIOD_COMPLETED
+    return None
+
+
+def act(db, actor, action, chosen: facts.Candidate, decision, evidence: dict, run_id):
+    """Store the live ``bank.confirm_match`` with its plan and run it as the agent. Returns the runner's outcome."""
+    from services.agents import runner
+    args = action.args.model_validate({"candidateId": chosen.candidate_id, "expectedRevision": chosen.revision})
+    proposal, plan_hash = action.plan(db, actor, args)
+    row = ledger.append_action(
+        db, actor, action=ACTION, effect_class=action.effect_class, tier=decision.tier, mode=LIVE,
+        subject=(action.subject_type or LIVE_SUBJECT, str(action.subject(args))),
+        arguments=ledger.canonical(args.model_dump(mode="json")), proposal=proposal, evidence=evidence,
+        lane=decision.lane, lane_owner_id=decision.lane_owner_id, reasons=decision.reasons, policy=decision.policy,
+        run_id=run_id, plan_hash=plan_hash)
+    return runner.execute_as_agent(db, actor, row["id"])
+
+
+def _try_to_act(db, tenant_id, actor, action, line, chosen, decision, proposal: dict, evidence: dict, run_id):
+    """Act on one line if the policy and the checks allow it. Returns (outcome or None, why not or None). A refusal
+    or an argument the action does not accept writes nothing (its savepoint rolls back)."""
+    from pydantic import ValidationError
+
+    from services.agents import runner
+    if not runnable(decision):
+        return None, None
+    why = not_ready(db, tenant_id, line, chosen)
+    if why is not None:
+        return None, why
+    live_evidence = {**evidence, "bankLine": proposal["bankLine"], "match": proposal["match"], "why": proposal["why"],
+                     "candidateCount": proposal["candidateCount"],
+                     "checks": {"storedCandidate": True, "exactRuleNow": True, "reconciliationPeriodOpen": True}}
+    try:
+        with db.transaction():
+            return act(db, actor, action, chosen, decision, live_evidence, run_id), None
+    except runner.RunnerRefusal as refused:
+        log.warning("BANK_AGENT_NOT_ACTED tenant=%s line=%s code=%s why=%s", tenant_id, line["id"], refused.code,
+                    refused.why)
+        return None, f"refused:{refused.code}"
+    except ValidationError:
+        return None, "refused:arguments"
+
+
 def process(tenant_id, *, job: dict | None = None, connect: Callable | None = None) -> dict:
     """One run for one company: one shadow proposal for each open line that has none yet. Returns the counts."""
     from services.agents.registry import default_registry
@@ -143,16 +255,25 @@ def process(tenant_id, *, job: dict | None = None, connect: Callable | None = No
             WHERE u.tenant_id=%s AND u.role='agent' AND u.agent_key=%s AND u.status='active'""",
                            (tenant_id, AGENT)).fetchone()
         if not actor:
-            return {"proposed": 0, "already": 0, "remaining": 0, "skipped": "no_company_agent"}
+            return {"proposed": 0, "already": 0, "remaining": 0, "confirmed": 0, "failed": 0, "skipped": "no_company_agent"}
         everyone = facts.open_lines(db, tenant_id)
-        done = {row["subject_id"] for row in db.execute("""SELECT DISTINCT subject_id FROM agent_actions
-            WHERE tenant_id=%s AND agent_key=%s AND action=%s AND mode=%s AND subject_type=%s
-              AND subject_id=ANY(%s)""", (tenant_id, AGENT, ACTION, MODE, SUBJECT,
-                                           [str(line["id"]) for line in everyone])).fetchall()}
+        ids = [str(line["id"]) for line in everyone]
+        # A line has its one proposal when the agent stored a shadow proposal for it (subject: the line) or a live
+        # confirmation of one of its candidates (subject: the candidate), whatever became of either since.
+        done = {row["line_id"] for row in db.execute("""
+            SELECT subject_id AS line_id FROM agent_actions
+            WHERE tenant_id=%s AND agent_key=%s AND action=%s AND mode=%s AND subject_type=%s AND subject_id=ANY(%s)
+            UNION
+            SELECT c.bank_transaction_id::text FROM agent_actions a
+            JOIN reconciliation_candidates c ON c.tenant_id=a.tenant_id AND c.id::text=a.subject_id
+            WHERE a.tenant_id=%s AND a.agent_key=%s AND a.action=%s AND a.mode=%s AND a.subject_type=%s
+              AND c.bank_transaction_id::text=ANY(%s)""",
+                                                (tenant_id, AGENT, ACTION, MODE, SUBJECT, ids,
+                                                 tenant_id, AGENT, ACTION, LIVE, LIVE_SUBJECT, ids)).fetchall()}
         waiting = [line for line in everyone if str(line["id"]) not in done]
         batch, rest = waiting[:MAX_LINES_PER_RUN], waiting[MAX_LINES_PER_RUN:]
         if not batch:
-            return {"proposed": 0, "already": len(done), "remaining": 0}
+            return {"proposed": 0, "already": len(done), "remaining": 0, "confirmed": 0, "failed": 0}
         run = db.execute("""INSERT INTO agent_runs(tenant_id, agent_key, agent_user_id, job_id, trigger_kind,
                 subject_type, subject_id, mode)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
@@ -161,24 +282,34 @@ def process(tenant_id, *, job: dict | None = None, connect: Callable | None = No
         book = facts.load(db, tenant_id, batch, everyone)
         snapshot = _policy(db, tenant_id)
         tiers: dict[str, int] = {}
+        live = {"executed": 0, "failed": 0}
+        agent = dict(actor)
         for line in batch:
             found = facts.candidates(book, line)
             arguments, proposal, evidence = build(line, found)
             decision = _decide(db, tenant_id, action, _inputs(line, arguments), snapshot)
+            chosen = next((item for item in found if item.record_id == arguments["recordId"]), None)
+            done_live, why_not = _try_to_act(db, tenant_id, agent, action, line, chosen, decision, proposal,
+                                             evidence, run["id"])
+            tiers[decision.tier] = tiers.get(decision.tier, 0) + 1
+            if done_live is not None:
+                live["executed" if done_live.status == "executed" else "failed"] += 1
+                continue
             ledger.append_action(
-                db, dict(actor), action=ACTION, effect_class=action.effect_class, tier=decision.tier, mode=MODE,
-                subject=(SUBJECT, str(line["id"])), arguments=arguments, proposal=proposal, evidence=evidence,
+                db, agent, action=ACTION, effect_class=action.effect_class, tier=decision.tier, mode=MODE,
+                subject=(SUBJECT, str(line["id"])), arguments=arguments, proposal=proposal,
+                evidence={**evidence, "notActed": why_not} if why_not else evidence,
                 lane=decision.lane, lane_owner_id=decision.lane_owner_id, reasons=decision.reasons,
                 policy=decision.policy, run_id=run["id"], plan_hash=_hash(proposal))
-            tiers[decision.tier] = tiers.get(decision.tier, 0) + 1
         if rest:
             queue(db, tenant_id, key=f"{JOB_TYPE}@continue:{run['id']}")
-        db.execute("""UPDATE agent_runs SET status='succeeded', finished_at=%s WHERE id=%s AND tenant_id=%s""",
-                   (datetime.now(UTC), run["id"], tenant_id))
-    outcome = {"proposed": len(batch), "already": len(done), "remaining": len(rest), "tiers": tiers,
-               "run": str(run["id"])}
-    log.info("BANK_SHADOW tenant=%s proposed=%d already=%d remaining=%d", tenant_id, outcome["proposed"],
-             outcome["already"], outcome["remaining"])
+        acted = live["executed"] + live["failed"]
+        db.execute("""UPDATE agent_runs SET status='succeeded', finished_at=%s, mode=%s WHERE id=%s AND tenant_id=%s""",
+                   (datetime.now(UTC), LIVE if acted else MODE, run["id"], tenant_id))
+    outcome = {"proposed": len(batch) - acted, "already": len(done), "remaining": len(rest), "tiers": tiers,
+               "confirmed": live["executed"], "failed": live["failed"], "run": str(run["id"])}
+    log.info("BANK_AGENT tenant=%s proposed=%d confirmed=%d failed=%d already=%d remaining=%d", tenant_id,
+             outcome["proposed"], outcome["confirmed"], outcome["failed"], outcome["already"], outcome["remaining"])
     return outcome
 
 
@@ -186,5 +317,5 @@ def run(job: dict) -> dict:
     """The dispatcher's entry point. With ``AGENTS`` off it reads nothing and stores nothing."""
     if not _enabled():
         log.info("BANK_SHADOW_OFF tenant=%s", job.get("tenant_id"))
-        return {"proposed": 0, "already": 0, "remaining": 0, "skipped": "agents_off"}
+        return {"proposed": 0, "already": 0, "remaining": 0, "confirmed": 0, "failed": 0, "skipped": "agents_off"}
     return process(job["tenant_id"], job=job)
