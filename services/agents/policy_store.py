@@ -76,7 +76,8 @@ POLICY_LOCK = "autonomy_policies:"
 # needs from left to right and never goes back, so two of them cannot wait for each other:
 #   the platform hold, the company's stops, its policy versions, its review batch, one action, its agent log;
 # then the rows of the record, in the order of the route that does the same by hand (``runner.lock_subject``).
-# A run, a claim and a job take the first two shared; a hold and a stop take theirs exclusive. A job's own lock
+# A run, a claim and a job take the first two shared; a hold and a stop take theirs exclusive. A tier 2 run takes the
+# third shared too (``share_policy``, AG-42); a save of the settings or a lane takes it exclusive. A job's own lock
 # (``agent_bank_shadow:`` and the like) comes after the first two and before the action.
 LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, "agent_batch:", "agent_action:", "agent_log:")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
@@ -503,6 +504,19 @@ def share_stops(db, tenant_id) -> None:
     first has been committed, and is read, once this returns."""
     db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (HOLD_LOCK,))
     _stop_lock(db, tenant_id, shared=True)
+
+
+def share_policy(db, tenant_id) -> None:
+    """What an agent's tier 2 run takes after ``share_stops``: the company's policy lock, shared and kept until the
+    transaction ends. The settings, the lane and its owner that the run posts under cannot be replaced before it
+    commits: a save waits for the run, and a save that came first is read by it (AG-42)."""
+    db.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (POLICY_LOCK + str(tenant_id),))
+
+
+def lane_owner(db, tenant_id, lane: str) -> str | None:
+    """Who owns the lane now, in the company's version in force; None when the company never switched it."""
+    _, _, lanes = _company_state(db, tenant_id)
+    return _uuid_text((lanes.get(lane) or {}).get("owner"))
 
 
 def stopped(db, tenant_id, *, agent_key: str | None, lane: str | None) -> tuple[str, ...]:

@@ -171,7 +171,13 @@ def post_journal(data: JournalInput, request: Request):
         return record_journal(db, user, data)
 
 def record_journal(db, user, data: JournalInput, *, bank_payment_batch=False):
-    """Post one balanced journal inside the caller's transaction (also used by the opening-balances import)."""
+    """Post one balanced journal inside the caller's transaction (also used by the opening-balances import).
+
+    Every journal but a reversal is written here, so an agent's authority is checked here, before anything is read or
+    answered (AG-42). The caller applies a person's role rule."""
+    from services.agents.runner import posting_authority
+
+    posting_authority(db, user, data.sourceType, data.sourceId, spend=True)
     debits = sum((line.debit for line in data.lines), Decimal("0"))
     credits = sum((line.credit for line in data.lines), Decimal("0"))
     if debits <= 0 or debits != credits:
@@ -270,6 +276,14 @@ def post_supplier_bill(record_id: str, data: SupplierBillPostingInput, request: 
     result = post_journal(payload, request)
     result.update({"recordId": record_id, "documentId": str(record["document_id"]), "revision": record["revision_number"], "sourceCurrency": record["currency"]})
     return result
+
+def note_agent_posting(db, user, document_ids, authority):
+    """Say in each scanned document's history who posted it and under whose lane. A post does not change the status,
+    so the row repeats it; its time is the clock's, after the status changes of the same transaction."""
+    db.execute("""INSERT INTO document_status_history(document_id,tenant_id,old_status,new_status,changed_by,reason,created_at)
+        SELECT id,tenant_id,status,status,%s,%s,clock_timestamp() FROM documents WHERE tenant_id=%s AND id=ANY(%s::uuid[])""",
+               (user["id"], authority.note, user["tenant_id"], sorted({str(document) for document in document_ids})))
+
 
 def _post_settlement_payment(db, user, payload, transaction_id, *, money_out, details, bank_payment_batch=False):
     result = record_journal(db, user, payload, bank_payment_batch=bank_payment_batch)
@@ -391,6 +405,9 @@ def bank_payment_preview(db, tenant_id, bank, pending, journal_date, resolve_ban
 
 
 def post_allocated_bank_payment(db, user, bank, settlement, journal_date, resolve_bank_account):
+    from services.agents.runner import posting_authority
+
+    authority = posting_authority(db, user, "bank_transaction", bank["id"])  # None for a person
     tenant_id = user["tenant_id"]
     if not settlement or settlement["status"] != "recorded" or bank["status"] == "ignored" or bank["recorded_document_id"]:
         raise HTTPException(409, "Match this bank line to a record before posting its payment.")
@@ -419,7 +436,9 @@ def post_allocated_bank_payment(db, user, bank, settlement, journal_date, resolv
         lines=[JournalLineInput(accountId=line.account_id, debit=line.debit, credit=line.credit,
                                 description=line.description, sourceField=line.source_field) for line in plan.lines],
     ), bank["id"], money_out=money_out, bank_payment_batch=True,
-        details={"allocationIds": [str(row["id"]) for row in pending]})
+        details={"allocationIds": [str(row["id"]) for row in pending], **(authority.details() if authority else {})})
+    if authority:
+        note_agent_posting(db, user, [row["document_id"] for row in pending], authority)
     return {"journalId": result["id"], "lines": _payment_journal_lines(db, tenant_id, result["id"]),
             "idempotent": result["idempotent"]}
 

@@ -636,10 +636,19 @@ def _apply_allocations(db, user, doc):
     return settlement_id
 
 
-def _make_ready(db, user, doc, *, bank_evidence=False):
-    """Post a financial document (or mark a record-only one ready). The caller holds the row lock."""
+def _make_ready(db, user, doc, *, bank_evidence=False, bank_line_id=None):
+    """Post a financial document (or mark a record-only one ready). The caller holds the row lock.
+
+    An agent is not in POST_ROLES. It gets here only with a money document made from the bank line its own logged
+    action names (AG-42); everything else it asks for is refused as before."""
+    from services.agents.runner import posting_authority
+
+    if bank_line_id is not None and doc["document_type"] in {"money-in", "money-out"}:
+        authority = posting_authority(db, user, "bank_transaction", bank_line_id, document_id=doc["id"])
+    else:
+        authority = None
     bank_posting_allowed = bank_evidence and user["role"] == "accountant" and doc["document_type"] in {"money-in", "money-out"}
-    if user["role"] not in POST_ROLES and not bank_posting_allowed:
+    if user["role"] not in POST_ROLES and not bank_posting_allowed and authority is None:
         raise HTTPException(403, "Only a company admin can make a document ready (post it).")
     kind = doc["document_type"]
     if kind in posting.CONTACT_REQUIRED and not (doc["vendor_id"] or doc["customer_id"]):
@@ -671,7 +680,8 @@ def _make_ready(db, user, doc, *, bank_evidence=False):
             posted_at=CASE WHEN %s::uuid IS NULL THEN NULL ELSE now() END,updated_by=%s,updated_at=now()
         WHERE id=%s AND tenant_id=%s RETURNING *""", (journal_id, settlement_id, journal_id, user["id"], doc["id"], user["tenant_id"])).fetchone()
     if journal_id:
-        audit(db, user, "erp.document_posted", str(doc["id"]), {"type": kind, "number": doc["document_number"], "journalId": str(journal_id)})
+        audit(db, user, "erp.document_posted", str(doc["id"]), {"type": kind, "number": doc["document_number"], "journalId": str(journal_id),
+                                                                **(authority.details() if authority else {})})
     _store_copy(db, user, row, "issued")
     return row
 
@@ -893,7 +903,7 @@ def _check_related_input(db, user, document_type, related_id):
     return str(_related(db, user["tenant_id"], document_type, related_id)["id"])
 
 
-def _create_typed_document(db, user, document_type, data, *, bank_evidence=False):
+def _create_typed_document(db, user, document_type, data, *, bank_evidence=False, bank_line_id=None, agent_note=None):
     lines = _clean_lines(data.lines)
     allocations = _allocations(document_type, data.allocations)
     subtotal, tax, total = _totals(document_type, lines, data.amount)
@@ -926,14 +936,18 @@ def _create_typed_document(db, user, document_type, data, *, bank_evidence=False
         row = _send_quotation(db, user, row)
         _event(db, user, row["id"], "status_changed", from_status="draft", to_status="sent", reason="Sent to the customer")
     elif data.status == "ready":
-        row = _make_ready(db, user, row, bank_evidence=bank_evidence)
+        row = _make_ready(db, user, row, bank_evidence=bank_evidence, bank_line_id=bank_line_id)
         _event(db, user, row["id"], "status_changed", from_status="draft", to_status="ready",
-               reason="Posted to the ledger" if row["journal_id"] else "Record only: this type does not post")
+               reason=(agent_note or "Posted to the ledger") if row["journal_id"] else "Record only: this type does not post")
     return row
 
 
 def create_document_from_bank(db, user, bank, bank_account_id, account_id, description):
-    """Only statement-derived money-in/out can use this ready path as an accountant."""
+    """Only statement-derived money-in/out can use this ready path as an accountant, or as an agent whose logged
+    action names this bank line."""
+    from services.agents.runner import posting_authority
+
+    authority = posting_authority(db, user, "bank_transaction", bank["id"])  # None for a person
     kind = bank["direction"].replace("_", "-")
     data = DocumentInput(
         documentDate=bank["posted_date"], currency=bank["currency"], bankAccountId=str(bank_account_id),
@@ -941,7 +955,8 @@ def create_document_from_bank(db, user, bank, bank_account_id, account_id, descr
         lines=[LineInput(description=description[:500], unitPrice=abs(bank["signed_amount_decimal"]),
                          accountId=str(account_id))],
     )
-    return _create_typed_document(db, user, kind, data, bank_evidence=True)
+    return _create_typed_document(db, user, kind, data, bank_evidence=True, bank_line_id=bank["id"],
+                                  agent_note=authority.note if authority else None)
 
 
 def get_document(document_type: str, document_id: str, request: Request):
@@ -1216,8 +1231,12 @@ def _scanned_plan_hash(on, lines):
 
 
 def _post_scanned_record(db, user, record_id, data):
+    from services.agents.runner import posting_authority
+    from services.routes.accounting.routes import note_agent_posting
+
     tenant_id = user["tenant_id"]
     record = _load_scanned_record(db, tenant_id, record_id, lock=True)
+    authority = posting_authority(db, user, "document", record["document_id"])  # None for a person
     _require_scanned_postable(record)
     existing = posting.scanned_posted_journal(db, tenant_id, record)
     already_posted = existing and existing["status"] == "posted"
@@ -1241,6 +1260,9 @@ def _post_scanned_record(db, user, record_id, data):
         if record["kind"] == "receipt":
             # plan_for_receipt ends with the credit to the checked paid-from account.
             details.update(kind="receipt", paidFromAccountId=str(plan.lines[-1].account_id))
+        if authority:
+            details.update(authority.details())
+            note_agent_posting(db, user, [record["document_id"]], authority)
         audit(db, user, "erp.scanned_posted", str(record_id), details)
     return {**result, "recordId": str(record_id)}
 
