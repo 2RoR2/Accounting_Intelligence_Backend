@@ -36,7 +36,9 @@ from pydantic import BaseModel, ConfigDict
 import main
 from database import connection as app_connection
 from database.schema_compatibility import apply_migrations
-from services.agents import ledger, registry, runner
+from services.agents import lanes as lane_registry
+from services.agents import ledger, policy, policy_store, registry, runner
+from services.agents.lanes import Lane
 from services.agents.policy import PLACEHOLDER_REASON
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Action, Registry
@@ -401,13 +403,31 @@ def test_a_second_executed_event_is_refused_by_the_database(world):
 
 # ------------------------------------------------------------------------------------------------ agents and policy
 
-def test_an_agent_runs_only_on_a_stored_tier_1_or_2_decision(world):
+def test_an_agent_runs_only_on_a_stored_tier_1_or_2_decision(world, monkeypatch):
     a, bills = world["a"], world["a"]["agents"]["bills"]
     tier3 = _propose(world)
     with world["connect"]() as db, pytest.raises(runner.RunnerRefusal) as caught:
         runner.execute_as_agent(db, bills, tier3["id"])
     assert caught.value.code == "AGENT_ACTION_NO_POLICY"
+    # AG-38: an agent's run reads the stops and its lane again, so "test.lane" is a lane registered only in this test
+    # and confirmed live by a local admin; the real stop check runs.
+    test_lanes = lane_registry.build([Lane("test.lane", "test.note", "tier1", description="AG-04 test lane")],
+                                     {"test.note": "draft"})
+    monkeypatch.setattr(lane_registry, "_registry", test_lanes)
+    with world["connect"]() as db:
+        settings = policy_store.snapshot(db, a["id"])["settings"]
+        policy_store.set_lane(db, a["people"]["admin"], a["id"], "test.lane", "live",
+                              confirm=policy.lane_figures(test_lanes["test.lane"], settings))
     note = f"auto-{uuid.uuid4().hex[:8]}"
+    with world["connect"]() as db:
+        unknown = ledger.append_action(db, bills, action="test.note", effect_class="draft", tier="tier1",
+                                       subject=("note", note + "-u"), arguments={"note": note + "-u", "amount": None},
+                                       lane="test.unregistered", lane_owner_id=a["people"]["admin"]["id"],
+                                       reasons=["synthetic decision"], policy=world["platform"])
+    with world["connect"]() as db, pytest.raises(runner.RunnerRefusal) as caught:
+        runner.execute_as_agent(db, bills, unknown["id"])  # a lane that is not registered never runs
+    assert (caught.value.code, caught.value.why) == ("AGENT_ACTION_STOPPED", "stop:lane_unknown")
+    assert _events(world, unknown["id"]) == [] and _effects(world, note + "-u") == 0
     with world["connect"]() as db:
         decided = ledger.append_action(db, bills, action="test.note", effect_class="draft", tier="tier1",
                                        subject=("note", note), arguments={"note": note, "amount": None},

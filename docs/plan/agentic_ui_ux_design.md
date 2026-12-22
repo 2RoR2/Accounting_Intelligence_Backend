@@ -6,6 +6,17 @@ decisions. The planner did not hear him directly. The plan (`agentic_ai_brainsto
 page's seventeen packages: 115 decided packages, 19 approved in principle and 7 held (its 4.11 and 9.10).
 This session wrote no code, installed nothing and committed nothing.
 
+**Changed on 22 December 2026: UI-10 and UI-11 are built before UAT.** Jonathan decided it himself, in the
+planner session. Asked "Build the list and bank screen redesigns (UI-10, UI-11) before UAT, about 6 more
+days?", he answered "Yes, before UAT". So twelve packages are built before UAT, and five follow it.
+Sections 7 and 8 show the change, and the plan's 9.10 has the rounds. Nothing else on this page changed.
+The figures of 17 December for the days before UAT (section 8) were not worked out again.
+
+**Also decided on 22 December: two rules for the screen packages, and a fix for the top bar.** Jonathan
+answered "Yes, all three". Every screen package gets a look sign-off before its merge, and each of UI-08 to
+UI-16 gets a screen brief before it is built (section 7). FIX-03 mends the breadcrumb and the user's name
+in the top bar; its text is in the plan's 9.11.
+
 **How it got here.** The page was written on 17 December 2026 by the planning session, as proposals. It
 was revised that evening, when Jonathan asked for two changes, relayed by the coordinator ("Yes, send
 both"): purposeful motion and interactive charts. They changed 5.1, 5.2, 5.4 and 5.5, added 5.8 and 6.7,
@@ -45,10 +56,12 @@ and touched 6.2, 6.3 and sections 7 to 12. The decision came later the same day.
   three weeks (6.4).
 - **Seventeen packages are decided (relayed).** The first three are UI-01 (baseline and guard rails),
   UI-02 (tokens, type and theme) and UI-03 (the old CSS moved onto the scale by a script). UI-17 builds
-  the chart parts before FE-07. Ten are built before UAT: UI-01 to UI-09 and UI-17.
+  the chart parts before FE-07. Twelve are built before UAT: UI-01 to UI-11 and UI-17. It was ten until
+  22 December, when UI-10 and UI-11 joined them.
 - **The days before UAT did not move: still about 51.** A fourth builder owns every frontend package and
   builds one pull request at a time. The ten packages are about 26 builder days, and that builder takes
-  them (section 8).
+  them (section 8). That was on 17 December. UI-10 and UI-11 add about 6 builder days, and the figure was
+  not worked out again.
 - **Money and negatives are settled.** "RM" on screen, and "MYR" only where currencies mix. Negatives use
   brackets in statements, reports and exports, and a minus sign on screens. This is to be confirmed with
   SAIC's accountants at UAT (section 10, point 6).
@@ -681,7 +694,8 @@ The values are the planner's starting point inside the published range `[60]`. U
     December. Two entries of 11 December fix the lazy form this plan would use `[55]`. Not ready today.
 - **Proposal: no animation library before UAT.** The table in 5.8 needs none. Motion is the one library
   allowed later, when a screen needs a row to leave or change order smoothly. The likely first use is
-  UI-10. Four conditions:
+  UI-10. Since 22 December UI-10 is built before UAT, so it is built without the library, and a first use
+  comes later. Four conditions:
   1. The lazy form only: `m` and `LazyMotion` with `domAnimation`, loaded after first paint, with
      `strict` on so that the full component cannot slip in `[54]`.
   2. A version at least two weeks old, pinned exactly.
@@ -714,15 +728,27 @@ is one pull request. UI-03 is two commits, with a check after each.
 | **UI-17** Chart parts | Recharts 3.8.0, pinned, with shadcn/ui's chart file; one chart frame (title, summary, loading, empty and error states, "Show as table"); line, area, bar and donut parts; the four charts of the insights module rebuilt on them, the forecast among them | M | Medium | In a copy, run `next build` before and after: a chart route grows by 130 KB gzipped or less, and a route with no chart by 1 KB or less. One chart is read by keyboard and by a screen reader, and stands still with reduced motion set | The size is an estimate until this test (5.5). 38 packages come with it |
 | **UI-08** Document review | The blocker stated once, one main action, a real error state for a missing file | M | Medium | Two people approve a clean bill and fix a failed check at 1440 by 900 without scrolling | The most complex screen: 1,112 lines in one file |
 | **UI-09** Dashboards | No banner, one level of surface; the dashboard, sales and performance charts moved onto UI-17's parts; three consoles | M | Medium | First task visible on the first screen at both widths; no hand-drawn chart left on a dashboard | Three consoles differ in content |
-| UI-10 Lists and records | Documents, records, exceptions, contacts, catalogue, approvals, audit | M | High | Each list sorts and pages on the new table | Hand-built tables in 17 files. If rows should leave smoothly, this is where the Motion library is first asked for (6.7) |
-| UI-11 Bank and money | Reconciliation as a table with a side panel; bank entries, money in and out, collections; the anomaly chart on UI-17's parts | M | Medium | Amounts share one right edge; 22 lines fit in under 1,000 px | Matching actions are dense |
+| **UI-10** Lists and records | Documents, records, exceptions, contacts, catalogue, approvals, audit | M | High | Each list sorts and pages on the new table | Hand-built tables in 17 files. If rows should leave smoothly, this is where the Motion library is first asked for (6.7) |
+| **UI-11** Bank and money | Reconciliation as a table with a side panel; bank entries, money in and out, collections; the anomaly chart on UI-17's parts | M | Medium | Amounts share one right edge; 22 lines fit in under 1,000 px | Matching actions are dense |
 | UI-12 Forms | Sales and purchase documents, upload, assisted entry; errors tied to fields | M | Medium | A screen reader reads each error with its field | One form file is 1,355 lines |
 | UI-13 Settings and admin | Settings, users, profile, validation rules, the Super Admin console | M | Medium | Baseline screenshots exist first; then the same checks | Not yet seen on screen |
 | UI-14 Reports, ledger and close | Report pack, ledger, close, MyInvois; the business summary's chart on UI-17's parts | M | Medium | Statements print on one page width | Print and export styles |
 | UI-15 Public site and sign-in | Landing with its own CSS; sign-in, activate, reset, registration | M | High | The app no longer loads the landing CSS, and the reverse | The landing page is good already; change little |
 | UI-16 Accessibility gate and clean-up | Dead CSS removed; ceilings become hard gates, with no loop outside a loading sign and no hand-drawn chart among them; screenshots in the pipeline; a screen-reader pass by hand | M | Medium | No serious finding on the 16 screens; keyboard-only walk of five tasks | Automated tools find only part of the problems (6.6) |
 
-Bold marks the ten that are built before UAT (decided, relayed; section 10). The other seven follow UAT.
+Bold marks the twelve that are built before UAT: ten decided (relayed) on 17 December (section 10), and
+UI-10 and UI-11, which Jonathan moved on 22 December. The other five follow UAT. UI-10 is built with CSS
+motion only, because no animation library is added before UAT (6.7).
+
+**Decided, 22 December: two rules for the packages from UI-08 on.** The plan's 9.11 has Jonathan's words.
+
+1. **A screen brief first.** The planner writes one for the package when it is next, from the template in
+   the planner playbook, with a reference picture. It adds detail to the row above and does not change
+   what the package is for. The briefs are kept in `screen_briefs/` beside this page, one file for each
+   package, with a wireframe picture. UI-08 and UI-09 have theirs.
+2. **A look sign-off before the merge.** The pull request carries before-and-after pictures of the
+   package's reference screens. The reviewer checks them against the ten checks of the planner playbook,
+   and Jonathan approves the look. The tests in the table above stay as they are.
 
 **UI-07's formats, decided (relayed), 17 December.** Money shows "RM" on screen, and the code "MYR" only
 where currencies mix. A negative amount is in brackets in statements, reports and exports, and has a minus
@@ -772,6 +798,12 @@ says.
 package from UI-01 on and builds one pull request at a time. Ten UI packages are built before UAT. DOC-02
 stays in round 1 with builder 3, as its own session in the frontend repository (the plan's 4.11 and 9.9).
 
+**Decided, 22 December:** UI-10 and UI-11 are also built before UAT, which makes twelve. Jonathan answered
+"Yes, before UAT" in the planner session. UI-10 follows FE-02 in round 15, and UI-11 follows FE-06 and
+FE-13 in round 16. The coordinator may change the order inside builder 4's column, because no backend
+package waits for a frontend one. Neither package has a file list in 7.2, which was written when both
+came after UAT, so the readiness check settles the files.
+
 | Round | Frontend package | Note |
 |---|---|---|
 | 1 | DOC-02 | With builder 3. Builder 4 starts when it is merged |
@@ -787,9 +819,9 @@ stays in round 1 with builder 3, as its own session in the frontend repository (
 | 12 | **UI-07** | It waits for nothing, so it can be pulled forward |
 | 13 | FE-11 | |
 | 14 | **UI-17**, then **UI-08**, then **UI-09** | One builder's work, in this order, before FE-02 |
-| 15, 16, 17 | FE-02, FE-06, FE-07 | FE-07 builds on UI-17 |
+| 15, 16, 17 | FE-02, then **UI-10**; FE-06, then **UI-11**; FE-07 | FE-07 builds on UI-17. UI-10 and UI-11 moved here on 22 December. The plan's 9.10 has the whole column, with the frontend packages added that day |
 | 18 | UAT-01 | |
-| After UAT | UI-10 to UI-16 | In rounds 19, 20, 22, 23, 25, 26 and 27, which have no other frontend package |
+| After UAT | UI-12 to UI-16 | In rounds 22, 23, 25, 26 and 27, which have no other frontend package |
 
 **What it costs,** from the same rough simulation as the plan's 9.10. Without any UI package the figure is
 51 working days before UAT.
@@ -815,9 +847,12 @@ stays in round 1 with builder 3, as its own session in the frontend repository (
   The planner's reading of which package is which is in the plan's 9.10.
 - **If builder 4 pauses,** the order does not change. The frontend is on the longest chain of waits, so
   UAT-01 moves by about as long as the pause. The three backend builders go on.
-- **At UAT,** document review and the dashboards have their new layouts, and the dashboards show the new
-  charts.
-- **After UAT,** UI-10 to UI-16 take seven rounds that have no other frontend package. That assumes the
+- **UI-10 and UI-11 before UAT (22 December)** add about 6 builder days to builder 4's column. By the
+  plan's rough sizes that column had about 26 days of open work on that day, and has about 32 with them.
+  The simulation was not run again, so no new figure replaces the 51.
+- **At UAT,** document review, the dashboards, the lists and the bank screens have their new layouts, and
+  the dashboards show the new charts. The lists and the bank screens joined on 22 December.
+- **After UAT,** UI-12 to UI-16 take five rounds that have no other frontend package. That assumes the
   frontend builder stays, which the relay did not say. Those rounds were not simulated.
 
 ## 9. What to start first, in plain English
@@ -847,7 +882,7 @@ all, start". The planner did not hear him directly. The plan records the same li
 | 1 | The direction of section 5: the quiet ledger, no glass or gradient behind figures, and the motion rules of 5.8 | Accepted |
 | 2 | Way B of 6.1, with shadcn/ui behind the shared components under the six conditions of 6.2 | Accepted |
 | 3 | Impeccable is not installed | Accepted |
-| 4 | The seventeen packages, and the ones before UAT in the rounds of section 8 | Accepted. Ten are built before UAT: UI-01 to UI-09 and UI-17 |
+| 4 | The seventeen packages, and the ones before UAT in the rounds of section 8 | Accepted. Ten are built before UAT: UI-01 to UI-09 and UI-17. Since 22 December, UI-10 and UI-11 as well |
 | 5 | A fourth builder for the frontend, or three builders | A fourth, frontend-only builder. One pull request at a time. Opus for the foundation and Sonnet for the mechanical migration. It is the first to pause if usage limits are hit |
 | 6 | Money and negatives | Money shows "RM" on screen, and "MYR" only where currencies mix. Negatives use brackets in statements, reports and exports, and a minus sign on screens; colour is a cue only. One shared formatter (UI-07). To be confirmed with SAIC's accountants at UAT |
 | 7 | The mascot's place, as in 5.6 | Accepted |

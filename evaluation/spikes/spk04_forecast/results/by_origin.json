@@ -1,0 +1,2398 @@
+{
+ "N11": [
+  {
+   "origin": "2026-01-05",
+   "open": 8,
+   "settled": 0,
+   "basis": {
+    "settledInvoices": 0,
+    "own": 0,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 8
+   },
+   "committed": {
+    "miss": 0.2019,
+    "direction": 0.2019,
+    "actualCents": 771908
+   },
+   "expected": {
+    "miss": 0.2019,
+    "direction": 0.2019,
+    "actualCents": 771908
+   }
+  },
+  {
+   "origin": "2026-01-12",
+   "open": 19,
+   "settled": 0,
+   "basis": {
+    "settledInvoices": 0,
+    "own": 0,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 17
+   },
+   "committed": {
+    "miss": 0.2908,
+    "direction": 0.2908,
+    "actualCents": 3683617
+   },
+   "expected": {
+    "miss": 0.2908,
+    "direction": 0.2908,
+    "actualCents": 3683617
+   }
+  },
+  {
+   "origin": "2026-01-19",
+   "open": 38,
+   "settled": 1,
+   "basis": {
+    "settledInvoices": 1,
+    "own": 0,
+    "blend": 0,
+    "company": 27,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.4455,
+    "direction": 0.4455,
+    "actualCents": 5207387
+   },
+   "expected": {
+    "miss": 0.4455,
+    "direction": 0.4455,
+    "actualCents": 5207387
+   }
+  },
+  {
+   "origin": "2026-01-26",
+   "open": 57,
+   "settled": 2,
+   "basis": {
+    "settledInvoices": 2,
+    "own": 0,
+    "blend": 0,
+    "company": 30,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9302,
+    "direction": 0.9302,
+    "actualCents": 6237782
+   },
+   "expected": {
+    "miss": 0.9302,
+    "direction": 0.9302,
+    "actualCents": 6237782
+   }
+  },
+  {
+   "origin": "2026-02-02",
+   "open": 73,
+   "settled": 4,
+   "basis": {
+    "settledInvoices": 4,
+    "own": 0,
+    "blend": 3,
+    "company": 28,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9049,
+    "direction": 0.5423,
+    "actualCents": 9476774
+   },
+   "expected": {
+    "miss": 0.9049,
+    "direction": 0.5423,
+    "actualCents": 9476774
+   }
+  },
+  {
+   "origin": "2026-02-09",
+   "open": 87,
+   "settled": 12,
+   "basis": {
+    "settledInvoices": 12,
+    "own": 0,
+    "blend": 10,
+    "company": 21,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.2754,
+    "direction": 0.7903,
+    "actualCents": 12009631
+   },
+   "expected": {
+    "miss": 1.251,
+    "direction": 0.7903,
+    "actualCents": 12009631
+   }
+  },
+  {
+   "origin": "2026-02-16",
+   "open": 100,
+   "settled": 19,
+   "basis": {
+    "settledInvoices": 19,
+    "own": 0,
+    "blend": 11,
+    "company": 19,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.1002,
+    "direction": 0.9247,
+    "actualCents": 13374156
+   },
+   "expected": {
+    "miss": 1.0938,
+    "direction": 0.9247,
+    "actualCents": 13374156
+   }
+  },
+  {
+   "origin": "2026-02-23",
+   "open": 113,
+   "settled": 28,
+   "basis": {
+    "settledInvoices": 28,
+    "own": 1,
+    "blend": 13,
+    "company": 16,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9147,
+    "direction": 0.56,
+    "actualCents": 19211403
+   },
+   "expected": {
+    "miss": 0.9049,
+    "direction": 0.5698,
+    "actualCents": 19211403
+   }
+  },
+  {
+   "origin": "2026-03-02",
+   "open": 118,
+   "settled": 41,
+   "basis": {
+    "settledInvoices": 41,
+    "own": 1,
+    "blend": 17,
+    "company": 11,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0407,
+    "direction": 0.5553,
+    "actualCents": 19138729
+   },
+   "expected": {
+    "miss": 0.9005,
+    "direction": 0.5633,
+    "actualCents": 19138729
+   }
+  },
+  {
+   "origin": "2026-03-09",
+   "open": 128,
+   "settled": 52,
+   "basis": {
+    "settledInvoices": 52,
+    "own": 2,
+    "blend": 22,
+    "company": 8,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7289,
+    "direction": 0.5085,
+    "actualCents": 23538078
+   },
+   "expected": {
+    "miss": 0.6807,
+    "direction": 0.4841,
+    "actualCents": 23538078
+   }
+  },
+  {
+   "origin": "2026-03-16",
+   "open": 131,
+   "settled": 68,
+   "basis": {
+    "settledInvoices": 68,
+    "own": 3,
+    "blend": 24,
+    "company": 5,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6131,
+    "direction": 0.5057,
+    "actualCents": 24434899
+   },
+   "expected": {
+    "miss": 0.4876,
+    "direction": 0.4857,
+    "actualCents": 24434899
+   }
+  },
+  {
+   "origin": "2026-03-23",
+   "open": 128,
+   "settled": 90,
+   "basis": {
+    "settledInvoices": 90,
+    "own": 6,
+    "blend": 21,
+    "company": 4,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8362,
+    "direction": 0.5898,
+    "actualCents": 21649511
+   },
+   "expected": {
+    "miss": 0.514,
+    "direction": 0.4133,
+    "actualCents": 21649511
+   }
+  },
+  {
+   "origin": "2026-03-30",
+   "open": 136,
+   "settled": 104,
+   "basis": {
+    "settledInvoices": 104,
+    "own": 9,
+    "blend": 20,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.827,
+    "direction": 0.5861,
+    "actualCents": 22627492
+   },
+   "expected": {
+    "miss": 0.5388,
+    "direction": 0.4216,
+    "actualCents": 22627492
+   }
+  },
+  {
+   "origin": "2026-04-06",
+   "open": 138,
+   "settled": 122,
+   "basis": {
+    "settledInvoices": 122,
+    "own": 11,
+    "blend": 20,
+    "company": 1,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7924,
+    "direction": 0.4915,
+    "actualCents": 24917697
+   },
+   "expected": {
+    "miss": 0.5056,
+    "direction": 0.3035,
+    "actualCents": 24917697
+   }
+  },
+  {
+   "origin": "2026-04-13",
+   "open": 138,
+   "settled": 140,
+   "basis": {
+    "settledInvoices": 140,
+    "own": 11,
+    "blend": 19,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8248,
+    "direction": 0.4246,
+    "actualCents": 25607751
+   },
+   "expected": {
+    "miss": 0.4512,
+    "direction": 0.2225,
+    "actualCents": 25607751
+   }
+  },
+  {
+   "origin": "2026-04-20",
+   "open": 140,
+   "settled": 160,
+   "basis": {
+    "settledInvoices": 160,
+    "own": 11,
+    "blend": 19,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7927,
+    "direction": 0.6029,
+    "actualCents": 23303336
+   },
+   "expected": {
+    "miss": 0.7197,
+    "direction": 0.3513,
+    "actualCents": 23303336
+   }
+  },
+  {
+   "origin": "2026-04-27",
+   "open": 138,
+   "settled": 176,
+   "basis": {
+    "settledInvoices": 176,
+    "own": 16,
+    "blend": 15,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8776,
+    "direction": 0.3728,
+    "actualCents": 26009580
+   },
+   "expected": {
+    "miss": 0.4663,
+    "direction": 0.1667,
+    "actualCents": 26009580
+   }
+  },
+  {
+   "origin": "2026-05-04",
+   "open": 142,
+   "settled": 193,
+   "basis": {
+    "settledInvoices": 193,
+    "own": 18,
+    "blend": 13,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9362,
+    "direction": 0.5414,
+    "actualCents": 23744470
+   },
+   "expected": {
+    "miss": 0.4588,
+    "direction": 0.2323,
+    "actualCents": 23744470
+   }
+  },
+  {
+   "origin": "2026-05-11",
+   "open": 138,
+   "settled": 216,
+   "basis": {
+    "settledInvoices": 216,
+    "own": 24,
+    "blend": 8,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0726,
+    "direction": 0.5809,
+    "actualCents": 20847575
+   },
+   "expected": {
+    "miss": 0.5918,
+    "direction": 0.2932,
+    "actualCents": 20847575
+   }
+  },
+  {
+   "origin": "2026-05-18",
+   "open": 141,
+   "settled": 233,
+   "basis": {
+    "settledInvoices": 233,
+    "own": 24,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.79,
+    "direction": 0.5142,
+    "actualCents": 22775507
+   },
+   "expected": {
+    "miss": 0.3646,
+    "direction": 0.1408,
+    "actualCents": 22775507
+   }
+  },
+  {
+   "origin": "2026-05-25",
+   "open": 128,
+   "settled": 261,
+   "basis": {
+    "settledInvoices": 261,
+    "own": 23,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9942,
+    "direction": 0.4737,
+    "actualCents": 21587092
+   },
+   "expected": {
+    "miss": 0.4618,
+    "direction": 0.0338,
+    "actualCents": 21587092
+   }
+  },
+  {
+   "origin": "2026-06-01",
+   "open": 143,
+   "settled": 272,
+   "basis": {
+    "settledInvoices": 272,
+    "own": 26,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7801,
+    "direction": 0.4145,
+    "actualCents": 25802710
+   },
+   "expected": {
+    "miss": 0.3028,
+    "direction": 0.0293,
+    "actualCents": 25802710
+   }
+  },
+  {
+   "origin": "2026-06-08",
+   "open": 137,
+   "settled": 293,
+   "basis": {
+    "settledInvoices": 293,
+    "own": 25,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.5901,
+    "direction": 0.3537,
+    "actualCents": 27551488
+   },
+   "expected": {
+    "miss": 0.2069,
+    "direction": 0.0682,
+    "actualCents": 27551488
+   }
+  },
+  {
+   "origin": "2026-06-15",
+   "open": 135,
+   "settled": 316,
+   "basis": {
+    "settledInvoices": 316,
+    "own": 25,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7271,
+    "direction": 0.4704,
+    "actualCents": 24718565
+   },
+   "expected": {
+    "miss": 0.24,
+    "direction": 0.0617,
+    "actualCents": 24718565
+   }
+  },
+  {
+   "origin": "2026-06-22",
+   "open": 132,
+   "settled": 341,
+   "basis": {
+    "settledInvoices": 341,
+    "own": 28,
+    "blend": 2,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7374,
+    "direction": 0.4244,
+    "actualCents": 24419764
+   },
+   "expected": {
+    "miss": 0.1317,
+    "direction": -0.0058,
+    "actualCents": 24419764
+   }
+  },
+  {
+   "origin": "2026-06-29",
+   "open": 137,
+   "settled": 357,
+   "basis": {
+    "settledInvoices": 357,
+    "own": 27,
+    "blend": 2,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7613,
+    "direction": 0.3541,
+    "actualCents": 26765474
+   },
+   "expected": {
+    "miss": 0.2042,
+    "direction": -0.1075,
+    "actualCents": 26765474
+   }
+  },
+  {
+   "origin": "2026-07-06",
+   "open": 136,
+   "settled": 376,
+   "basis": {
+    "settledInvoices": 376,
+    "own": 30,
+    "blend": 1,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7485,
+    "direction": 0.371,
+    "actualCents": 26665629
+   },
+   "expected": {
+    "miss": 0.1613,
+    "direction": -0.0222,
+    "actualCents": 26665629
+   }
+  },
+  {
+   "origin": "2026-07-13",
+   "open": 143,
+   "settled": 392,
+   "basis": {
+    "settledInvoices": 392,
+    "own": 32,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6399,
+    "direction": 0.4548,
+    "actualCents": 25732721
+   },
+   "expected": {
+    "miss": 0.2868,
+    "direction": 0.1048,
+    "actualCents": 25732721
+   }
+  },
+  {
+   "origin": "2026-07-20",
+   "open": 135,
+   "settled": 418,
+   "basis": {
+    "settledInvoices": 418,
+    "own": 30,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6443,
+    "direction": 0.5957,
+    "actualCents": 20697828
+   },
+   "expected": {
+    "miss": 0.2792,
+    "direction": 0.1045,
+    "actualCents": 20697828
+   }
+  },
+  {
+   "origin": "2026-07-27",
+   "open": 133,
+   "settled": 443,
+   "basis": {
+    "settledInvoices": 443,
+    "own": 30,
+    "blend": 0,
+    "company": 1,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.938,
+    "direction": 0.873,
+    "actualCents": 18861511
+   },
+   "expected": {
+    "miss": 0.3865,
+    "direction": 0.1932,
+    "actualCents": 18861511
+   }
+  },
+  {
+   "origin": "2026-08-03",
+   "open": 138,
+   "settled": 459,
+   "basis": {
+    "settledInvoices": 459,
+    "own": 32,
+    "blend": 0,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8421,
+    "direction": 0.6554,
+    "actualCents": 22456239
+   },
+   "expected": {
+    "miss": 0.2949,
+    "direction": 0.1506,
+    "actualCents": 22456239
+   }
+  },
+  {
+   "origin": "2026-08-10",
+   "open": 140,
+   "settled": 476,
+   "basis": {
+    "settledInvoices": 476,
+    "own": 31,
+    "blend": 0,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0145,
+    "direction": 0.7055,
+    "actualCents": 21428038
+   },
+   "expected": {
+    "miss": 0.396,
+    "direction": 0.303,
+    "actualCents": 21428038
+   }
+  },
+  {
+   "origin": "2026-08-17",
+   "open": 145,
+   "settled": 492,
+   "basis": {
+    "settledInvoices": 492,
+    "own": 30,
+    "blend": 0,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9039,
+    "direction": 0.6907,
+    "actualCents": 23113387
+   },
+   "expected": {
+    "miss": 0.3101,
+    "direction": 0.2518,
+    "actualCents": 23113387
+   }
+  },
+  {
+   "origin": "2026-08-24",
+   "open": 152,
+   "settled": 510,
+   "basis": {
+    "settledInvoices": 510,
+    "own": 31,
+    "blend": 0,
+    "company": 3,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7552,
+    "direction": 0.6836,
+    "actualCents": 24315533
+   },
+   "expected": {
+    "miss": 0.3402,
+    "direction": 0.2883,
+    "actualCents": 24315533
+   }
+  },
+  {
+   "origin": "2026-08-31",
+   "open": 146,
+   "settled": 532,
+   "basis": {
+    "settledInvoices": 532,
+    "own": 31,
+    "blend": 1,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8613,
+    "direction": 0.6255,
+    "actualCents": 25995240
+   },
+   "expected": {
+    "miss": 0.4387,
+    "direction": 0.1587,
+    "actualCents": 25995240
+   }
+  },
+  {
+   "origin": "2026-09-07",
+   "open": 152,
+   "settled": 548,
+   "basis": {
+    "settledInvoices": 548,
+    "own": 31,
+    "blend": 2,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8718,
+    "direction": 0.4636,
+    "actualCents": 29484960
+   },
+   "expected": {
+    "miss": 0.403,
+    "direction": 0.1868,
+    "actualCents": 29484960
+   }
+  },
+  {
+   "origin": "2026-09-14",
+   "open": 148,
+   "settled": 573,
+   "basis": {
+    "settledInvoices": 573,
+    "own": 31,
+    "blend": 2,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9191,
+    "direction": 0.4942,
+    "actualCents": 27859966
+   },
+   "expected": {
+    "miss": 0.3688,
+    "direction": 0.1321,
+    "actualCents": 27859966
+   }
+  },
+  {
+   "origin": "2026-09-21",
+   "open": 150,
+   "settled": 590,
+   "basis": {
+    "settledInvoices": 590,
+    "own": 30,
+    "blend": 2,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8186,
+    "direction": 0.5164,
+    "actualCents": 27837296
+   },
+   "expected": {
+    "miss": 0.2876,
+    "direction": 0.0841,
+    "actualCents": 27837296
+   }
+  },
+  {
+   "origin": "2026-09-28",
+   "open": 151,
+   "settled": 609,
+   "basis": {
+    "settledInvoices": 609,
+    "own": 32,
+    "blend": 2,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7129,
+    "direction": 0.6097,
+    "actualCents": 27068563
+   },
+   "expected": {
+    "miss": 0.4232,
+    "direction": 0.1784,
+    "actualCents": 27068563
+   }
+  },
+  {
+   "origin": "2026-10-05",
+   "open": 156,
+   "settled": 632,
+   "basis": {
+    "settledInvoices": 632,
+    "own": 32,
+    "blend": 2,
+    "company": 3,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8253,
+    "direction": 0.5527,
+    "actualCents": 25838781
+   },
+   "expected": {
+    "miss": 0.4309,
+    "direction": 0.1355,
+    "actualCents": 25838781
+   }
+  },
+  {
+   "origin": "2026-10-12",
+   "open": 153,
+   "settled": 653,
+   "basis": {
+    "settledInvoices": 653,
+    "own": 31,
+    "blend": 2,
+    "company": 4,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9372,
+    "direction": 0.388,
+    "actualCents": 29176374
+   },
+   "expected": {
+    "miss": 0.2737,
+    "direction": 0.0786,
+    "actualCents": 29176374
+   }
+  },
+  {
+   "origin": "2026-10-19",
+   "open": 150,
+   "settled": 675,
+   "basis": {
+    "settledInvoices": 675,
+    "own": 30,
+    "blend": 2,
+    "company": 4,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0378,
+    "direction": 0.3966,
+    "actualCents": 26954639
+   },
+   "expected": {
+    "miss": 0.3359,
+    "direction": 0.0375,
+    "actualCents": 26954639
+   }
+  },
+  {
+   "origin": "2026-10-26",
+   "open": 151,
+   "settled": 691,
+   "basis": {
+    "settledInvoices": 691,
+    "own": 30,
+    "blend": 3,
+    "company": 3,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8366,
+    "direction": 0.4271,
+    "actualCents": 27297539
+   },
+   "expected": {
+    "miss": 0.3518,
+    "direction": 0.0883,
+    "actualCents": 27297539
+   }
+  },
+  {
+   "origin": "2026-11-02",
+   "open": 152,
+   "settled": 712,
+   "basis": {
+    "settledInvoices": 712,
+    "own": 30,
+    "blend": 4,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.5448,
+    "direction": 0.4251,
+    "actualCents": 27433341
+   },
+   "expected": {
+    "miss": 0.3143,
+    "direction": 0.0551,
+    "actualCents": 27433341
+   }
+  },
+  {
+   "origin": "2026-11-09",
+   "open": 147,
+   "settled": 738,
+   "basis": {
+    "settledInvoices": 738,
+    "own": 31,
+    "blend": 4,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7847,
+    "direction": 0.5901,
+    "actualCents": 22852413
+   },
+   "expected": {
+    "miss": 0.2836,
+    "direction": 0.1152,
+    "actualCents": 22852413
+   }
+  },
+  {
+   "origin": "2026-11-16",
+   "open": 144,
+   "settled": 761,
+   "basis": {
+    "settledInvoices": 761,
+    "own": 31,
+    "blend": 4,
+    "company": 3,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7543,
+    "direction": 0.5416,
+    "actualCents": 23361822
+   },
+   "expected": {
+    "miss": 0.2703,
+    "direction": 0.0914,
+    "actualCents": 23361822
+   }
+  },
+  {
+   "origin": "2026-11-23",
+   "open": 151,
+   "settled": 780,
+   "basis": {
+    "settledInvoices": 780,
+    "own": 31,
+    "blend": 4,
+    "company": 3,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7166,
+    "direction": 0.4982,
+    "actualCents": 25775719
+   },
+   "expected": {
+    "miss": 0.2122,
+    "direction": 0.0761,
+    "actualCents": 25775719
+   }
+  },
+  {
+   "origin": "2026-11-30",
+   "open": 153,
+   "settled": 801,
+   "basis": {
+    "settledInvoices": 801,
+    "own": 32,
+    "blend": 5,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.763,
+    "direction": 0.5632,
+    "actualCents": 25233592
+   },
+   "expected": {
+    "miss": 0.333,
+    "direction": 0.1305,
+    "actualCents": 25233592
+   }
+  },
+  {
+   "origin": "2026-12-07",
+   "open": 160,
+   "settled": 821,
+   "basis": {
+    "settledInvoices": 821,
+    "own": 33,
+    "blend": 5,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6418,
+    "direction": 0.4582,
+    "actualCents": 27781602
+   },
+   "expected": {
+    "miss": 0.3347,
+    "direction": 0.0292,
+    "actualCents": 27781602
+   }
+  },
+  {
+   "origin": "2026-12-14",
+   "open": 159,
+   "settled": 841,
+   "basis": {
+    "settledInvoices": 841,
+    "own": 32,
+    "blend": 4,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7951,
+    "direction": 0.4508,
+    "actualCents": 26330243
+   },
+   "expected": {
+    "miss": 0.2151,
+    "direction": 0.0641,
+    "actualCents": 26330243
+   }
+  },
+  {
+   "origin": "2026-12-21",
+   "open": 157,
+   "settled": 866,
+   "basis": {
+    "settledInvoices": 866,
+    "own": 31,
+    "blend": 4,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9295,
+    "direction": 0.6305,
+    "actualCents": 23776149
+   },
+   "expected": {
+    "miss": 0.3004,
+    "direction": 0.1254,
+    "actualCents": 23776149
+   }
+  },
+  {
+   "origin": "2026-12-28",
+   "open": 159,
+   "settled": 886,
+   "basis": {
+    "settledInvoices": 886,
+    "own": 33,
+    "blend": 4,
+    "company": 2,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6825,
+    "direction": 0.5802,
+    "actualCents": 26886976
+   },
+   "expected": {
+    "miss": 0.1684,
+    "direction": 0.1433,
+    "actualCents": 26886976
+   }
+  }
+ ],
+ "blended toward the due date + 3-day dead band": [
+  {
+   "origin": "2026-01-05",
+   "open": 8,
+   "settled": 0,
+   "basis": {
+    "settledInvoices": 0,
+    "own": 0,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 8
+   },
+   "committed": {
+    "miss": 0.2019,
+    "direction": 0.2019,
+    "actualCents": 771908
+   },
+   "expected": {
+    "miss": 0.2019,
+    "direction": 0.2019,
+    "actualCents": 771908
+   }
+  },
+  {
+   "origin": "2026-01-12",
+   "open": 19,
+   "settled": 0,
+   "basis": {
+    "settledInvoices": 0,
+    "own": 0,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 17
+   },
+   "committed": {
+    "miss": 0.2908,
+    "direction": 0.2908,
+    "actualCents": 3683617
+   },
+   "expected": {
+    "miss": 0.2908,
+    "direction": 0.2908,
+    "actualCents": 3683617
+   }
+  },
+  {
+   "origin": "2026-01-19",
+   "open": 38,
+   "settled": 1,
+   "basis": {
+    "settledInvoices": 1,
+    "own": 0,
+    "blend": 0,
+    "company": 0,
+    "due": 27,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.4455,
+    "direction": 0.4455,
+    "actualCents": 5207387
+   },
+   "expected": {
+    "miss": 0.4455,
+    "direction": 0.4455,
+    "actualCents": 5207387
+   }
+  },
+  {
+   "origin": "2026-01-26",
+   "open": 57,
+   "settled": 2,
+   "basis": {
+    "settledInvoices": 2,
+    "own": 0,
+    "blend": 0,
+    "company": 0,
+    "due": 30,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9302,
+    "direction": 0.9302,
+    "actualCents": 6237782
+   },
+   "expected": {
+    "miss": 0.9302,
+    "direction": 0.9302,
+    "actualCents": 6237782
+   }
+  },
+  {
+   "origin": "2026-02-02",
+   "open": 73,
+   "settled": 4,
+   "basis": {
+    "settledInvoices": 4,
+    "own": 0,
+    "blend": 3,
+    "company": 0,
+    "due": 28,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9049,
+    "direction": 0.5423,
+    "actualCents": 9476774
+   },
+   "expected": {
+    "miss": 0.9049,
+    "direction": 0.5423,
+    "actualCents": 9476774
+   }
+  },
+  {
+   "origin": "2026-02-09",
+   "open": 87,
+   "settled": 12,
+   "basis": {
+    "settledInvoices": 12,
+    "own": 0,
+    "blend": 10,
+    "company": 0,
+    "due": 21,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.2754,
+    "direction": 0.7903,
+    "actualCents": 12009631
+   },
+   "expected": {
+    "miss": 1.251,
+    "direction": 0.7903,
+    "actualCents": 12009631
+   }
+  },
+  {
+   "origin": "2026-02-16",
+   "open": 100,
+   "settled": 19,
+   "basis": {
+    "settledInvoices": 19,
+    "own": 0,
+    "blend": 11,
+    "company": 0,
+    "due": 19,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.1002,
+    "direction": 0.9247,
+    "actualCents": 13374156
+   },
+   "expected": {
+    "miss": 1.0938,
+    "direction": 0.9247,
+    "actualCents": 13374156
+   }
+  },
+  {
+   "origin": "2026-02-23",
+   "open": 113,
+   "settled": 28,
+   "basis": {
+    "settledInvoices": 28,
+    "own": 1,
+    "blend": 13,
+    "company": 0,
+    "due": 16,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9147,
+    "direction": 0.56,
+    "actualCents": 19211403
+   },
+   "expected": {
+    "miss": 0.9147,
+    "direction": 0.56,
+    "actualCents": 19211403
+   }
+  },
+  {
+   "origin": "2026-03-02",
+   "open": 118,
+   "settled": 41,
+   "basis": {
+    "settledInvoices": 41,
+    "own": 1,
+    "blend": 17,
+    "company": 0,
+    "due": 11,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0407,
+    "direction": 0.5553,
+    "actualCents": 19138729
+   },
+   "expected": {
+    "miss": 0.9084,
+    "direction": 0.5553,
+    "actualCents": 19138729
+   }
+  },
+  {
+   "origin": "2026-03-09",
+   "open": 128,
+   "settled": 52,
+   "basis": {
+    "settledInvoices": 52,
+    "own": 2,
+    "blend": 22,
+    "company": 0,
+    "due": 8,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7289,
+    "direction": 0.5085,
+    "actualCents": 23538078
+   },
+   "expected": {
+    "miss": 0.6204,
+    "direction": 0.4841,
+    "actualCents": 23538078
+   }
+  },
+  {
+   "origin": "2026-03-16",
+   "open": 131,
+   "settled": 68,
+   "basis": {
+    "settledInvoices": 68,
+    "own": 3,
+    "blend": 24,
+    "company": 0,
+    "due": 5,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6131,
+    "direction": 0.5057,
+    "actualCents": 24434899
+   },
+   "expected": {
+    "miss": 0.5136,
+    "direction": 0.4857,
+    "actualCents": 24434899
+   }
+  },
+  {
+   "origin": "2026-03-23",
+   "open": 128,
+   "settled": 90,
+   "basis": {
+    "settledInvoices": 90,
+    "own": 6,
+    "blend": 21,
+    "company": 0,
+    "due": 4,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8362,
+    "direction": 0.5898,
+    "actualCents": 21649511
+   },
+   "expected": {
+    "miss": 0.5378,
+    "direction": 0.4494,
+    "actualCents": 21649511
+   }
+  },
+  {
+   "origin": "2026-03-30",
+   "open": 136,
+   "settled": 104,
+   "basis": {
+    "settledInvoices": 104,
+    "own": 9,
+    "blend": 20,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.827,
+    "direction": 0.5861,
+    "actualCents": 22627492
+   },
+   "expected": {
+    "miss": 0.5676,
+    "direction": 0.4216,
+    "actualCents": 22627492
+   }
+  },
+  {
+   "origin": "2026-04-06",
+   "open": 138,
+   "settled": 122,
+   "basis": {
+    "settledInvoices": 122,
+    "own": 11,
+    "blend": 20,
+    "company": 0,
+    "due": 1,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7924,
+    "direction": 0.4915,
+    "actualCents": 24917697
+   },
+   "expected": {
+    "miss": 0.561,
+    "direction": 0.3007,
+    "actualCents": 24917697
+   }
+  },
+  {
+   "origin": "2026-04-13",
+   "open": 138,
+   "settled": 140,
+   "basis": {
+    "settledInvoices": 140,
+    "own": 11,
+    "blend": 19,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8248,
+    "direction": 0.4246,
+    "actualCents": 25607751
+   },
+   "expected": {
+    "miss": 0.4317,
+    "direction": 0.2932,
+    "actualCents": 25607751
+   }
+  },
+  {
+   "origin": "2026-04-20",
+   "open": 140,
+   "settled": 160,
+   "basis": {
+    "settledInvoices": 160,
+    "own": 11,
+    "blend": 19,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7927,
+    "direction": 0.6029,
+    "actualCents": 23303336
+   },
+   "expected": {
+    "miss": 0.664,
+    "direction": 0.3711,
+    "actualCents": 23303336
+   }
+  },
+  {
+   "origin": "2026-04-27",
+   "open": 138,
+   "settled": 176,
+   "basis": {
+    "settledInvoices": 176,
+    "own": 16,
+    "blend": 15,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8776,
+    "direction": 0.3728,
+    "actualCents": 26009580
+   },
+   "expected": {
+    "miss": 0.4826,
+    "direction": 0.1704,
+    "actualCents": 26009580
+   }
+  },
+  {
+   "origin": "2026-05-04",
+   "open": 142,
+   "settled": 193,
+   "basis": {
+    "settledInvoices": 193,
+    "own": 18,
+    "blend": 13,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9362,
+    "direction": 0.5414,
+    "actualCents": 23744470
+   },
+   "expected": {
+    "miss": 0.4898,
+    "direction": 0.2245,
+    "actualCents": 23744470
+   }
+  },
+  {
+   "origin": "2026-05-11",
+   "open": 138,
+   "settled": 216,
+   "basis": {
+    "settledInvoices": 216,
+    "own": 24,
+    "blend": 8,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0726,
+    "direction": 0.5809,
+    "actualCents": 20847575
+   },
+   "expected": {
+    "miss": 0.6219,
+    "direction": 0.279,
+    "actualCents": 20847575
+   }
+  },
+  {
+   "origin": "2026-05-18",
+   "open": 141,
+   "settled": 233,
+   "basis": {
+    "settledInvoices": 233,
+    "own": 24,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.79,
+    "direction": 0.5142,
+    "actualCents": 22775507
+   },
+   "expected": {
+    "miss": 0.345,
+    "direction": 0.1288,
+    "actualCents": 22775507
+   }
+  },
+  {
+   "origin": "2026-05-25",
+   "open": 128,
+   "settled": 261,
+   "basis": {
+    "settledInvoices": 261,
+    "own": 23,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9942,
+    "direction": 0.4737,
+    "actualCents": 21587092
+   },
+   "expected": {
+    "miss": 0.4838,
+    "direction": 0.0367,
+    "actualCents": 21587092
+   }
+  },
+  {
+   "origin": "2026-06-01",
+   "open": 143,
+   "settled": 272,
+   "basis": {
+    "settledInvoices": 272,
+    "own": 26,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7801,
+    "direction": 0.4145,
+    "actualCents": 25802710
+   },
+   "expected": {
+    "miss": 0.3851,
+    "direction": 0.0586,
+    "actualCents": 25802710
+   }
+  },
+  {
+   "origin": "2026-06-08",
+   "open": 137,
+   "settled": 293,
+   "basis": {
+    "settledInvoices": 293,
+    "own": 25,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.5901,
+    "direction": 0.3537,
+    "actualCents": 27551488
+   },
+   "expected": {
+    "miss": 0.1755,
+    "direction": 0.0906,
+    "actualCents": 27551488
+   }
+  },
+  {
+   "origin": "2026-06-15",
+   "open": 135,
+   "settled": 316,
+   "basis": {
+    "settledInvoices": 316,
+    "own": 25,
+    "blend": 6,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7271,
+    "direction": 0.4704,
+    "actualCents": 24718565
+   },
+   "expected": {
+    "miss": 0.2041,
+    "direction": 0.0551,
+    "actualCents": 24718565
+   }
+  },
+  {
+   "origin": "2026-06-22",
+   "open": 132,
+   "settled": 341,
+   "basis": {
+    "settledInvoices": 341,
+    "own": 28,
+    "blend": 2,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7374,
+    "direction": 0.4244,
+    "actualCents": 24419764
+   },
+   "expected": {
+    "miss": 0.1925,
+    "direction": -0.0062,
+    "actualCents": 24419764
+   }
+  },
+  {
+   "origin": "2026-06-29",
+   "open": 137,
+   "settled": 357,
+   "basis": {
+    "settledInvoices": 357,
+    "own": 27,
+    "blend": 2,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7613,
+    "direction": 0.3541,
+    "actualCents": 26765474
+   },
+   "expected": {
+    "miss": 0.1967,
+    "direction": -0.1075,
+    "actualCents": 26765474
+   }
+  },
+  {
+   "origin": "2026-07-06",
+   "open": 136,
+   "settled": 376,
+   "basis": {
+    "settledInvoices": 376,
+    "own": 30,
+    "blend": 1,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7485,
+    "direction": 0.371,
+    "actualCents": 26665629
+   },
+   "expected": {
+    "miss": 0.1723,
+    "direction": -0.0111,
+    "actualCents": 26665629
+   }
+  },
+  {
+   "origin": "2026-07-13",
+   "open": 143,
+   "settled": 392,
+   "basis": {
+    "settledInvoices": 392,
+    "own": 32,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6399,
+    "direction": 0.4548,
+    "actualCents": 25732721
+   },
+   "expected": {
+    "miss": 0.2808,
+    "direction": 0.0988,
+    "actualCents": 25732721
+   }
+  },
+  {
+   "origin": "2026-07-20",
+   "open": 135,
+   "settled": 418,
+   "basis": {
+    "settledInvoices": 418,
+    "own": 30,
+    "blend": 0,
+    "company": 0,
+    "due": 0,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6443,
+    "direction": 0.5957,
+    "actualCents": 20697828
+   },
+   "expected": {
+    "miss": 0.2689,
+    "direction": 0.0998,
+    "actualCents": 20697828
+   }
+  },
+  {
+   "origin": "2026-07-27",
+   "open": 133,
+   "settled": 443,
+   "basis": {
+    "settledInvoices": 443,
+    "own": 30,
+    "blend": 0,
+    "company": 0,
+    "due": 1,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.938,
+    "direction": 0.873,
+    "actualCents": 18861511
+   },
+   "expected": {
+    "miss": 0.4095,
+    "direction": 0.2223,
+    "actualCents": 18861511
+   }
+  },
+  {
+   "origin": "2026-08-03",
+   "open": 138,
+   "settled": 459,
+   "basis": {
+    "settledInvoices": 459,
+    "own": 32,
+    "blend": 0,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8421,
+    "direction": 0.6554,
+    "actualCents": 22456239
+   },
+   "expected": {
+    "miss": 0.3103,
+    "direction": 0.179,
+    "actualCents": 22456239
+   }
+  },
+  {
+   "origin": "2026-08-10",
+   "open": 140,
+   "settled": 476,
+   "basis": {
+    "settledInvoices": 476,
+    "own": 31,
+    "blend": 0,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0145,
+    "direction": 0.7055,
+    "actualCents": 21428038
+   },
+   "expected": {
+    "miss": 0.3699,
+    "direction": 0.2852,
+    "actualCents": 21428038
+   }
+  },
+  {
+   "origin": "2026-08-17",
+   "open": 145,
+   "settled": 492,
+   "basis": {
+    "settledInvoices": 492,
+    "own": 30,
+    "blend": 0,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9039,
+    "direction": 0.6907,
+    "actualCents": 23113387
+   },
+   "expected": {
+    "miss": 0.2963,
+    "direction": 0.2943,
+    "actualCents": 23113387
+   }
+  },
+  {
+   "origin": "2026-08-24",
+   "open": 152,
+   "settled": 510,
+   "basis": {
+    "settledInvoices": 510,
+    "own": 31,
+    "blend": 0,
+    "company": 0,
+    "due": 3,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7552,
+    "direction": 0.6836,
+    "actualCents": 24315533
+   },
+   "expected": {
+    "miss": 0.3197,
+    "direction": 0.2883,
+    "actualCents": 24315533
+   }
+  },
+  {
+   "origin": "2026-08-31",
+   "open": 146,
+   "settled": 532,
+   "basis": {
+    "settledInvoices": 532,
+    "own": 31,
+    "blend": 1,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8613,
+    "direction": 0.6255,
+    "actualCents": 25995240
+   },
+   "expected": {
+    "miss": 0.3924,
+    "direction": 0.1587,
+    "actualCents": 25995240
+   }
+  },
+  {
+   "origin": "2026-09-07",
+   "open": 152,
+   "settled": 548,
+   "basis": {
+    "settledInvoices": 548,
+    "own": 31,
+    "blend": 2,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8718,
+    "direction": 0.4636,
+    "actualCents": 29484960
+   },
+   "expected": {
+    "miss": 0.4277,
+    "direction": 0.1981,
+    "actualCents": 29484960
+   }
+  },
+  {
+   "origin": "2026-09-14",
+   "open": 148,
+   "settled": 573,
+   "basis": {
+    "settledInvoices": 573,
+    "own": 31,
+    "blend": 2,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9191,
+    "direction": 0.4942,
+    "actualCents": 27859966
+   },
+   "expected": {
+    "miss": 0.4118,
+    "direction": 0.113,
+    "actualCents": 27859966
+   }
+  },
+  {
+   "origin": "2026-09-21",
+   "open": 150,
+   "settled": 590,
+   "basis": {
+    "settledInvoices": 590,
+    "own": 30,
+    "blend": 2,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8186,
+    "direction": 0.5164,
+    "actualCents": 27837296
+   },
+   "expected": {
+    "miss": 0.2757,
+    "direction": 0.1199,
+    "actualCents": 27837296
+   }
+  },
+  {
+   "origin": "2026-09-28",
+   "open": 151,
+   "settled": 609,
+   "basis": {
+    "settledInvoices": 609,
+    "own": 32,
+    "blend": 2,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7129,
+    "direction": 0.6097,
+    "actualCents": 27068563
+   },
+   "expected": {
+    "miss": 0.4173,
+    "direction": 0.2217,
+    "actualCents": 27068563
+   }
+  },
+  {
+   "origin": "2026-10-05",
+   "open": 156,
+   "settled": 632,
+   "basis": {
+    "settledInvoices": 632,
+    "own": 32,
+    "blend": 2,
+    "company": 0,
+    "due": 3,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8253,
+    "direction": 0.5527,
+    "actualCents": 25838781
+   },
+   "expected": {
+    "miss": 0.4705,
+    "direction": 0.1509,
+    "actualCents": 25838781
+   }
+  },
+  {
+   "origin": "2026-10-12",
+   "open": 153,
+   "settled": 653,
+   "basis": {
+    "settledInvoices": 653,
+    "own": 31,
+    "blend": 2,
+    "company": 0,
+    "due": 4,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9372,
+    "direction": 0.388,
+    "actualCents": 29176374
+   },
+   "expected": {
+    "miss": 0.3294,
+    "direction": 0.1031,
+    "actualCents": 29176374
+   }
+  },
+  {
+   "origin": "2026-10-19",
+   "open": 150,
+   "settled": 675,
+   "basis": {
+    "settledInvoices": 675,
+    "own": 30,
+    "blend": 2,
+    "company": 0,
+    "due": 4,
+    "none": 0
+   },
+   "committed": {
+    "miss": 1.0378,
+    "direction": 0.3966,
+    "actualCents": 26954639
+   },
+   "expected": {
+    "miss": 0.4038,
+    "direction": 0.0564,
+    "actualCents": 26954639
+   }
+  },
+  {
+   "origin": "2026-10-26",
+   "open": 151,
+   "settled": 691,
+   "basis": {
+    "settledInvoices": 691,
+    "own": 30,
+    "blend": 3,
+    "company": 0,
+    "due": 3,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.8366,
+    "direction": 0.4271,
+    "actualCents": 27297539
+   },
+   "expected": {
+    "miss": 0.3414,
+    "direction": 0.1059,
+    "actualCents": 27297539
+   }
+  },
+  {
+   "origin": "2026-11-02",
+   "open": 152,
+   "settled": 712,
+   "basis": {
+    "settledInvoices": 712,
+    "own": 30,
+    "blend": 4,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.5448,
+    "direction": 0.4251,
+    "actualCents": 27433341
+   },
+   "expected": {
+    "miss": 0.345,
+    "direction": 0.0689,
+    "actualCents": 27433341
+   }
+  },
+  {
+   "origin": "2026-11-09",
+   "open": 147,
+   "settled": 738,
+   "basis": {
+    "settledInvoices": 738,
+    "own": 31,
+    "blend": 4,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7847,
+    "direction": 0.5901,
+    "actualCents": 22852413
+   },
+   "expected": {
+    "miss": 0.3578,
+    "direction": 0.1803,
+    "actualCents": 22852413
+   }
+  },
+  {
+   "origin": "2026-11-16",
+   "open": 144,
+   "settled": 761,
+   "basis": {
+    "settledInvoices": 761,
+    "own": 31,
+    "blend": 4,
+    "company": 0,
+    "due": 3,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7543,
+    "direction": 0.5416,
+    "actualCents": 23361822
+   },
+   "expected": {
+    "miss": 0.385,
+    "direction": 0.1128,
+    "actualCents": 23361822
+   }
+  },
+  {
+   "origin": "2026-11-23",
+   "open": 151,
+   "settled": 780,
+   "basis": {
+    "settledInvoices": 780,
+    "own": 31,
+    "blend": 4,
+    "company": 0,
+    "due": 3,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7166,
+    "direction": 0.4982,
+    "actualCents": 25775719
+   },
+   "expected": {
+    "miss": 0.2395,
+    "direction": 0.0957,
+    "actualCents": 25775719
+   }
+  },
+  {
+   "origin": "2026-11-30",
+   "open": 153,
+   "settled": 801,
+   "basis": {
+    "settledInvoices": 801,
+    "own": 32,
+    "blend": 5,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.763,
+    "direction": 0.5632,
+    "actualCents": 25233592
+   },
+   "expected": {
+    "miss": 0.3881,
+    "direction": 0.1533,
+    "actualCents": 25233592
+   }
+  },
+  {
+   "origin": "2026-12-07",
+   "open": 160,
+   "settled": 821,
+   "basis": {
+    "settledInvoices": 821,
+    "own": 33,
+    "blend": 5,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6418,
+    "direction": 0.4582,
+    "actualCents": 27781602
+   },
+   "expected": {
+    "miss": 0.3644,
+    "direction": 0.0486,
+    "actualCents": 27781602
+   }
+  },
+  {
+   "origin": "2026-12-14",
+   "open": 159,
+   "settled": 841,
+   "basis": {
+    "settledInvoices": 841,
+    "own": 32,
+    "blend": 4,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.7951,
+    "direction": 0.4508,
+    "actualCents": 26330243
+   },
+   "expected": {
+    "miss": 0.2407,
+    "direction": 0.0947,
+    "actualCents": 26330243
+   }
+  },
+  {
+   "origin": "2026-12-21",
+   "open": 157,
+   "settled": 866,
+   "basis": {
+    "settledInvoices": 866,
+    "own": 31,
+    "blend": 4,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.9295,
+    "direction": 0.6305,
+    "actualCents": 23776149
+   },
+   "expected": {
+    "miss": 0.2998,
+    "direction": 0.147,
+    "actualCents": 23776149
+   }
+  },
+  {
+   "origin": "2026-12-28",
+   "open": 159,
+   "settled": 886,
+   "basis": {
+    "settledInvoices": 886,
+    "own": 33,
+    "blend": 4,
+    "company": 0,
+    "due": 2,
+    "none": 0
+   },
+   "committed": {
+    "miss": 0.6825,
+    "direction": 0.5802,
+    "actualCents": 26886976
+   },
+   "expected": {
+    "miss": 0.1842,
+    "direction": 0.183,
+    "actualCents": 26886976
+   }
+  }
+ ]
+}

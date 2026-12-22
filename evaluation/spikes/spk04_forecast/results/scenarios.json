@@ -1,0 +1,376 @@
+{
+ "planted": {
+  "invoices": 1059,
+  "rules": {
+   "N11": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7542,
+       "direction": 0.7436,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.8136,
+       "direction": 0.5253,
+       "actualCents": 1159628477
+      },
+      "expected": {
+       "miss": 0.4003,
+       "direction": 0.1927,
+       "actualCents": 1159628477
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.7325,
+       "direction": 0.0369,
+       "actualCents": 2060848004
+      },
+      "expected": {
+       "miss": 0.4278,
+       "direction": 0.0368,
+       "actualCents": 2060848004
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.508,
+    "onTimeAt4Weeks": {
+     "committed": 0.2425,
+     "expected": 0.232
+    }
+   },
+   "blended toward the due date + 3-day dead band": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 2.2402,
+       "direction": 2.2402,
+       "actualCents": 309527245
+      },
+      "expected": {
+       "miss": 0.7806,
+       "direction": 0.7691,
+       "actualCents": 309527245
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.8136,
+       "direction": 0.5253,
+       "actualCents": 1159628477
+      },
+      "expected": {
+       "miss": 0.4147,
+       "direction": 0.2061,
+       "actualCents": 1159628477
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.7325,
+       "direction": 0.0369,
+       "actualCents": 2060848004
+      },
+      "expected": {
+       "miss": 0.4343,
+       "direction": 0.0368,
+       "actualCents": 2060848004
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.4903,
+    "onTimeAt4Weeks": {
+     "committed": 0.2425,
+     "expected": 0.2425
+    }
+   }
+  }
+ },
+ "thin history (each customer invoiced every 30 to 60 days)": {
+  "invoices": 318,
+  "rules": {
+   "N11": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 2.7623,
+       "direction": 2.7623,
+       "actualCents": 91840390
+      },
+      "expected": {
+       "miss": 1.2904,
+       "direction": 1.2489,
+       "actualCents": 91840390
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.0994,
+       "direction": 0.661,
+       "actualCents": 348348122
+      },
+      "expected": {
+       "miss": 0.7697,
+       "direction": 0.3193,
+       "actualCents": 348348122
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.9674,
+       "direction": 0.0879,
+       "actualCents": 672639479
+      },
+      "expected": {
+       "miss": 0.7442,
+       "direction": 0.0879,
+       "actualCents": 672639479
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.2999,
+    "onTimeAt4Weeks": {
+     "committed": 0.2745,
+     "expected": 0.4945
+    }
+   },
+   "blended toward the due date + 3-day dead band": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 2.7623,
+       "direction": 2.7623,
+       "actualCents": 91840390
+      },
+      "expected": {
+       "miss": 1.7219,
+       "direction": 1.7219,
+       "actualCents": 91840390
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.0994,
+       "direction": 0.661,
+       "actualCents": 348348122
+      },
+      "expected": {
+       "miss": 0.8736,
+       "direction": 0.4333,
+       "actualCents": 348348122
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.9674,
+       "direction": 0.0879,
+       "actualCents": 672639479
+      },
+      "expected": {
+       "miss": 0.8101,
+       "direction": 0.0879,
+       "actualCents": 672639479
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.2054,
+    "onTimeAt4Weeks": {
+     "committed": 0.2745,
+     "expected": 0.286
+    }
+   }
+  }
+ },
+ "every customer erratic (5 days early to 60 late, so late on average)": {
+  "invoices": 1278,
+  "rules": {
+   "N11": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 4.9244,
+       "direction": 4.9244,
+       "actualCents": 380206346
+      },
+      "expected": {
+       "miss": 2.149,
+       "direction": 2.149,
+       "actualCents": 380206346
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.4699,
+       "direction": 1.2117,
+       "actualCents": 1500003406
+      },
+      "expected": {
+       "miss": 0.7601,
+       "direction": 0.537,
+       "actualCents": 1500003406
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0625,
+       "direction": 0.138,
+       "actualCents": 3360890830
+      },
+      "expected": {
+       "miss": 0.5664,
+       "direction": 0.138,
+       "actualCents": 3360890830
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.4829,
+    "onTimeAt4Weeks": null
+   },
+   "blended toward the due date + 3-day dead band": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 4.9244,
+       "direction": 4.9244,
+       "actualCents": 380206346
+      },
+      "expected": {
+       "miss": 2.3999,
+       "direction": 2.3999,
+       "actualCents": 380206346
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 1.4699,
+       "direction": 1.2117,
+       "actualCents": 1500003406
+      },
+      "expected": {
+       "miss": 0.8175,
+       "direction": 0.6033,
+       "actualCents": 1500003406
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 1.0625,
+       "direction": 0.138,
+       "actualCents": 3360890830
+      },
+      "expected": {
+       "miss": 0.6033,
+       "direction": 0.138,
+       "actualCents": 3360890830
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.4438,
+    "onTimeAt4Weeks": null
+   }
+  }
+ },
+ "every customer on time": {
+  "invoices": 1266,
+  "rules": {
+   "N11": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 0.1266,
+       "direction": -0.0708,
+       "actualCents": 415379281
+      },
+      "expected": {
+       "miss": 0.1215,
+       "direction": 0.0271,
+       "actualCents": 415379281
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.1414,
+       "direction": -0.0137,
+       "actualCents": 1453687059
+      },
+      "expected": {
+       "miss": 0.1577,
+       "direction": 0.0105,
+       "actualCents": 1453687059
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.1737,
+       "direction": 0.0,
+       "actualCents": 1935787202
+      },
+      "expected": {
+       "miss": 0.1881,
+       "direction": 0.0,
+       "actualCents": 1935787202
+      }
+     }
+    },
+    "reductionAt4Weeks": -0.1153,
+    "onTimeAt4Weeks": {
+     "committed": 0.1414,
+     "expected": 0.1577
+    }
+   },
+   "blended toward the due date + 3-day dead band": {
+    "miss": {
+     "1w": {
+      "committed": {
+       "miss": 0.1266,
+       "direction": -0.0708,
+       "actualCents": 415379281
+      },
+      "expected": {
+       "miss": 0.1266,
+       "direction": -0.0708,
+       "actualCents": 415379281
+      }
+     },
+     "4w": {
+      "committed": {
+       "miss": 0.1414,
+       "direction": -0.0137,
+       "actualCents": 1453687059
+      },
+      "expected": {
+       "miss": 0.1414,
+       "direction": -0.0137,
+       "actualCents": 1453687059
+      }
+     },
+     "13w": {
+      "committed": {
+       "miss": 0.1737,
+       "direction": 0.0,
+       "actualCents": 1935787202
+      },
+      "expected": {
+       "miss": 0.1737,
+       "direction": 0.0,
+       "actualCents": 1935787202
+      }
+     }
+    },
+    "reductionAt4Weeks": 0.0,
+    "onTimeAt4Weeks": {
+     "committed": 0.1414,
+     "expected": 0.1414
+    }
+   }
+  }
+ }
+}

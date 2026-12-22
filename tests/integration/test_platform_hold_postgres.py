@@ -230,10 +230,17 @@ def _queue_jobs(world, count=20, company="a"):
             (world[company]["id"], JOB_TYPE, count)).fetchall()]
 
 
-def _drain(world, jobs):
+def _queued(world, jobs):
+    with world["connect"]() as db:
+        return db.execute("SELECT count(*) AS n FROM agent_jobs WHERE id = ANY(%s::uuid[]) AND status = 'queued'",
+                          ([str(job) for job in jobs],)).fetchone()["n"]
+
+
+def _drain(world, jobs, acted=None):
     """Run the queued jobs through the dispatcher's claim/run/finish. A job "acts" when the policy lets the live lane
-    run it automatically (tier 1 or tier 2), as a live playbook would before it executes."""
-    acted, decided = [], []
+    run it automatically (tier 1 or tier 2), as a live playbook would before it executes. ``acted`` collects the
+    jobs that acted even when the claim raises."""
+    acted, decided = ([] if acted is None else acted), []
 
     def run(job):
         with world["connect"]() as db:
@@ -448,22 +455,32 @@ def test_measure_twenty_queued_jobs_with_a_live_lane(world):
     before_modes = _lane_modes(world)
     assert before_modes[LANE][0] == "live" and _evaluate(world).tier == "tier2"
 
+    # RBAC-03's point stays: under a hold, or with the holds table unreadable, nothing acts. Since AG-38 the measure
+    # proves the stronger rule: a held company has no job claimed at all, and the claim fails closed when the holds
+    # cannot be read; the jobs stay queued and run after the lift.
     hold = _place(world, reason="RBAC-03 measure: hold").json()
-    acted, decided, ran = _drain(world, _queue_jobs(world))
-    held = (len(acted), len(ran), {d.reasons for d in decided}, {job["outcome"] for job in ran})
-    assert held == (0, 20, {(policy.STOP_COMPANY,)}, {"succeeded"})
+    held_jobs = _queue_jobs(world)
+    assert _evaluate(world).reasons == (policy.STOP_COMPANY,)  # the policy's own answer under the hold
+    acted, _decided, ran = _drain(world, [])
+    held = (len(acted), len(ran), _queued(world, held_jobs))
+    assert held == (0, 0, 20)
 
     _lift(world, hold["id"], reason="RBAC-03 measure: lift before the unreadable table")
     with _table_unreadable(world):
-        acted, decided, ran = _drain(world, _queue_jobs(world))
-    unreadable = (len(acted), len(ran), {d.reasons for d in decided})
-    assert unreadable == (0, 20, {(policy.POLICY_UNAVAILABLE,)})
+        unreadable_jobs = _queue_jobs(world)
+        assert _evaluate(world).reasons == (policy.POLICY_UNAVAILABLE,)
+        acted = []
+        with pytest.raises(psycopg.errors.UndefinedTable):  # the claim reads the holds: it fails closed
+            _drain(world, [], acted)
+    unreadable = (len(acted), _queued(world, held_jobs + unreadable_jobs))
+    assert unreadable == (0, 40)
 
     after_modes = _lane_modes(world)
     assert after_modes == before_modes
-    acted, decided, ran = _drain(world, _queue_jobs(world))
+    jobs = held_jobs + unreadable_jobs + _queue_jobs(world)
+    acted, _decided, ran = _drain(world, jobs)
     lifted = (len(acted), len(ran))
-    assert lifted == (20, 20)
-    print(f"\nRBAC-03 measure: held {held[0]} of {held[1]} acted; table unreadable {unreadable[0]} of "
-          f"{unreadable[1]} acted; after the lift {lifted[0]} of {lifted[1]} acted; lane modes before/after "
-          f"{before_modes == after_modes}")
+    assert lifted == (60, 60) and {job["outcome"] for job in ran} == {"succeeded"}
+    print(f"\nRBAC-03 measure (AG-38 rule): held {held[1]} of 20 claimed, {held[0]} acted, {held[2]} still queued; "
+          f"table unreadable {unreadable[0]} acted, {unreadable[1]} of 40 still queued; after the lift {lifted[0]} of "
+          f"{lifted[1]} acted; lane modes before/after {before_modes == after_modes}")

@@ -153,23 +153,44 @@ def schedule_due(db, handlers: dict[str, Handler], now: datetime | None = None) 
     return queued
 
 
+# Job types still claimed while their company is stopped, its agent paused or a platform hold is in force (AG-38).
+# Report-only: such a job takes no agent action, makes no proposal, calls no model and never reaches the runner. The
+# SEC-05 security digest is here because it is what tells the admins that the stop switch is on. Only claiming is
+# exempt; the runner's stop check is unchanged. Adding a type needs a spec decision and a test
+# (tests/integration/test_agent_stops_postgres.py).
+RUNS_WHILE_STOPPED = frozenset({"security.digest"})
+
+
 def claim(db, job_types: Iterable[str]) -> dict | None:
-    """Claim the next due row of a known type, or None. A row is claimed by one worker only."""
+    """Claim the next due row of a known type, or None. A row is claimed by one worker only.
+
+    A company that is stopped has no job claimed (AG-38): its stop switch (``agent_lane_state`` row ``*``), the job's
+    agent paused (``agent.<agent_key>``), or a platform hold in force over it or over every company (RBAC-03). Its
+    rows stay queued and run once the stop is lifted. A lane's pause is checked when the agent decides, since one job
+    may touch several lanes. The report-only types in ``RUNS_WHILE_STOPPED`` are claimed regardless. The holds are
+    read for every claim, so if they cannot be read nothing is claimed."""
     types = sorted(job_types)
     if not types:
         return None
     scope = _scope()
     row = db.execute("""WITH due AS (
-            SELECT id FROM agent_jobs
-            WHERE status = 'queued' AND run_after <= clock_timestamp() AND job_type = ANY(%s)
-              AND (%s::uuid IS NULL OR tenant_id = %s::uuid)
-            ORDER BY run_after, created_at, id
-            LIMIT 1 FOR UPDATE SKIP LOCKED)
+            SELECT id FROM agent_jobs j
+            WHERE j.status = 'queued' AND j.run_after <= clock_timestamp() AND j.job_type = ANY(%s)
+              AND (%s::uuid IS NULL OR j.tenant_id = %s::uuid)
+              AND (j.job_type = ANY(%s)
+                   OR (NOT EXISTS (SELECT 1 FROM agent_lane_state s WHERE s.tenant_id = j.tenant_id AND s.paused
+                                   AND (s.lane = '*' OR s.lane = 'agent.' || j.agent_key))
+                       AND NOT EXISTS (SELECT 1 FROM platform_holds h
+                                       WHERE h.event = 'placed' AND (h.tenant_id = j.tenant_id OR h.tenant_id IS NULL)
+                                         AND NOT EXISTS (SELECT 1 FROM platform_holds l
+                                                         WHERE l.event = 'lifted' AND l.hold_id = h.id))))
+            ORDER BY j.run_after, j.created_at, j.id
+            LIMIT 1 FOR UPDATE OF j SKIP LOCKED)
         UPDATE agent_jobs j
         SET status = 'running', attempts = j.attempts + 1, claim_token = gen_random_uuid(),
             claimed_at = clock_timestamp(), finished_at = NULL
         FROM due WHERE j.id = due.id
-        RETURNING j.*""", (types, scope, scope)).fetchone()
+        RETURNING j.*""", (types, scope, scope, sorted(RUNS_WHILE_STOPPED))).fetchone()
     return dict(row) if row else None
 
 
@@ -298,10 +319,16 @@ def tick() -> dict | None:
 
 
 def stop(timeout: float = 5.0) -> None:
-    """Stop the agent worker (tests, shutdown). A job it was running is released by its lease if unfinished."""
+    """Stop the agent worker (tests, and the API's shutdown: ``main.lifespan``, AG-38). The worker finishes the job it
+    is running and claims no other; one still running after ``timeout`` is released by its lease. Once the thread has
+    ended the stop is cleared, so a later start (a new lifespan, a test's own ``drain``) works again."""
     global _worker
-    _stop.set()
-    _wake.set()
-    thread, _worker = _worker, None
+    with _lock:
+        _stop.set()
+        _wake.set()
+        thread, _worker = _worker, None
     if thread is not None:
         thread.join(timeout=timeout)
+    if thread is None or not thread.is_alive():
+        _stop.clear()
+        _wake.clear()
