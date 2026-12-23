@@ -5,7 +5,7 @@ from pathlib import Path
 # The parent documents also cascade to their review history, tags and matches.
 TENANT_TABLES = (
     # AG-03: the agent log and its state. Agent users stay, as people do.
-    "evidence_packs", "agent_action_events", "agent_actions", "agent_review_batches", "agent_runs", "agent_jobs",
+    "close_steps", "evidence_packs", "agent_action_events", "agent_actions", "agent_review_batches", "agent_runs", "agent_jobs",
     "agent_lane_state", "agent_supplier_levels", "autonomy_policies",
     "benchmark_demo_documents", "benchmark_demo_tenants",
     "erp_document_allocations", "myinvois_consolidated_documents", "myinvois_consolidated_submissions",
