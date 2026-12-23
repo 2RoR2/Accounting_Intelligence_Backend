@@ -319,12 +319,16 @@ def test_only_the_companys_own_people_read_it_and_another_company_adds_nothing(w
 
 def test_ai_wording_is_asked_for_after_the_snapshot_is_closed(books, monkeypatch):
     books.typed("bill", "750.50", 8)
-    open_now = []
+    seen = []
+
+    def open_transactions():
+        with books.connect() as db:
+            return {row["pid"] for row in db.execute("""SELECT pid FROM pg_stat_activity WHERE datname=current_database()
+                AND state LIKE 'idle in transaction%%' AND pid<>pg_backend_pid()""").fetchall()}
+    before = open_transactions()  # the demo seeder holds its lock in one for the whole module
 
     def model(system, user):
-        with books.connect() as db:
-            open_now.append(db.execute("""SELECT count(*) AS n FROM pg_stat_activity WHERE datname=current_database()
-                AND state LIKE 'idle in transaction%%' AND pid<>pg_backend_pid()""").fetchone()["n"])
+        seen.append(open_transactions())
         return {"paragraphs": [{"template": t, "factIds": []} for t in ("From {{f1}}.", "Now {{f3}}.", "Due {{f5}}.")]}, {}
     monkeypatch.setattr(commentary, "ai_enabled", lambda: True)
     monkeypatch.setattr(commentary, "call_model", model)
@@ -332,7 +336,7 @@ def test_ai_wording_is_asked_for_after_the_snapshot_is_closed(books, monkeypatch
     body = books.client().get(FORECAST, params={"wording": "ai"}).json()["explanation"]
     commentary.clear_cache()
     assert body["fallback"] is False and "RM 750.50" in str(body["paragraphs"])
-    assert open_now == [0]  # one model call, with no transaction left open
+    assert seen == [before]  # one model call, and the route left no transaction open
 
 
 # ------------------------------------------------------------------------------------------------ snapshot and speed
