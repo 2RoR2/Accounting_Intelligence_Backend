@@ -262,7 +262,14 @@ class InvitationTests(unittest.TestCase):
         self.assertEqual(verified.status_code, 200, verified.text)
         self.assertEqual(verified.json()["role"], "LOCAL_ADMIN")
 
+    def ask_for(self, admin, email, role):
+        """The company's own admin asks first (RBAC-05; the rules are in test_power_changes_postgres.py)."""
+        asked = admin.post("/api/users/add-requests", json={"email": email, "role": role, "reason": "New colleague"})
+        self.assertEqual(asked.status_code, 201, asked.text)
+
     def test_super_admin_adds_company_user_with_role(self):
+        admin = self.signed_in("admin@alpha.example")
+        self.ask_for(admin, "Second.Admin@Alpha.example", "local_admin")
         root = self.signed_in("root@platform.example")
         created = root.post(f"/api/tenants/{self.tenant}/users",
                             json={"name": "Second Admin", "email": "Second.Admin@Alpha.example", "role": "local_admin"})
@@ -272,8 +279,10 @@ class InvitationTests(unittest.TestCase):
         self.assertEqual(self.sent.call_args.args[0], "second.admin@alpha.example")
         # Emails are unique across the platform, case-insensitively, including other companies.
         for email in ("second.admin@ALPHA.example", "admin@beta.example", "root@platform.example"):
+            self.ask_for(admin, email, "accountant")
             duplicate = root.post(f"/api/tenants/{self.tenant}/users", json={"name": "Dup", "email": email, "role": "accountant"})
             self.assertEqual(duplicate.status_code, 409, email)
+            self.assertEqual(duplicate.json()["detail"], "This email is already registered.")
         self.assertEqual(root.post(f"/api/tenants/{self.tenant}/users",
                                    json={"name": "Bad", "email": "bad@alpha.example", "role": "super_admin"}).status_code, 422)
         self.assertEqual(root.post(f"/api/tenants/{uuid.uuid4()}/users",

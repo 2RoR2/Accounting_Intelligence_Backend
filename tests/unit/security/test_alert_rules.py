@@ -73,6 +73,8 @@ def test_details_are_read_in_both_formats():
     ("agent_policy.lane_set", {"lane": LANE, "mode": "live", "previousMode": "shadow"}, None),
     ("agent_policy.platform_raised", {"raised": {"amountCeiling": {"from": "5000", "to": "6000"}}},
      "platform_ceiling_raised"),
+    ("agent_policy.owner_left", {"lanes": [LANE], "owner": "u-2"}, "lane_owner_left"),
+    ("agent_policy.owner_left", {"lanes": []}, None),
     ("SIGNIN_SUCCEEDED", "outcome=ok request_id=r1", None),
     ("agent_policy.settings_saved", {"version": 2}, None),
 ])
@@ -137,7 +139,8 @@ def test_chain_alerts_name_the_first_bad_row():
 
 def test_the_rule_list_is_short_and_fixed():
     assert set(rules.RULES) == {"authenticator_reenrolled", "signin_failures", "lane_paused", "lane_stepped_down",
-                                "chain_check_failed", "stop_switch", "platform_ceiling_raised"}
+                                "chain_check_failed", "stop_switch", "platform_ceiling_raised",
+                                "lane_owner_left"}
 
 
 # ------------------------------------------------------------------------------------------------ the job, no database

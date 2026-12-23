@@ -154,7 +154,10 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
-@pytest.mark.parametrize("path", sorted(INTAKE_CODE.glob("*.py")) + [ROOT / "scripts/mail/ingest_folder.py",
+MAILBOX = INTAKE_CODE / "imap_source.py"   # MAIL-03: the one file that connects to a mailbox
+
+
+@pytest.mark.parametrize("path", sorted(set(INTAKE_CODE.glob("*.py")) - {MAILBOX}) + [ROOT / "scripts/mail/ingest_folder.py",
                                                                     ROOT / "services/agents/actions/intake.py"],
                          ids=lambda p: p.name)
 def test_intake_imports_no_mailbox_no_network_and_no_model(path):
@@ -163,6 +166,15 @@ def test_intake_imports_no_mailbox_no_network_and_no_model(path):
     text = path.read_text(encoding="utf-8")
     for call in ("urlopen(", "IMAP4", "SMTP(", "create_connection(", ".fetch(", "requests.get("):
         assert call not in text
+
+
+def test_the_mailbox_reader_reads_mail_and_has_no_other_network_and_no_model():
+    found = {name for name in _imports(MAILBOX) for never in NEVER - {"imaplib", "ssl"}
+             if name == never or name.startswith(never + ".")}
+    assert not found
+    text = MAILBOX.read_text(encoding="utf-8")
+    for change in (".store(", ".copy(", ".expunge(", ".delete(", '"STORE"', '"MOVE"', '"COPY"', "SMTP("):
+        assert change not in text
 
 
 def test_the_body_reaches_no_model_and_no_log():
