@@ -49,7 +49,8 @@ class _FakeOCR:
 
     def read(self, image, settings, timeout):
         _FakeOCR.calls += 1
-        assert image.mode == 'RGB' and settings() == {} and timeout > 0  # RapidOCR's own defaults.
+        assert image.mode == 'RGB' and timeout > 0
+        assert all(name.endswith('_op_num_threads') for name in settings())  # Otherwise RapidOCR's own defaults.
         return [[[0, 0], [100, 0], [100, 10], [0, 10]]], [SCANNED_LINE], [0.9], 0.0
 
 

@@ -33,7 +33,7 @@ sys.path.insert(0, {str(ROOT)!r})
 
 class Engine:
     def __init__(self, params):
-        self.beat = params.get('beat')  # Bank statements send no parameters.
+        self.beat = params.get('beat')  # Bank statements send only thread counts.
     def __call__(self, image):
         kind = int(image[0, 0, 0])
         if kind == {PRINT}:
@@ -273,7 +273,7 @@ def test_a_scanned_statement_is_read_up_to_fifty_pages(children, tmp_path):
 @pytest.mark.parametrize('kind', [CRASH, RAISE, HANG])
 def test_a_failed_child_gives_the_normal_statement_error(children, tmp_path, monkeypatch, caplog, kind):
     monkeypatch.setenv('LITE_OCR_TIMEOUT_SECONDS', '3' if kind == HANG else '60')
-    # The stand-in cannot get its beat file here, because statements send no parameters: hang by sleeping.
+    # The stand-in cannot get its beat file here, because statements send only thread counts: hang by sleeping.
     ocr_worker.WORKER.write_text(ocr_worker.WORKER.read_text(encoding='utf-8').replace(
         "with open(self.beat, 'a') as handle:\n                handle.write('.')", 'pass'), encoding='utf-8')
     with caplog.at_level(logging.DEBUG), pytest.raises(ValueError) as error:
@@ -415,7 +415,7 @@ def test_a_statement_reads_the_same_as_with_the_engine_in_process(monkeypatch):
         engine = RapidOCR()
 
         def read(self, image, settings, timeout):
-            assert settings() == {}
+            assert all(name.endswith('_op_num_threads') for name in settings())
             result = self.engine(image)
             return [box.tolist() for box in result.boxes], result.txts, result.scores, 0
 

@@ -80,6 +80,12 @@ def _model_paths():
     return paths
 
 
+def engine_threads():
+    """Thread counts only: they change the speed of OCR, not its result."""
+    return {'EngineConfig.onnxruntime.intra_op_num_threads': _int_env('OCR_THREADS', 2, 1, 16),
+            'EngineConfig.onnxruntime.inter_op_num_threads': 1}
+
+
 def _engine_settings():
     """RapidOCR parameters, checked here so a bad setting or missing model keeps its own error code."""
     # Memory on a 512 MB host: cap the detection input and recognise one text line at a time
@@ -90,8 +96,7 @@ def _engine_settings():
               'Rec.rec_batch_num': _int_env('LITE_OCR_REC_BATCH', 1, 1, 16),
               'EngineConfig.onnxruntime.use_cuda': False,
               'EngineConfig.onnxruntime.use_dml': False,
-              'EngineConfig.onnxruntime.intra_op_num_threads': _int_env('OCR_THREADS', 2, 1, 16),
-              'EngineConfig.onnxruntime.inter_op_num_threads': 1}
+              **engine_threads()}
     params.update(_model_paths())
     return params
 

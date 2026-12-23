@@ -11,7 +11,7 @@ from pathlib import Path
 
 from services.bank.csv_parser import parse_bank_csv
 from services.extraction.lite.ocr_worker import OcrSession
-from services.extraction.lite.pages import ocr_page_timeout
+from services.extraction.lite.pages import engine_threads, ocr_page_timeout
 from services.extraction.pdfium_lock import PDFIUM_LOCK
 
 SUPPORTED_STATEMENT_EXTENSIONS = {".csv", ".xlsx", ".pdf"}
@@ -171,8 +171,9 @@ def _ocr_page_lines(document, page_number, session) -> list[str]:
         finally:
             page.close()
     try:
-        # `dict` gives no parameters: statements use RapidOCR's own defaults, not the lite reader's limits.
-        boxes, texts, _scores, _seconds = session.read(image, dict, ocr_page_timeout())
+        # Statements use RapidOCR's own defaults, not the lite reader's limits. Only the thread count is set: the
+        # default is one thread per core of the host, about seven times slower on half a processor.
+        boxes, texts, _scores, _seconds = session.read(image, engine_threads, ocr_page_timeout())
         items = []
         for points, text in zip(boxes, texts):
             left = min(point[0] for point in points)
