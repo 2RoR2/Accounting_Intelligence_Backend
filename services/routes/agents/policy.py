@@ -39,6 +39,7 @@ JsonBody = Annotated[dict | None, Body()]  # read as a plain object, then valida
 class SettingsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     settings: dict[str, Any]
+    expectedPolicyId: str | None = None
     note: str | None = Field(default=None, max_length=2000)
 
 
@@ -116,7 +117,8 @@ def save_policy_settings(request: Request, data: JsonBody = None):
     person = _caller(request, ADMIN_ROLES)
     body = _read(request, SettingsInput, data)
     return _run(request, lambda db: policy_store.save_settings(db, person, person["tenant_id"], body.settings,
-                                                               body.note))
+                                                               body.note,
+                                                               expected_policy_id=body.expectedPolicyId))
 
 
 def set_policy_lane(lane: str, request: Request, data: JsonBody = None):

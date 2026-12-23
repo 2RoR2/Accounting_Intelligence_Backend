@@ -181,7 +181,8 @@ class ScannedPostInput(BaseModel):
     accountId: str | None = None
     journalDate: date | None = None
     expectedPlanHash: str | None = None
-    # LED-01: a receipt is already paid; the caller names the cash, bank or card account it was paid from.
+    # LED-01: a receipt is already paid; the caller names the cash, bank or card account it was paid from. Left out,
+    # the account saved in the company's settings is used (receiptPaidFromAccountId, AG-05 settings gap).
     paidFromAccountId: str | None = None
 
 
@@ -1218,7 +1219,10 @@ def _prepare_scanned_post(db, tenant_id, record, data):
     if not on:
         raise HTTPException(422, "Choose a journal date; the document has no date.")
     if record["kind"] == "receipt":
-        return on, posting.plan_for_receipt(db, tenant_id, record, data.paidFromAccountId, data.accountId)
+        paid_from = data.paidFromAccountId  # what the person named wins; the company's setting only fills a gap
+        if paid_from is None:
+            paid_from = posting.saved_receipt_account(db, tenant_id)
+        return on, posting.plan_for_receipt(db, tenant_id, record, paid_from, data.accountId)
     if data.paidFromAccountId:
         raise HTTPException(422, "A paid-from account applies to receipts only.")
     return on, posting.plan_for_scanned(db, tenant_id, record, data.accountId)

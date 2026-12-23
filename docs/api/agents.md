@@ -88,7 +88,7 @@ version in `autonomy_policies` or a row in `agent_lane_state`, and is written to
 |---|---|---|---|
 | `GET /api/agents/policy` | local admin, accountant | | The policy now (below) |
 | `GET /api/agents/policy/versions` | local admin, accountant | | The company's saved versions, newest first (`{"items": [...]}`, at most 50) |
-| `PUT /api/agents/policy/settings` | local admin | `{"settings": {...}, "note": "..."}` | Change one or more figures; a new version |
+| `PUT /api/agents/policy/settings` | local admin | `{"settings": {...}, "expectedPolicyId": "...", "note": "..."}` | Change one or more settings; a new version. `expectedPolicyId` (the `policyId` last read) is required with a list of excluded contacts |
 | `PUT /api/agents/policy/lanes/{lane}` | local admin | `{"mode": "off" \| "shadow" \| "live", "confirm": {...}, "note": "..."}` | Switch a lane |
 | `PUT /api/agents/policy/two-people` | local admin | `{"amount": "5000.00" \| null, "note": "..."}` | "Two people above RM X" (`validation_rules.approval_limit_amount`) |
 | `POST /api/agents/policy/stop` | local admin, accountant | `{"reason": "..."}` | Set the company's stop switch |
@@ -107,7 +107,9 @@ answer the policy now.
 - `version`, `source` (`company`, or `defaults` while the company has saved nothing) and `policyId`;
 - `settings`: `amountLimit`, `smallItemsLimit`, `sampleOneIn`, `newLaneSampleOneIn`, `newLaneItems`,
   `smallReceiptSampleOneIn`, `smallReceiptItems`, `dailyCapItems`, `dailyCapValue`, `messagesPerDay`,
-  `reviewLapseDays` and `excludedReceiptTypes` (money as text such as `"1000.00"`);
+  `reviewLapseDays` and `excludedReceiptTypes` (money as text such as `"1000.00"`); `excludedSupplierIds` and
+  `excludedCustomerIds` (lists of ids) and `receiptPaidFromAccountId` (an id or `null`), described in
+  [the AG-05 settings gap spec](../specs/AG-05-settings-gap.md);
 - `platform`: the platform ceilings in force (`version`, `amountCeiling`, `smallItemsCeiling`, `sampleFloorOneIn`);
 - `lanes`: each registered lane with `name`, `action`, `tier`, `facts`, `limit`, `description`, `mode`, `owner`,
   `ownerActive`, `confirmed`, `confirmedAt`, `figures` (what switching it live must confirm), `on`, `why` and
@@ -129,6 +131,10 @@ daily review batch is missing or overdue.
 | `422 AGENT_POLICY_REASON_REQUIRED` | A stop, pause or lift without a reason |
 | `422 AGENT_POLICY_OUTSIDE_CEILING` | A figure outside the platform ceilings or the fixed caps |
 | `422 AGENT_POLICY_NOTE_REQUIRED` | Removing a default excluded receipt type, or clearing the two-person limit, without a note |
+| `422 AGENT_POLICY_CONTACT_UNKNOWN` | An excluded supplier or customer that is not this company's |
+| `422 AGENT_POLICY_ACCOUNT_INVALID` | An account receipts cannot be paid from; the message says why |
+| `422 AGENT_POLICY_VERSION_REQUIRED` | A list of excluded contacts without `expectedPolicyId` |
+| `409 AGENT_POLICY_VERSION_CHANGED` | Another version is in force than `expectedPolicyId` names; read again |
 | `404 AGENT_POLICY_LANE_UNKNOWN` | No lane has that name (every name, today) |
 | `409 AGENT_POLICY_NEVER` | The lane's action can never run without a person |
 | `409 AGENT_POLICY_CONFIRM_MISMATCH` | `confirm` differs from the lane's figures now |
