@@ -63,7 +63,7 @@ NEVER_LIST_VERBS = frozenset({"write_off", "credit_note", "reverse", "reversal",
 OPEN_CLASSES = {"read": "tier1", "draft": "tier1"}
 LISTED = {
     "status": {"document.submit_for_review": "tier1", "document.approve_under_policy": "tier1",
-               "bank.confirm_match": "tier1"},
+               "bank.confirm_match": "tier1", "close.complete_step": "tier1"},
     "ledger": {"document.post_bill": "tier2", "document.post_receipt": "tier2",
                "bank.post_matched_payment": "tier2", "bank.record_charge": "tier2"},
     "external": {"message.send_reminder": "tier2", "message.request_document": "tier2"},
