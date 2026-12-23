@@ -164,10 +164,30 @@ AG-27 has to decide whose line a bank charge is.
 
 ## What was checked
 
-@@CHECKS@@
+On Windows, Python 3.13, with a private local PostgreSQL 18, at `6f0b363`:
+
+| Check | Result |
+|---|---|
+| `pytest tests/unit/agents tests/unit/docs` | 566 passed |
+| `pytest tests/integration`, in three parts, each with its own database | 1,349 passed, 60 failed, 20 skipped, 1 xfailed |
+| `ruff check` | Agent code and its tests clean; no new finding in `posting.py` or `documents.py` |
+| `mypy` on the four changed policy and runner modules | Clean |
+
+**The 60 failures were not compared with a full run on `features`**: that run was stopped to free the laptop's memory.
+The pull request's CI, which runs the whole suite with PostgreSQL, is the check. What is known about the 60: 58 are on
+CI's own list (`.github/known-test-failures.txt`). The other two (`test_schema_remediation.py::StartupTests`) fail
+because `APP_ENV` was not set; both fail the same way on `features` and pass on both sides with `APP_ENV=test`, as CI
+sets it. None is a policy, runner, contact or receipt-posting test.
+
+The new tests cover: ids of another company; every lane (registered lanes, and a check that none can list or skip the
+fact); an exclusion saved between the decision and the run; a second entry for the same supplier, a renamed and an
+inactive one; a contact that cannot be told; a stored version without the keys; two people saving at once; a saved
+account that became invalid, at the preview and the post. A bulk post is tested with a valid saved account only; it
+goes through the same function.
 
 ## Not tested
 
+- The non-database tests outside `tests/unit/agents` and `tests/unit/docs`: left to CI.
 - The FE-02 screens; they are not built yet.
 - The hosted environment, and a model: none was run.
 - Speed with a very long contact list: the check reads the company's contact names once for each document.
