@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 from services.agents import ledger
 from services.evidence import PackError, PackRefusal
+from services.evidence.figures import read_figures
 from services.evidence.marks import Box, MarkError, render_marked_page
 from services.evidence.page import render_page
 from services.evidence.templates import bank_reconciliation
@@ -201,12 +202,26 @@ def list_packs(db, tenant_id, limit: int) -> list[dict]:
                       (tenant_id, limit)).fetchall()
 
 
+def fetch_figures(connect, user, pack_id, figure: str | None, limit: int, offset: int) -> dict:
+    """The stored pack's row with its `figures` and `entries`, for a person who may have the workbook itself. The file
+    is read only when it is still the one that was stored, and with no connection held."""
+    with connect() as db:
+        row = fetch_pack(db, user, pack_id, "workbook")
+        codes = db.execute("SELECT id::text AS id,document_code FROM documents WHERE tenant_id=%s AND id=ANY(%s)",
+                           (user["tenant_id"], row["document_ids"])).fetchall()
+    content = row.pop("workbook")
+    if _sha256(content) != row["workbook_sha256"]:
+        raise PackRefusal(409, "EVIDENCE_PACK_CHANGED",
+                          "The stored workbook is not the one this pack was made with, so nothing from it is shown.")
+    return {**row, **read_figures(content, {code["document_code"]: code["id"] for code in codes}, figure, limit, offset)}
+
+
 def fetch_pack(db, user, pack_id, file: str | None = None) -> dict:
     """One of the company's packs, with `file` ("workbook" or "page") when asked for. The workbook shows source
     documents, so a person who may not open every one of them does not get it."""
     wanted = f",{FILES[file]}" if file else ""
     row = db.execute(f"SELECT {COLUMNS}{wanted} FROM evidence_packs WHERE tenant_id=%s AND id=%s",
-                     (user["tenant_id"], pack_id)).fetchone()
+                     (user["tenant_id"], pack_id), binary=True).fetchone()  # as text a file takes twice the memory
     if not row:
         raise PackRefusal(404, "EVIDENCE_PACK_NOT_FOUND", "Evidence pack not found.")
     if file == "workbook" and user["role"] == "accountant":

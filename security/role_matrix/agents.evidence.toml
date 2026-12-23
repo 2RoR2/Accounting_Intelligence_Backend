@@ -8,3 +8,4 @@
 "GET /api/agents/evidence-packs/{pack_id}" = { roles = ["accountant", "local_admin"], super_admin = "no" }
 "GET /api/agents/evidence-packs/{pack_id}/workbook" = { roles = ["accountant", "local_admin"], super_admin = "no" }
 "GET /api/agents/evidence-packs/{pack_id}/page" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"GET /api/agents/evidence-packs/{pack_id}/figures" = { roles = ["accountant", "local_admin"], super_admin = "no" }

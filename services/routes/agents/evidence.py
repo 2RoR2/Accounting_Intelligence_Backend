@@ -5,6 +5,7 @@ GET  /api/agents/evidence-packs                      the company's packs, newest
 GET  /api/agents/evidence-packs/{pack_id}            one pack's details and hashes
 GET  /api/agents/evidence-packs/{pack_id}/workbook   the Excel working paper
 GET  /api/agents/evidence-packs/{pack_id}/page       the one-page PDF
+GET  /api/agents/evidence-packs/{pack_id}/figures    its figures, and the entries of one (?figure=&limit=&offset=)
 
 A pack is built only when a signed-in local admin or accountant of the company asks. A Super Admin is refused, as on
 the other agent routes. Every query filters by the caller's company; another company's id answers 404 like a missing
@@ -23,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from main import connect, require_workspace_user, tenant_scope
 from security.refusals import refuse
 from services.evidence import PackError, PackRefusal, pack
+from services.evidence.figures import KEYS
 
 ROLES = frozenset({"local_admin", "accountant"})
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -114,9 +116,24 @@ def get_evidence_page(pack_id: UUID, request: Request):
     return _file(row, row["pdf"], "application/pdf", "pdf")
 
 
+def get_evidence_figures(pack_id: UUID, request: Request, figure: Literal[KEYS] | None = None,  # type: ignore[valid-type]
+                         limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0)):
+    person = _caller(request)
+    try:
+        row = pack.fetch_figures(connect, person, pack_id, figure, limit, offset)
+    except PackRefusal as exc:
+        raise _refused(request, exc) from None
+    except PackError as exc:
+        raise refuse(request, 422, "EVIDENCE_NOT_FAITHFUL", "The figures of this pack cannot be read back from its "
+                     "workbook. Tell your admin the request ID.", why=str(exc)) from None
+    return {"packId": str(row["id"]), "version": row["version"], "periodEnd": row["period_end"].isoformat(),
+            "workbookSha256": row["workbook_sha256"], "figures": row["figures"], "entries": row["entries"]}
+
+
 def register(router, handlers):
     router.add_api_route("/api/agents/evidence-packs", build_evidence_pack, methods=["POST"], status_code=201)
     router.add_api_route("/api/agents/evidence-packs", list_evidence_packs, methods=["GET"])
     router.add_api_route("/api/agents/evidence-packs/{pack_id}", get_evidence_pack, methods=["GET"])
     router.add_api_route("/api/agents/evidence-packs/{pack_id}/workbook", get_evidence_workbook, methods=["GET"])
     router.add_api_route("/api/agents/evidence-packs/{pack_id}/page", get_evidence_page, methods=["GET"])
+    router.add_api_route("/api/agents/evidence-packs/{pack_id}/figures", get_evidence_figures, methods=["GET"])

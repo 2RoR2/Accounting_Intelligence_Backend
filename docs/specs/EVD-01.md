@@ -29,6 +29,7 @@ or close agent's action the pack is evidence for).
 | `/api/agents/evidence-packs/{pack_id}` | One pack's details and hashes |
 | `/api/agents/evidence-packs/{pack_id}/page` | The one-page PDF |
 | `/api/agents/evidence-packs/{pack_id}/workbook` | The Excel working paper, with the marked source pages |
+| `/api/agents/evidence-packs/{pack_id}/figures` | Its seven figures, and the entries behind one of them (added for FE-13, below) |
 
 There is no screen for it yet; that is frontend work.
 
@@ -122,3 +123,33 @@ pictures can add several MB. On the free Neon plan that adds up if people rebuil
 - Byte equality across library versions. The laptop has Pillow 11.3.0 and the lock file says 13.0.0. The same books give
   the same bytes on one installation; an upgrade of Pillow, pypdfium2 or openpyxl can change the workbook's hash. The
   input hash does not depend on them.
+
+## Follow-up: the figures of a stored pack (for FE-13)
+
+`GET /api/agents/evidence-packs/{pack_id}/figures?figure=&limit=&offset=` returns the seven summary figures and, for the
+figure asked for, one page of the statement lines or book entries behind it (100 by default, 500 at most). It reads the
+stored workbook, never the live books, so it cannot disagree with the pack. There is no migration and no change to how a
+pack is built.
+
+- **What makes up a figure.** `amount` is `start` (the period balance, for the statement balance only) plus its entries,
+  or the sum of the figures in `sumOf`. Three figures are made of other figures and have no entries of their own (422
+  `EVIDENCE_FIGURE_HAS_NO_ENTRIES`). `figure=statementLines` lists every line, because no figure covers the cleared ones.
+- **Checked twice.** The file's SHA-256 must be the stored one (409 `EVIDENCE_PACK_CHANGED`), and every figure is added
+  up again from the rows (422 `EVIDENCE_NOT_FAITHFUL`).
+- **Access** is the workbook's: another company's pack is 404, and an accountant who may not open every document in it
+  gets 403 `EVIDENCE_DOCUMENT_NOT_ALLOWED`.
+- **Document ids.** The workbook holds a document's code, not its id. The code is looked up only among the pack's own
+  `document_ids`. Without a match the id is null and a note says why.
+- **Memory.** Rows are read one at a time, only the page asked for is kept, and pictures are not opened. One workbook is
+  read at a time in each server process. The file now leaves the database as binary, which also helps the workbook download.
+
+Measured on the laptop with 20,000 rows and 20 pictures (16.5 MB, close to the 20 MB limit), in a process that starts at
+68 MB:
+
+| | Peak memory, file sent as text | Peak memory, file sent as binary |
+|---|---|---|
+| Figures, three requests in a row | 201 MB | 152 MB |
+| Workbook download | 167 MB | 118 MB |
+
+Each request takes about 3.5 s on that pack and 0.17 s on the 500-line sample. The workbook is read again for every page
+of entries. Not tested: the memory on Render itself, and many people asking at once.
