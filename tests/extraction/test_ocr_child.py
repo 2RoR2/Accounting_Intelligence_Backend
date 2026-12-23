@@ -254,5 +254,5 @@ def test_the_api_process_never_loads_the_ocr_libraries():
             'rows, _ = pages.ocr_image(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("RGB"))\n'
             'print(len(rows), sorted({"rapidocr", "onnxruntime", "cv2", "numpy"} & set(sys.modules)))')
     done = subprocess.run([sys.executable, '-c', code], input=buffer.getvalue(), cwd=ROOT, capture_output=True,
-                          timeout=240)
+                          timeout=240, check=False)
     assert done.stdout.decode().strip() == '3 []', done.stderr.decode()[-2000:]
