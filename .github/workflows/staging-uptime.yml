@@ -1,0 +1,44 @@
+# OPS-01: is the staging server up, checked from outside it (docs/DEPLOY_STAGING.md, section 6).
+#
+# NOT SWITCHED ON. It runs only by hand until Jonathan decides, and does nothing without its secret:
+#   secret STAGING_UPTIME_URL   https:// and the host name of an always-on staging server, no path
+#                               (a secret, not a variable, because this repository's logs are public)
+#
+# To switch it on for an always-on host, remove the comment marks from the two schedule lines. GitHub runs schedules
+# from the default branch (main) only, may start them late, and switches them off in a public repository after 60 days
+# without activity. A failed scheduled run is emailed to the person who last changed the schedule line.
+# Leave it off for the laptop, which is meant to be off most of the time.
+name: Staging uptime
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-uptime
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Probe staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      UPTIME_URL: ${{ secrets.STAGING_UPTIME_URL }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Ask the server
+        run: |
+          if [ -z "$UPTIME_URL" ]; then
+            echo "::notice::STAGING_UPTIME_URL is not set. Nothing was checked."
+            exit 0
+          fi
+          bash deploy/uptime-probe.sh

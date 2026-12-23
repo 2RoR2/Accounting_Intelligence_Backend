@@ -13,3 +13,8 @@ __pycache__
 .env
 .env.*
 !.env.example
+# Staging files: never in the image, so a settings file left there cannot be baked in (OPS-01).
+deploy
+**/.env
+**/.env.*
+!.env.example
