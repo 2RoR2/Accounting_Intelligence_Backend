@@ -1,0 +1,8 @@
+# Role matrix for services/routes/agents/workload.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# AG-32: an accountant or a local admin reads the workload report; a Super Admin is refused, as on the other agent
+# routes (docs/specs/AG-32.md).
+
+"GET /api/agents/workload" = { roles = ["accountant", "local_admin"], super_admin = "no" }
