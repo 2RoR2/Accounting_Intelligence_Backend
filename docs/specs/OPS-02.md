@@ -78,7 +78,12 @@ Found while building:
 All on Linux: a container limited to 512 MB with Render's OCR and memory settings, Python 3.12 and the locked
 dependencies. Memory is the proportional set size (PSS) of the parent and the child, sampled while each document was
 read, after the app was imported and one digital PDF was read. Three rounds of four documents on each side, 2
-processors. Other test runs shared the laptop, so small differences mean nothing.
+processors.
+
+**What else was running.** Other builders' tests shared the laptop throughout, and free memory was often between 0.5 and
+2 GB. Two of this package's own early test runs were also left open by mistake from 13:50 and 13:58 on 23 December 2026
+until after the last measurement. They were almost idle (about 160 and 150 seconds of processor time in 2.5 hours). So
+small differences in time or memory mean nothing.
 
 | Memory, MB | `features` | This change |
 |---|---|---|
@@ -124,6 +129,10 @@ that added about 3 to 9 seconds a document at half a processor:
 
 One dense synthetic A4 page (118 text boxes), then a scanned document, then both at once. Container limited to 512 MB and
 half a processor. One full run on `features`, three on this change.
+
+The two sides did not run under the same load. The `features` run shared the laptop with a second measuring container; the
+three runs of this change came later, one at a time. The time difference is still mainly the thread count: during the
+`features` run, a separate container with half a processor and one OCR thread read the same page in 37 s.
 
 | | `features` | This change |
 |---|---|---|
