@@ -1,7 +1,8 @@
 """Turn a source file into positioned text rows, one list per page.
 
 Digital PDF pages are read from their own text layer (no model, no OCR error).
-Scanned pages, photos and images go through RapidOCR on the CPU in this process.
+Scanned pages, photos and images go through RapidOCR on the CPU, in a child process that
+lives for one document (ocr_worker.py), so this process never holds the OCR memory.
 Nothing here contacts a network service.
 
 Every row is {'order', 'page', 'text', 'box_polygon_pixels', 'engine_score',
@@ -19,8 +20,10 @@ import math
 import os
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
+from services.extraction.lite.ocr_worker import OcrChildError, OcrSession
 from services.extraction.pdfium_lock import PDFIUM_LOCK
 
 IMAGE_SUFFIXES = {'.jpg', '.jpeg', '.png', '.tif', '.tiff'}
@@ -32,8 +35,7 @@ RENDER_SCALE = 2.0  # 144 DPI: enough for 8 pt print without a huge bitmap.
 MIN_TEXT_LAYER_CHARACTERS = 40
 MAX_TEXT_LAYER_IMAGE_FRACTION = 0.5
 
-_engine = None
-_engine_lock = threading.Lock()
+_current = threading.local()  # .session: the OCR child of the document this thread is reading.
 
 
 class PageError(ValueError):
@@ -78,56 +80,70 @@ def _model_paths():
     return paths
 
 
-def _get_engine():
-    """One OCR engine per process, created on first use so the API starts light."""
-    global _engine
-    if _engine is None:
-        from rapidocr import RapidOCR
-        threads = _int_env('OCR_THREADS', 2, 1, 16)
-        # Memory on a 512 MB host: cap the detection input and recognise one text line at a time
-        # (the library defaults batch 6 lines, about 70 MB more at peak on a scanned receipt).
-        params = {'Global.use_cls': False,
-                  'Det.limit_type': 'max',
-                  'Det.limit_side_len': _int_env('LITE_OCR_DET_SIDE', 960, 320, 2048),
-                  'Rec.rec_batch_num': _int_env('LITE_OCR_REC_BATCH', 1, 1, 16),
-                  'EngineConfig.onnxruntime.use_cuda': False,
-                  'EngineConfig.onnxruntime.use_dml': False,
-                  'EngineConfig.onnxruntime.intra_op_num_threads': threads,
-                  'EngineConfig.onnxruntime.inter_op_num_threads': 1}
-        params.update(_model_paths())
-        _engine = RapidOCR(params=params)
-    return _engine
+def _engine_settings():
+    """RapidOCR parameters, checked here so a bad setting or missing model keeps its own error code."""
+    # Memory on a 512 MB host: cap the detection input and recognise one text line at a time
+    # (the library defaults batch 6 lines, about 70 MB more at peak on a scanned receipt).
+    params = {'Global.use_cls': False,
+              'Det.limit_type': 'max',
+              'Det.limit_side_len': _int_env('LITE_OCR_DET_SIDE', 960, 320, 2048),
+              'Rec.rec_batch_num': _int_env('LITE_OCR_REC_BATCH', 1, 1, 16),
+              'EngineConfig.onnxruntime.use_cuda': False,
+              'EngineConfig.onnxruntime.use_dml': False,
+              'EngineConfig.onnxruntime.intra_op_num_threads': _int_env('OCR_THREADS', 2, 1, 16),
+              'EngineConfig.onnxruntime.inter_op_num_threads': 1}
+    params.update(_model_paths())
+    return params
+
+
+@contextmanager
+def _ocr_session():
+    """One OCR child for the pages read inside this block, started only if a page needs OCR."""
+    outer = getattr(_current, 'session', None)
+    if outer is not None:
+        yield outer
+        return
+    with OcrSession() as session:
+        _current.session = session
+        try:
+            yield session
+        finally:
+            _current.session = None
 
 
 def warm_engine():
-    """Load the OCR weights now (optional) so the first upload does not pay for it."""
-    with _engine_lock:
-        started = time.perf_counter()
-        _get_engine()
-        return round(time.perf_counter() - started, 3)
+    """Check OCR end to end in a child that is then ended (optional, at startup). Returns the seconds taken.
+
+    Nothing stays loaded: this proves the weights and libraries work, it does not make the first upload faster.
+    """
+    from PIL import Image, ImageDraw
+    started = time.perf_counter()
+    sample = Image.new('RGB', (320, 64), 'white')
+    ImageDraw.Draw(sample).text((16, 16), 'OCR CHECK 123', fill='black', font_size=28)
+    ocr_image(sample)
+    return round(time.perf_counter() - started, 3)
 
 
 def ocr_image(image):
     """OCR one prepared RGB PIL image. Returns (rows without order/page, seconds).
 
-    Calls are serialised: OCR is CPU-bound and one inference at a time bounds
-    memory on a small host.
+    One OCR child runs at a time in this process: OCR is CPU-bound, and that bounds memory on a
+    small host. Another document waits here until the running one has finished its pages.
     """
     width, height = image.size
-    with _engine_lock:
-        engine = _get_engine()
-        started = time.perf_counter()
-        result = engine(image)  # RapidOCR performs its documented PIL RGB -> BGR conversion.
-        seconds = round(time.perf_counter() - started, 3)
+    timeout = _int_env('LITE_OCR_TIMEOUT_SECONDS', 120, 1, 900)
+    try:
+        with _ocr_session() as session:
+            boxes, texts, scores, seconds = session.read(image, _engine_settings, timeout)
+    except OcrChildError as exc:
+        raise PageError(exc.code) from None
     rows = []
-    if getattr(result, 'boxes', None) is None:
-        return rows, seconds
-    for box, text, score in zip(result.boxes, result.txts, result.scores):
-        text = ' '.join(str(text).split())
+    for box, text, score in zip(boxes, texts, scores):
+        text = ' '.join(text.split())
         if not text:
             continue
         polygon = [[min(max(float(x), 0.0), float(width)), min(max(float(y), 0.0), float(height))]
-                   for x, y in box.tolist()]
+                   for x, y in box]
         xs, ys = zip(*polygon)
         if len(polygon) != 4 or min(xs) >= max(xs) or min(ys) >= max(ys):
             continue
@@ -329,12 +345,11 @@ def load_pages(path):
     if not 0 < len(data) <= max_bytes:
         raise PageError('SOURCE_SIZE_LIMIT')
     started = time.perf_counter()
-    if suffix in PDF_SUFFIXES:
-        if not data.lstrip()[:5].startswith(b'%PDF-'):
-            raise PageError('SOURCE_FORMAT_MISMATCH')
-        pages, truncated = _pdf_pages(data, max_pages, max_pixels)
-    else:
-        pages, truncated = _image_pages(data, max_pages, max_pixels)
+    if suffix in PDF_SUFFIXES and not data.lstrip()[:5].startswith(b'%PDF-'):
+        raise PageError('SOURCE_FORMAT_MISMATCH')
+    with _ocr_session():
+        read = _pdf_pages if suffix in PDF_SUFFIXES else _image_pages
+        pages, truncated = read(data, max_pages, max_pixels)
     flat = []
     for page in pages:
         ordered = _reading_order(page['rows'])
