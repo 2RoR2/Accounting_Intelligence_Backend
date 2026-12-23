@@ -1,0 +1,192 @@
+{
+ "notice": "SAMPLE: synthetic data for testing AccordAI. Not a real company, person, bank account or document.",
+ "format": "demo-reads/1",
+ "bundle": "co1-2026-07",
+ "company": "co1",
+ "size": "demo",
+ "seed": 20261218,
+ "captured": 0,
+ "statement": "This bundle holds NO captured readings. The source documents are ready; nobody has run the reader on them yet. Run save-demo-reads --apply to capture the readings (it calls a model).",
+ "documents": [
+  {
+   "item": "co1-demo-01",
+   "source": "sources/co1-demo-01-SAMPLE.pdf",
+   "sha256": "116a9944d3f099ebb623737f0b2a89140aa11fc4cffdaefac6f7fa8384c451e8",
+   "printed": {
+    "supplier": "Perupok Ludai Packaging Supplies PLT",
+    "number": "PL-05871",
+    "date": "2026-07-03",
+    "currency": "MYR",
+    "tax": "20.48",
+    "total": "225.27"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-02",
+   "source": "sources/co1-demo-02-SAMPLE.pdf",
+   "sha256": "b62ab3526947a313a59005f97b0b45da6b73144d0352a43d100eedeb3fe2722e",
+   "printed": {
+    "supplier": "Kuras Merbatu Properties PLT",
+    "number": "KM-08846",
+    "date": "2026-07-04",
+    "currency": "MYR",
+    "tax": "253.27",
+    "total": "3419.17"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-03",
+   "source": "sources/co1-demo-03-SAMPLE.pdf",
+   "sha256": "e62470e1b00edeabd07763dbafee87d51ceb7b8fe76c329b5cf2cfd7aa8a79b6",
+   "printed": {
+    "supplier": "Merpauh Petai Belalang Power Services PLT",
+    "number": "MP-04151",
+    "date": "2026-07-03",
+    "currency": "MYR",
+    "tax": "56.13",
+    "total": "757.71"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-04",
+   "source": "sources/co1-demo-04-SAMPLE.pdf",
+   "sha256": "3530f11a5cad1ea44c644c627535d0217c5a3c0d9e8c1ef3e2551fc88f50e6f5",
+   "printed": {
+    "supplier": "Kasai Geronggang Telecom Services PLT",
+    "number": "KG-06560",
+    "date": "2026-07-09",
+    "currency": "MYR",
+    "tax": "11.70",
+    "total": "157.95"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-05",
+   "source": "sources/co1-demo-05-SAMPLE.pdf",
+   "sha256": "5e790933c5b5bcca9d0b5241eb27bfff19351f425c2150f8ac5b1fa04b350c80",
+   "printed": {
+    "supplier": "Penarahan Merpauh Pest Control Enterprise",
+    "number": "PM-06313",
+    "date": "2026-07-06",
+    "currency": "MYR",
+    "tax": "14.59",
+    "total": "197.01"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-06",
+   "source": "sources/co1-demo-06-SAMPLE.jpg",
+   "sha256": "19aa5b834475e81c0df6cec265071dcc2808e0a597184e5d9cd8f88c76fbf692",
+   "printed": {
+    "supplier": "Kundang Perupok Market Stall PLT",
+    "number": "004080",
+    "date": "2026-07-05",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "43.62"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-07",
+   "source": "sources/co1-demo-07-SAMPLE.jpg",
+   "sha256": "143559f1783c2444a397c670548f764fd9569046ea045a645bc19dabba174eb4",
+   "printed": {
+    "supplier": "Sepetir Kandis Market Stall Trading",
+    "number": "008586",
+    "date": "2026-07-02",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "52.42"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-08",
+   "source": "sources/co1-demo-08-SAMPLE.jpg",
+   "sha256": "c7c793567b7fdb8db0d8a4016ee4e3ede7b4e2c602a88050de0b49717ca495b6",
+   "printed": {
+    "supplier": "Kundang Perupok Market Stall PLT",
+    "number": "004081",
+    "date": "2026-07-09",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "82.11"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-09",
+   "source": "sources/co1-demo-09-SAMPLE.jpg",
+   "sha256": "defff179f7e369b71fe083f042848044e769f081a9ef460e0bbca167789d4e9e",
+   "printed": {
+    "supplier": "Sepetir Kandis Market Stall Trading",
+    "number": "008587",
+    "date": "2026-07-02",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "24.88"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-10",
+   "source": "sources/co1-demo-10-SAMPLE.jpg",
+   "sha256": "afa350ce0fe363f3f338312be0698bc8dd586b1071cbdcfc4e2fa118cba1f452",
+   "printed": {
+    "supplier": "Kundang Perupok Market Stall PLT",
+    "number": "004082",
+    "date": "2026-07-10",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "36.01"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-11",
+   "source": "sources/co1-demo-11-SAMPLE.jpg",
+   "sha256": "03873f79dde271307b1f8c43e6af8a0486ee32237c846ea55354a6386fd7689a",
+   "printed": {
+    "supplier": "Sepetir Kandis Market Stall Trading",
+    "number": "008588",
+    "date": "2026-07-08",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "49.20"
+   },
+   "read": null,
+   "problems": []
+  },
+  {
+   "item": "co1-demo-12",
+   "source": "sources/co1-demo-12-SAMPLE.jpg",
+   "sha256": "28744a794454a61e11b22fbe4d68b62f3344f0769cede69445eecbd53ef80a20",
+   "printed": {
+    "supplier": "Kundang Perupok Market Stall PLT",
+    "number": "004083",
+    "date": "2026-07-14",
+    "currency": "MYR",
+    "tax": "0.00",
+    "total": "16.41"
+   },
+   "read": null,
+   "problems": []
+  }
+ ]
+}
