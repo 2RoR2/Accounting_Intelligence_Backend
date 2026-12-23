@@ -40,6 +40,7 @@ RULES = {
     "chain_check_failed": "Agent log failed its chain check",
     "stop_switch": "Stop switch used",
     "platform_ceiling_raised": "Platform ceiling raised",
+    "lane_owner_left": "Lane without an owner",
 }
 
 # SEC-01's failure events for a known account. Its own lock is 10 in 15 minutes (LOGIN_ACCOUNT_LIMIT and
@@ -52,10 +53,11 @@ ENROLLED = "AUTHENTICATOR_ENROLLED"
 REENROLLED_REASON = "replaced_after_recovery"  # "first_enrolment" goes to the digest
 PAUSED, RESUMED, LANE_SET = "agent_policy.paused", "agent_policy.resumed", "agent_policy.lane_set"
 PLATFORM_RAISED = "agent_policy.platform_raised"
+OWNER_LEFT = "agent_policy.owner_left"  # a disabled admin owned live lanes (RBAC-05)
 STOP_KEY = "*"  # agent_lane_state: '*' is the company's stop switch (policy_store)
 MODE_RANK = {"off": 0, "shadow": 1, "live": 2}
 
-COMPANY_ACTIONS = (ENROLLED, PAUSED, RESUMED, LANE_SET, *SIGNIN_FAILURES)
+COMPANY_ACTIONS = (ENROLLED, PAUSED, RESUMED, LANE_SET, OWNER_LEFT, *SIGNIN_FAILURES)
 
 
 @dataclass(frozen=True)
@@ -134,6 +136,13 @@ def alert_for_row(row: Mapping) -> Alert | None:
             return Alert("lane_stepped_down", key, f"{who} moved the lane {lane} from {before} to {mode}.",
                          reference(row, details), at)
         return None
+    if action == OWNER_LEFT:
+        lanes = details.get("lanes")
+        if not isinstance(lanes, list) or not lanes:
+            return None
+        return Alert("lane_owner_left", key,
+                     f"The owner of {', '.join(map(str, lanes))} is no longer an active admin. Until another admin "
+                     "confirms it, each of these lanes runs in shadow.", reference(row, details), at)
     if action == PLATFORM_RAISED:
         raised = details.get("raised")
         if not isinstance(raised, Mapping):

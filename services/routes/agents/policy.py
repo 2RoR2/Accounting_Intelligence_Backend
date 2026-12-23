@@ -17,6 +17,9 @@ PUT  /api/agents/policy/platform                     save new platform ceilings 
 The company routes refuse a Super Admin, also inside a support session (as AG-04's: no support session binds a
 company under ``/api/agents``). The role check answers before the body is read, so a body is validated inside the
 handler. Every query filters by the caller's company. Every refusal has a reason code and the request ID.
+
+Switching a lane live, raising a limit, and raising or clearing the two-person amount need an authenticator code from
+the last five minutes when ``FRESH_CODE_REQUIRED`` is on (RBAC-05, ``security/step_up.py``). Stopping never does.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ from fastapi import Body, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from main import connect, require_workspace_user, tenant_scope
+from security import step_up
 from security.refusals import refuse
 from services.agents import policy_store
 from services.agents.policy_store import PolicyRefusal, PolicyUnavailable
@@ -103,6 +107,10 @@ def _run(request: Request, work):
                      why="policy_unavailable") from None
 
 
+def _fresh_code(request: Request, person: dict, db):
+    return lambda why: step_up.require(db, request, person, why)
+
+
 def get_policy(request: Request):
     person = _caller(request, READ_ROLES)
     return _run(request, lambda db: policy_store.view(db, person["tenant_id"]))
@@ -118,21 +126,24 @@ def save_policy_settings(request: Request, data: JsonBody = None):
     body = _read(request, SettingsInput, data)
     return _run(request, lambda db: policy_store.save_settings(db, person, person["tenant_id"], body.settings,
                                                                body.note,
-                                                               expected_policy_id=body.expectedPolicyId))
+                                                               expected_policy_id=body.expectedPolicyId,
+                                                               fresh_code=_fresh_code(request, person, db)))
 
 
 def set_policy_lane(lane: str, request: Request, data: JsonBody = None):
     person = _caller(request, ADMIN_ROLES)
     body = _read(request, LaneInput, data)
     return _run(request, lambda db: policy_store.set_lane(db, person, person["tenant_id"], lane, body.mode,
-                                                          body.confirm, body.note))
+                                                          body.confirm, body.note,
+                                                          fresh_code=_fresh_code(request, person, db)))
 
 
 def set_policy_two_people(request: Request, data: JsonBody = None):
     person = _caller(request, ADMIN_ROLES)
     body = _read(request, TwoPeopleInput, data)
     return _run(request, lambda db: policy_store.set_two_people(db, person, person["tenant_id"], body.amount,
-                                                                body.note))
+                                                                body.note,
+                                                                fresh_code=_fresh_code(request, person, db)))
 
 
 def _pause(request: Request, data, kind: str, name: str | None = None):

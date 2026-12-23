@@ -6,6 +6,7 @@
 "GET /api/account-limit-requests" = { roles = ["local_admin"], super_admin = "always" }
 "POST /api/account-limit-requests" = { roles = ["local_admin"], super_admin = "no" }
 "POST /api/account-limit-requests/{request_id}/review" = { roles = [], super_admin = "always" }
+"POST /api/auth/step-up" = { roles = ["local_admin"], super_admin = "always" }
 "GET /api/company-requests" = { roles = [], super_admin = "always" }
 "POST /api/company-requests" = { roles = ["nobody", "accountant", "local_admin"], super_admin = "always" }
 "POST /api/company-requests/{request_id}/approve" = { roles = [], super_admin = "always" }
@@ -17,9 +18,13 @@
 "PATCH /api/tenants/{tenant_id}/limit" = { roles = [], super_admin = "always" }
 "PATCH /api/tenants/{tenant_id}/status" = { roles = [], super_admin = "always" }
 "POST /api/tenants/{tenant_id}/users" = { roles = [], super_admin = "always" }
+"POST /api/tenants/{tenant_id}/users/{user_id}/disable" = { roles = [], super_admin = "always" }
 "GET /api/users" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"POST /api/users/add-requests" = { roles = ["local_admin"], super_admin = "no" }
 "POST /api/users/invitations" = { roles = ["local_admin"], super_admin = "no" }
 "PATCH /api/users/{user_id}/credentials" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/users/{user_id}/disable" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/users/{user_id}/disable-requests" = { roles = ["local_admin"], super_admin = "no" }
 "PATCH /api/users/{user_id}/permissions" = { roles = ["local_admin"], super_admin = "no", note = "stored, not enforced" }
 "POST /api/users/{user_id}/resend-invitation" = { roles = ["local_admin"], super_admin = "always" }
 "PATCH /api/users/{user_id}/status" = { roles = ["local_admin"], super_admin = "no" }
