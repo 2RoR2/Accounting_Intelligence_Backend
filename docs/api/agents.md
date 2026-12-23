@@ -143,6 +143,21 @@ daily review batch is missing or overdue.
 | `409 AGENT_POLICY_NO_CHANGE` | The change is what is already saved |
 | `503 AGENT_POLICY_UNAVAILABLE` | The policy, or the platform holds, cannot be read, so nothing runs automatically |
 
+## Email intake (MAIL-03)
+
+What the checks and modes mean is in [docs/MAIL_INTAKE.md](../MAIL_INTAKE.md).
+
+| Route | Who | Body | What it does |
+|---|---|---|---|
+| `GET /api/agents/intake` | local admin, accountant | | `on`, `address` (`null` until the mailbox is set up), `mode`, `waiting` (`stopped`, `failed`: messages passed over for now) |
+| `POST /api/agents/intake/code` | local admin | | Replace the address's code; the old address stops working. Answers the new view |
+| `PUT /api/agents/intake/mode` | local admin | `{"mode": "staff_only" \| "staff_and_known_suppliers"}` | Who may send documents. Answers the new view |
+| `GET /api/agents/intake/messages?limit=50` | local admin, accountant | | The company's latest messages (`limit` 1 to 200): sender, subject, outcome, reason, attachments and `proposalId`. `bodyText` is plain text, and only on a message still held |
+
+A held message is released or rejected through its proposal, as any other (above). A message held as
+`message_too_large` answers `409 INTAKE_MESSAGE_TOO_LARGE` to an approval; reject it. The other refusals are
+`403 SUPER_ADMIN_NOT_ALLOWED`, `403 AGENT_POLICY_ROLE` and `422 INTAKE_MODE_UNKNOWN`.
+
 ## The platform ceilings (Super Admin)
 
 | Route | Body | What |

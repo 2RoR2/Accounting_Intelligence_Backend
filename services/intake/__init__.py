@@ -5,9 +5,10 @@
 - ``filing``: reads a company's facts, records the message, files trusted attachments through the upload function
   and turns a held message into a proposal of the Intake agent.
 - ``folder_source``: reads a folder of ``.eml`` files and the label beside each one (the folder reader).
+- ``imap_source`` (MAIL-03): reads the intake mailbox, and changes nothing in it. The only file here with a network.
 
-What this package never does: send mail, connect to a mailbox (there is no IMAP or SMTP client anywhere), follow a
-link, fetch remote content, display HTML, or give the body to a model.
+What this package never does: send mail, change or delete mail, follow a link, fetch remote content, display HTML, or
+give the body to a model.
 
 Intake reads nothing unless both switches are on: ``AGENTS`` (the agent runtime, services/agents/dispatcher.py) and
 ``MAIL_INTAKE``. Both are off unless set.

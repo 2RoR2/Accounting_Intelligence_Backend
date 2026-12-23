@@ -1,0 +1,11 @@
+# Role matrix for services/routes/agents/intake.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# MAIL-03 (docs/specs/MAIL-03.md): an accountant reads the address to forward bills to; only a local admin changes it
+# or the mode. A Super Admin is refused, as on the other agent routes.
+
+"GET /api/agents/intake" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/intake/code" = { roles = ["local_admin"], super_admin = "no" }
+"PUT /api/agents/intake/mode" = { roles = ["local_admin"], super_admin = "no" }
+"GET /api/agents/intake/messages" = { roles = ["accountant", "local_admin"], super_admin = "no" }
