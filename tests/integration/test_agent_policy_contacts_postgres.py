@@ -356,6 +356,16 @@ def test_a_second_entry_an_inactive_entry_and_the_memory_all_lead_to_the_exclude
     assert _why(connect, tenant, admin, inputs) is None
 
 
+def test_a_renamed_supplier_leaves_the_old_name_with_a_person(books):
+    connect, tenant, admin = books["connect"], books["tenant"], books["admin_user"]
+    document, _revision = prepare_tests._bill(books)
+    vendor = known_tests._vendor(books)
+    with connect() as db:
+        db.execute("UPDATE vendors SET vendor_name='New Name Sdn Bhd', is_active=false WHERE id=%s", (vendor,))
+    why = _why(connect, tenant, admin, {"documentId": document}, suppliers=[vendor])
+    assert why == f"supplier:{contacts.UNKNOWN}"
+
+
 def test_a_contact_that_cannot_be_told_is_never_taken_as_not_excluded(books):
     connect, tenant, admin = books["connect"], books["tenant"], books["admin_user"]
     stranger, _revision = prepare_tests._bill(books, supplier="Unknown Trading Sdn Bhd")

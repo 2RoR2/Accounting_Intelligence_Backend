@@ -102,7 +102,7 @@ def problem(db, tenant_id, settings: Mapping, inputs: Mapping) -> str | None:
     if not any(excluded.values()):
         return None
     if _uuid(inputs.get("documentId")):
-        documents = [_uuid(inputs["documentId"])]
+        documents = [str(_uuid(inputs["documentId"]))]
     else:
         about = _records(db, tenant_id, inputs)
         if about is None:
