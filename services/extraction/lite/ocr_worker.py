@@ -47,9 +47,9 @@ class OcrChildError(RuntimeError):
 
 def child_environment():
     environment = {name: os.environ[name] for name in CHILD_ENVIRONMENT if name in os.environ}
-    # glibc: give every block over 128 KB straight back when freed. By default the limit grows with use, and
-    # the child's peak on a three-page scan was about 24 MB higher.
-    environment.setdefault('MALLOC_MMAP_THRESHOLD_', '131072')
+    # glibc: give a freed block over 4 MB straight back. By default the limit grows with use, and the child then
+    # keeps more from page to page. 128 KB saves a little more memory but costs about 0.7 s of CPU a page.
+    environment.setdefault('MALLOC_MMAP_THRESHOLD_', str(4 * 1024 * 1024))
     return {**environment, 'PATH': os.defpath, 'CUDA_VISIBLE_DEVICES': ''}
 
 

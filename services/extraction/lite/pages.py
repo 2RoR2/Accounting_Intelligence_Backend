@@ -131,7 +131,8 @@ def ocr_image(image):
     small host. Another document waits here until the running one has finished its pages.
     """
     width, height = image.size
-    timeout = _int_env('LITE_OCR_TIMEOUT_SECONDS', 120, 1, 900)
+    # For one page, child start included. Generous: it is there to end a hang, not a dense page on half a CPU.
+    timeout = _int_env('LITE_OCR_TIMEOUT_SECONDS', 300, 1, 900)
     try:
         with _ocr_session() as session:
             boxes, texts, scores, seconds = session.read(image, _engine_settings, timeout)
