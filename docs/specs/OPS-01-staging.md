@@ -60,7 +60,7 @@ The guide for people who run it: [docs/DEPLOY_STAGING.md](../DEPLOY_STAGING.md).
 All on Jonathan's laptop (MSI Katana, Windows 11, Docker 28.4.0, Compose 2.39.4, linux/amd64) on 23 December 2026, with
 generated data. Each stack was removed afterwards.
 
-**Measure 1: OCR memory.** `deploy\build-smoke.ps1 -SkipBuild -ApiCpus 0.5` with the two memory settings, one run each:
+**Measure 1: OCR memory.** `deploy\build-smoke.ps1 -SkipBuild -ApiCpus 0.5` with the two memory settings, one run each (the rebuild below is a second capped run, peak 278.2 MB):
 
 | | 512 MB cap | No 512 MB cap (1,536 MB safety ceiling) |
 |---|---|---|
@@ -80,7 +80,9 @@ generated data. Each stack was removed afterwards.
 - Both files were read by OCR, with the invoice number and total correct, and left for a person to review
   (status `exception`). The second made-up company got 404 for the file.
 
-**Measure 2: rebuild time.** REBUILD_RESULT
+**Measure 2: rebuild time.** **170 s, just under 3 minutes**, from a fresh clone with `-NoCache` and the 512 MB cap: build 118 s, start with
+migrations 24 s, then OCR (peak 278.2 MB, both invoices read). The three base images were already on the laptop, and the
+time leaves out the clone, installing Docker, filling in secrets and loading demo data.
 
 | Other check | Result |
 |---|---|
