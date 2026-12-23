@@ -303,9 +303,9 @@ def template_paragraphs(table) -> list[dict[str, Any]]:
     from services.insights.commentary import bind_paragraph
 
     ref = table.ref
-    templates = [f"From {ref('today')} to {ref('end')}, the bank and cash balance goes from {ref('opening')} to a "
+    templates = [(f"From {ref('today')} to {ref('end')}, the bank and cash balance goes from {ref('opening')} to a "
                  f"projected {ref('closing')}, with {ref('money_in')} due from customers and {ref('money_out')} due to "
-                 "suppliers on the recorded due dates."]
+                 "suppliers on the recorded due dates.")]
     if table.get("low_week"):
         text = (f"The projected balance first falls under your minimum of {ref('minimum')} in the week starting "
                 f"{ref('low_week')}, at {ref('low_balance')}, which is {ref('shortfall')} short.")

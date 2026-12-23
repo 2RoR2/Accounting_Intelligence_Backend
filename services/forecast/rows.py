@@ -37,12 +37,12 @@ class LedgerItem:
 
 
 def _items_sql() -> str:
+    from services.routes.home.lanes import APPROVED_RECORD
     from services.routes.reporting.financial import (
         OPENING_JOURNAL,
         POSTED_JOURNALS,
         POSTED_LINES,
     )
-    from services.routes.home.lanes import APPROVED_RECORD
 
     return f"""WITH control_account AS (
             SELECT COALESCE(
