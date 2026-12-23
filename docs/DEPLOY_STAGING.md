@@ -33,7 +33,7 @@ images are pinned by digest. Everything is free: no account, key or paid plan is
 The stack is separate from the development database in the root `docker-compose.yml`. The frontend is not part of it:
 point a frontend at it with `BACKEND_URL`, and put the frontend's address in `ACCORDAI_FRONTEND_ORIGINS`.
 
-You need Docker with Compose 2.24 or later, about 1.5 GB of free memory and 5 GB of free disk space.
+You need Docker with Compose (tested with Docker 28.4 and Compose 2.39 only), about 1.5 GB of free memory and 5 GB of free disk space.
 
 ## 2. Start it on a laptop
 

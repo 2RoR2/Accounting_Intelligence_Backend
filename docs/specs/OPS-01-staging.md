@@ -54,3 +54,86 @@ The guide for people who run it: [docs/DEPLOY_STAGING.md](../DEPLOY_STAGING.md).
 - `.dockerignore`: `deploy/` and nested `.env` files are kept out of the image.
 - `deploy/smoke.py`, `deploy/uptime-probe.sh`, `deploy/Caddyfile`: helpers of the listed scripts, inside `deploy/`.
 - `tests/unit/ops/test_staging_profile.py`: the package names no test file.
+
+## How it was checked
+
+All on Jonathan's laptop (MSI Katana, Windows 11, Docker 28.4.0, Compose 2.39.4, linux/amd64) on 23 December 2026, with
+generated data. Each stack was removed afterwards.
+
+**Measure 1: OCR memory.** `deploy\build-smoke.ps1 -SkipBuild -ApiCpus 0.5` with the two memory settings, one run each:
+
+| | 512 MB cap | No 512 MB cap (1,536 MB safety ceiling) |
+|---|---|---|
+| API at rest | 95.5 MB | 95.2 MB |
+| Peak while reading, PNG | **270.5 MB** in 6.3 s | **267.6 MB** in 5.2 s |
+| Peak while reading, scanned PDF | 258.5 MB in 6.4 s | 258.9 MB in 5.8 s |
+| Three seconds after reading | 104 to 109 MB | 104 to 109 MB |
+| Kernel's own peak for the container | 222 MB | 221 MB |
+| Killed for memory, restarts | None | None |
+
+- The first four rows are proportional set size, sampled every 0.1 s, so a shorter spike can be missed. The kernel's
+  number is lower because it counts shared files differently. Use the higher one.
+- The "no cap" run kept a 1.5 GB ceiling to protect a laptop that other work was using. The peak is far below it. A
+  container created with the default setting (`0`) was inspected and has no memory limit; OCR was not run in it.
+- These are two simple one-page invoices. OPS-02 measured about 320 to 330 MB with its own documents, so 270 MB is not a
+  new worst case.
+- Both files were read by OCR, with the invoice number and total correct, and left for a person to review
+  (status `exception`). The second made-up company got 404 for the file.
+
+**Measure 2: rebuild time.** REBUILD_RESULT
+
+| Other check | Result |
+|---|---|
+| Uptime probe, run from this laptop | Up: exit 0. API stopped: 502, exit 1. Proxy stopped as well: no answer, exit 1. Started again: exit 0 |
+| Stop, then start on the same data | Ready again in 15 s; both documents still there |
+| Backup commands of the guide's section 7 | Dump, copy and restore into an empty database gave the same row counts (4 counts compared); the documents archive was made and unpacked |
+| Secrets | The three secrets were in no container log, image layer, image setting or script output |
+| A missing secret | Compose stops and names it |
+| Seeding, dry run | Listed the 3 demo companies and wrote nothing |
+| Seeding with `-Apply` but without consent | Refused, exit 2, nothing written |
+| `tests/unit/ops/test_staging_profile.py`, ruff | 15 passed; clean |
+
+One fault was found and fixed on the way: the first drawn invoice had no `Qty` column, so OCR read it but the document
+rules did not accept it as an invoice. The sample now has a normal item table. No reading code was changed.
+
+## Not tested
+
+- **Arm.** Not verified. The three pinned base images are published for Arm; nothing was built or run there.
+- **A real always-on server**: no public address, public certificate or firewall was tried.
+- **The uptime check from another machine**, its email, and the GitHub workflow itself. The workflow can only be started
+  once it is on the default branch. The probe script was run only from the laptop that also ran the server, so the
+  "outside check" part of "Done when" is prepared, not proved.
+- **Loading the demo companies into this stack.** `seed-world` asks for Jonathan's approval for any database it sees as
+  remote, so only the dry run and the refusal were run.
+- **Signing in through a browser**, and a frontend pointed at this stack. The smoke test makes its own session.
+- **Model calls and email** from this stack; both stayed off.
+- **SAIC's production settings** (guide section 8): written from the start-up checks, not run.
+- **The guide's Linux commands**, and the smoke script on Linux or PowerShell 7.
+- **The full test suite** locally; the pull request's checks run it.
+
+## Questions for the owner
+
+Each was built with the recommended default, **for the owner to confirm**.
+
+1. **Two packages are called OPS-01.** Recommended default: this one keeps the ID, because the plan uses it, and the older
+   idle-database work (`docs/specs/OPS-01.md`) becomes OPS-04. Nothing was renamed.
+2. **Which host first?** Recommended default: the Katana, for test sessions and demos. Oracle's free Arm server only if
+   an account opens, after the smoke test passes there.
+3. **Which outside check?** Recommended default: one the owner controls, on `/api/ready`, and only once a server is
+   always on. GitHub Actions is prepared; the guide compares it with UptimeRobot.
+
+## Steps left for Jonathan (none was done)
+
+- [ ] Answer the three questions above.
+- [ ] Approve loading the demo companies into the laptop stack, then run the guide's section 4.
+- [ ] Decide whether to open an Oracle account (guide, section 7). If yes, run the smoke test there first.
+- [ ] When a server is always on: add the `STAGING_UPTIME_URL` secret, switch on the schedule on `main`, stop the server
+      on purpose, and wait for the email (guide, section 6).
+- [ ] In the Render dashboard, check that `AI_ASSIST` has the value you want. `render.yaml` now names it with
+      `sync: false`, which leaves the value to the dashboard.
+
+## Follow-ups, not in this change
+
+- Nothing refreshes the pinned base images: Dependabot has no `docker` entry. A person must update the digests.
+- `README.md` and `docs/RUNBOOK.md` do not link to the new guide yet.
+- `seed-world` counts the stack's own `db` container as remote. That is safe, but it means consent for a laptop too.
