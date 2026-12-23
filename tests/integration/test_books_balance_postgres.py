@@ -211,6 +211,18 @@ def test_an_entry_back_dated_into_a_closed_month_turns_continuity(world):
         assert books.states("2026-10")["opening-continuity"] == DIFFERS
 
 
+def test_only_a_differing_books_line_carries_the_hint(world):
+    with planted(world) as books:
+        check = books.checks()["opening-continuity"]
+        assert check["hint"] is None and [line["hint"] for line in check["lines"]] == [None, None]
+        books.reconciliation(date(2026, 9, 30), "book_balance=book_balance+10")
+        check = books.checks()["opening-continuity"]
+        statement, saved = check["lines"]
+        assert statement["hint"] is None and saved["figures"][0]["label"] == "Book balance entered in that reconciliation"
+        assert "dated into that month" in saved["hint"] and "typed in wrongly" in saved["hint"]
+        assert check["hint"] == saved["hint"] and check["reason"] is None
+
+
 # ------------------------------------------------------------------------------- reversals and other currencies
 
 def test_a_posted_and_reversed_journal_changes_nothing(world):

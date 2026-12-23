@@ -32,8 +32,9 @@ not edited.
 | `figures` | Two `{label, amount}`. Both amounts are `null` when it cannot be checked |
 | `difference` | The sum of the differences line by line, so two accounts never offset each other; `null` when it cannot be checked |
 | `reason` | Why it cannot be checked, else `null` |
+| `hint` | What may explain a difference, else `null`. Not `reason`, which only means evidence is missing. Set today for the continuity books line |
 | `note` | What the sums leave out or do not cover, else `null` |
-| `lines` | Bank and continuity only: one comparison per account, each with `bankAccountRef`, `label`, `state`, `reason` and `figures` |
+| `lines` | Bank and continuity only: one comparison per account, each with `bankAccountRef`, `label`, `state`, `reason`, `hint` and `figures` |
 
 A check differs when any line differs; else it cannot be checked when any line cannot; else it balances. When a check
 differs and another of its lines cannot be checked, the two figures cover the lines that can.
@@ -50,12 +51,17 @@ A period code or a `YYYY-MM` month is accepted (404 or 422 otherwise). Refusals:
 | Receivables | The receivables posting account, debit minus credit | `_ageing(..., "receivables")` total | As above |
 | Bank, per statement account | Ledger balance | Statement closing balance, plus book entries not on it, minus statement lines not in the books (`report_pack.bank_reconciliation`) | No statement; no reconciliation ends on the period's last day; two statement accounts book to one ledger account; a statement line has no date or amount, or is not in ringgit; a ledger bank account holds money and has no statement |
 | Opening, per statement account, statement | Closing balance of the reconciliation that ends the day before the period | Opening balance of the reconciliation that starts with the period | The last period is not closed, or either reconciliation is missing |
-| Opening, per statement account, books | Book balance saved on that last reconciliation | What the ledger says today about that same day | The last period is not closed |
+| Opening, per statement account, books | Book balance a person entered in that last reconciliation | What the ledger says today about that same day | The last period is not closed |
+
+The book balance is not worked out or frozen by the system. A person types it when creating the reconciliation
+(`create_reconciliation_period` in `services/routes/bank/routes.py`) and no route edits it afterwards. So the books line
+can differ for two reasons, and its `hint` names both: an entry was dated into that month later, or the figure was typed
+wrongly or before the month's last postings.
 
 ## Decisions (recommended default, for the owner to confirm)
 
 1. **What shows where the last period closed.** No closing snapshot of the books exists, and comparing the ledger with
-   itself cannot find an error. The one saved, independent close is the bank reconciliation, so it is used when it is
+   itself cannot find an error. The one saved, independent record is the bank reconciliation, so it is used when it is
    signed off as completed **or** its month's accounting period is closed. An open reconciliation of an open month does
    not count. So continuity is checked for bank accounts only, and `note` says so. A snapshot of every account at
    sign-off would be a separate package with a table of its own.
@@ -89,7 +95,11 @@ On the three demo companies (`tests/integration/test_books_balance_postgres.py`)
 
 In October, each planted error turns exactly one check to "differs": one sen with no other side (debits), a payable with
 no bill (payables), a receivable with no invoice (receivables), a wrong statement closing balance (bank), and a wrong
-opening balance, saved closing balance or saved book balance (opening).
+opening balance, saved closing balance or entered book balance (opening).
+
+## Follow-ups
+
+- A wrong book balance cannot be corrected after the reconciliation is created.
 
 ## How it was checked
 

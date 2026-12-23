@@ -9,7 +9,8 @@
 | opening-continuity   | where the last period closed      | where this period opens                             |
 
 Each answers "balances", "differs" or "cannot be checked yet" with the reason. Missing evidence is never shown as
-zero: both figures are then empty. Every sum is the reports' own (ringgit only, a reversed journal and its reversal
+zero: both figures are then empty. A "hint" says what may explain a difference; a "reason" only says what is missing.
+Every sum is the reports' own (ringgit only, a reversed journal and its reversal
 each on its own date), so entries in another currency are left out of both sides and the check says how many.
 """
 from __future__ import annotations
@@ -23,15 +24,19 @@ from services.routes.reporting import financial, report_pack
 
 BALANCES, DIFFERS, CANNOT = "balances", "differs", "cannot be checked yet"
 ZERO = Decimal("0.00")
+BOOKS_HINT = ("Either an entry was dated into that month after the reconciliation, or the balance was typed in wrongly "
+              "or before the month's last postings.")
 SIDES = ("left", "right")
 
 
-def _line(left: Decimal | None, right: Decimal | None, *, reason: str | None = None, **extra) -> dict:
+def _line(left: Decimal | None, right: Decimal | None, *, reason: str | None = None, hint: str | None = None,
+          **extra) -> dict:
     """One comparison. A reason means the evidence is missing: neither figure is shown."""
     if reason:
         left = right = None
     state = CANNOT if reason else (BALANCES if left == right else DIFFERS)
-    return {"state": state, "left": left, "right": right, "reason": reason, **extra}
+    return {"state": state, "left": left, "right": right, "reason": reason,
+            "hint": hint if state == DIFFERS else None, **extra}
 
 
 def _figures(labels, amounts) -> list[dict]:
@@ -49,7 +54,8 @@ def _check(key: str, title: str, labels: tuple[str, str], lines: list[dict], *, 
     reasons = list(dict.fromkeys(line["reason"] for line in lines if line["reason"]))
     found = {"key": key, "title": title, "state": state, "figures": _figures(labels, amounts),
              "difference": sum((abs(line["left"] - line["right"]) for line in known), ZERO) if show else None,
-             "reason": " ".join(reasons) if state == CANNOT else None, "note": note}
+             "reason": " ".join(reasons) if state == CANNOT else None,
+             "hint": " ".join(dict.fromkeys(line["hint"] for line in lines if line["hint"])) or None, "note": note}
     if detailed:
         found["lines"] = [
             {**{name: value for name, value in line.items() if name not in (*SIDES, "labels")},
@@ -209,9 +215,11 @@ def _closed_reconciliation(db, tenant, ref: str, end) -> tuple[dict | None, str 
 
 
 def opening_continuity(db, tenant, period: Period, accounts: list[dict]) -> dict:
-    """Two comparisons per bank account with the figures saved when the last period closed: the statement (its closing
-    balance against this period's opening balance) and the books (its book balance against what the ledger says today
-    about that same day, so an entry back-dated into a closed month shows). No other account has a saved figure."""
+    """Two comparisons per bank account with the last period's reconciliation: the statement (its closing balance
+    against this period's opening balance) and the books (its book balance against what the ledger says today about
+    that same day). A person types the book balance when creating the reconciliation and no route can edit it, so the
+    books line differs when an entry was dated into that month afterwards, and also when the figure was typed wrongly
+    or before the month's last postings. No other account has a saved figure."""
     end = period.starts_on - timedelta(days=1)
     ledger = _balances_by_account(db, tenant, end) if accounts else {}
     lines = []
@@ -232,7 +240,7 @@ def opening_continuity(db, tenant, period: Period, accounts: list[dict]) -> dict
                                          f"{day_label(period.starts_on)}. Start its reconciliation.")))
         lines.append(_line(
             last["book_balance"], _net(ledger.get(account["accountId"])), kind="books", **about,
-            labels=("Book balance saved at that close", "Ledger balance on that day now"),
+            labels=("Book balance entered in that reconciliation", "Ledger balance on that day now"), hint=BOOKS_HINT,
             reason=_mapping_problem(account, accounts)))
     if not lines:
         lines = [_line(None, None, reason=NO_STATEMENT, bankAccountRef=None, label=None, kind=None)]
