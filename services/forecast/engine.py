@@ -104,8 +104,8 @@ def recurring_rows(bills: Iterable[ExpectedBill], keys: Mapping[str, str]) -> li
 
 
 def _weekly(rows: Iterable[Row], today: date, in_date: str, out_date: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    weeks = [{"moneyIn": ZERO, "moneyOut": ZERO} for _ in range(WEEKS)]
-    later = {"moneyIn": ZERO, "moneyOut": ZERO, "count": 0}
+    weeks: list[dict[str, Any]] = [{"moneyIn": ZERO, "moneyOut": ZERO} for _ in range(WEEKS)]
+    later: dict[str, Any] = {"moneyIn": ZERO, "moneyOut": ZERO, "count": 0}
     for row in rows:
         day = getattr(row, in_date if row.direction == IN else out_date)
         if day is None:

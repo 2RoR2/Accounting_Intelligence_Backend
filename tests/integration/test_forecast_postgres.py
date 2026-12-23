@@ -332,7 +332,7 @@ def test_ai_wording_is_asked_for_after_the_snapshot_is_closed(books, monkeypatch
     body = books.client().get(FORECAST, params={"wording": "ai"}).json()["explanation"]
     commentary.clear_cache()
     assert body["fallback"] is False and "RM 750.50" in str(body["paragraphs"])
-    assert len(open_now) == 1
+    assert open_now == [0]  # one model call, with no transaction left open
 
 
 # ------------------------------------------------------------------------------------------------ snapshot and speed
