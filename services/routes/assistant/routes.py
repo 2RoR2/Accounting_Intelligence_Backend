@@ -1,7 +1,7 @@
 """Ask AccordAI endpoints (feature F1), behind AI_ASSIST (default off). Contract: docs/api/assistant.md.
 
     POST /api/assistant/ask           a read-only answer with facts, citations and an audit id
-    GET  /api/assistant/suggestions   starter questions for a page
+    GET  /api/assistant/suggestions   starter questions for a page, and by topic
 
 Accountants and local admins only. With AI_ASSIST off both return 403 AI_ASSIST_OFF and nothing else runs.
 """
@@ -17,7 +17,7 @@ from main import HTTPException, Request, require_workspace_user
 from security.assistant_guard import check_question_budget
 from services.assistant import config
 from services.assistant.agent import ask
-from services.assistant.suggestions import suggestions_for
+from services.assistant.suggestions import question_groups, suggestions_for
 
 ROLES = {'accountant', 'local_admin'}
 OFF = {'code': 'AI_ASSIST_OFF', 'message': 'Ask AccordAI is turned off on this server.'}
@@ -76,7 +76,7 @@ def ask_question(request: Request, body: AskInput):
 def suggestions(request: Request, page: str = ''):
     _assistant_user(request)
     segment = page.strip().lower()[:40]
-    return {'page': segment, 'suggestions': suggestions_for(segment)}
+    return {'page': segment, 'suggestions': suggestions_for(segment), 'groups': question_groups()}
 
 
 def register(router, handlers):
