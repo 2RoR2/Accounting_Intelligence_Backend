@@ -62,7 +62,8 @@ class Sampler(threading.Thread):
 
 # --------------------------------------------------------------------------- the invoices
 def invoice(number: str, subtotal: Decimal, tax: Decimal):
-    """A page as a picture: nothing on it can be read without OCR."""
+    """A page as a picture: nothing on it can be read without OCR. The reader calls a page an invoice only when it
+    finds a title and an item table, so both are drawn."""
     from PIL import Image, ImageDraw, ImageFont
 
     page = Image.new('RGB', (1240, 1754), 'white')
@@ -77,13 +78,18 @@ def invoice(number: str, subtotal: Decimal, tax: Decimal):
     write(90, 380, f'Invoice No: {number}')
     write(90, 430, 'Invoice Date: 12/11/2026')
     write(90, 480, 'Bill To: Ujian Staging Sdn Bhd')
+    write(90, 530, 'Currency: MYR')
     write(90, 620, 'Description')
-    write(900, 620, 'Amount (MYR)')
+    write(560, 620, 'Qty')
+    write(700, 620, 'Price')
+    write(900, 620, 'Amount')
     draw.line((90, 670, 1150, 670), fill='black', width=3)
     write(90, 700, 'Office paper A4')
+    write(560, 700, '1')
+    write(700, 700, f'{subtotal:,.2f}')
     write(900, 700, f'{subtotal:,.2f}')
     draw.line((90, 760, 1150, 760), fill='black', width=3)
-    for row, (label, amount) in enumerate((('Subtotal', subtotal), ('SST 8%', tax), ('Total MYR', subtotal + tax))):
+    for row, (label, amount) in enumerate((('Subtotal', subtotal), ('SST 8%', tax), ('Total', subtotal + tax))):
         write(600, 800 + 60 * row, label)
         write(900, 800 + 60 * row, f'{amount:,.2f}')
     return page
