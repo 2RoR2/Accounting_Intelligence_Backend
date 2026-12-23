@@ -1,0 +1,8 @@
+# Role matrix for services/routes/agents/forecast.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# roles: who gets past the route's role check: nobody (no sign-in), accountant, local_admin.
+# super_admin: no | session (only inside a support session) | platform (only outside one) | always.
+# FC-01: the forecast is read by the company's own local admin and accountant, as the Insights reports are; a Super
+# Admin is refused, with or without a support session, as on the other /api/agents routes (docs/specs/FC-01.md).
+
+"GET /api/agents/forecast" = { roles = ["accountant", "local_admin"], super_admin = "no" }
