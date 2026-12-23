@@ -31,7 +31,7 @@ def run(job: dict) -> dict:
     else:
         with _connect() as db:
             periods = [period.id for period in board.open_periods(db, tenant_id)]
-    boards = []
+    boards: list[dict] = []
     for period_id in periods:
         with _connect() as db:
             # A stop or a platform hold may have landed since the claim, or since the last period.

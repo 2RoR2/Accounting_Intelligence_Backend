@@ -24,10 +24,14 @@ def _run(db, actor, args):
     return board.complete(db, actor, args.stepId, args.expectedRevision)
 
 
+def _step_id(args):
+    return args.stepId
+
+
 ACTIONS = (
     Action(name=board.ACTION, effect_class="status", run=_run, args=CompleteStepArgs,
            roles=frozenset({"local_admin", "accountant"}),
            description="Mark a close step done: its check passes and a current evidence pack proves it.",
-           subject_type=board.SUBJECT, subject=lambda args: args.stepId,
+           subject_type=board.SUBJECT, subject=_step_id,
            undo="Reopen the step on the close board, with a reason."),
 )

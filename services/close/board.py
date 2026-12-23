@@ -33,6 +33,8 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import partial
+from typing import Any
 
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
@@ -102,7 +104,7 @@ def settle(rows: Sequence[Mapping], checks: Mapping[str, Mapping], *, ended: boo
     for row in rows:
         if row["kind"] == "check":
             result[row["step_key"]] = settle_check(row, checks.get(row["step_key"]), ended=ended,
-                                                   proven=lambda row=row: proven(row))
+                                                   proven=partial(proven, row))
         elif row["step_key"] != templates.FINAL_REVIEW:
             done = row["status"] == DONE
             result[row["step_key"]] = (Settled(DONE if done else READY) if ended
@@ -265,7 +267,7 @@ def ensure_board(db, tenant_id, period: Period, checks: Mapping[str, Mapping] | 
     return added
 
 
-def _log(db, actor: Mapping, action: str, subject: tuple[str, str | None], arguments: Mapping,
+def _log(db, actor: Mapping, action: str, subject: tuple[str, Any], arguments: Mapping,
          reason: str | None) -> str:
     """One entry and its ``executed`` event, for a change its actor made directly (the agent's tick has its own, from
     the runner)."""
@@ -422,6 +424,8 @@ def provable(db, tenant_id, step_id) -> bool:
         return False
     found = db.execute(f"SELECT {PERIOD_COLUMNS} FROM accounting_periods WHERE id=%s AND tenant_id=%s",
                        (row["period_id"], tenant_id)).fetchone()
+    if not found:
+        return False
     period = _period(found)
     today = company_today(db, tenant_id)
     if period.status != "open" or today <= period.ends_on:
@@ -430,7 +434,7 @@ def provable(db, tenant_id, step_id) -> bool:
     if not packs:
         return False
     check = run_checks(db, _reader(tenant_id), period, today).get(row["step_key"])
-    return bool(check) and check["status"] == "pass"
+    return check is not None and check["status"] == "pass"
 
 
 def complete(db, actor: Mapping, step_id, expected_revision: int) -> dict:
