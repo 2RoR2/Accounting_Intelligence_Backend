@@ -81,7 +81,7 @@ class Bundle:
 
     @property
     def scripted(self) -> bool:
-        return any(item.read['reader'] != HOSTED for item in self.captured)
+        return any(item.read['reader'] != HOSTED for item in self.items if item.read)
 
     def statement(self) -> str:
         if not self.captured:
@@ -165,13 +165,17 @@ def read_bundle(folder: Path = BUNDLE) -> Bundle:
 # --------------------------------------------------------------------------- the source documents
 def _next_number(number: str) -> str:
     """A later number in the supplier's own series, clear of the ones the world uses."""
-    head, digits = re.fullmatch(r'(.*?)(\d+)', number).groups()
+    match = re.fullmatch(r'(.*?)(\d+)', number)
+    if not match:
+        raise SeedError(f'{number} has no number to continue.')
+    head, digits = match.groups()
     return head + str(int(digits) + 20).zfill(len(digits))
 
 
 def demo_documents(books) -> list:
     """Twelve July documents: each repeats a June document of the same supplier, a month later."""
-    documents, used = [], Counter()
+    documents = []
+    used: Counter = Counter()
     for number, slot in enumerate(SUPPLIERS, 1):
         known = [doc for doc in books.documents if doc.contact == slot and doc.kind in world_seed.RECEIVED]
         doc = known[used[slot]]
@@ -342,6 +346,8 @@ def insert_read(db, owner, item: Item, *, bundle: str, assigned_to=None, stored:
     from services.extraction.contracts.accounting_contract import map_m2_result
     from validation.documents.document_validation import validate_document
 
+    if item.result is None or item.read is None:
+        raise SeedError(f'{item.item} has no captured reading.')
     document_id, extraction_id = str(uuid4()), uuid4()
     filename = Path(item.source).name
     validate_uploaded_bytes(filename, item.data)
@@ -426,7 +432,9 @@ def load_reads(connect, folder: Path = BUNDLE, *, local: bool = True, allow_scri
         raise SeedError('This bundle was answered by a test script, not by a model. It is not a reading. '
                         'Nothing was loaded.')
     _world, _book, chosen = world_seed.build(bundle.size, bundle.seed, [bundle.company])
-    books, stored, report = chosen[0], [], {}
+    books = chosen[0]
+    stored: list[str] = []
+    report: dict = {}
     with world_seed.outbound_guard(block=local) as network, world_seed.company_lock(connect, bundle.company):
         try:
             with connect() as db:

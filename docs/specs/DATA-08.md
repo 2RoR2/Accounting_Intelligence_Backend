@@ -70,7 +70,25 @@ never the picture. The person running it sets the provider and its key in their 
 `save-demo-reads` to see the model it would use, and `save-demo-reads --apply`. The changed files are committed after
 a look at `manifest.json`. Loading the result into the hosted database is a separate decision.
 
-@@RESULTS@@
+The model named in `render.yaml` is `openai/gpt-oss-120b` on Groq. The twelve prompts are 58,990 characters together,
+measured by running the text and OCR steps locally with no model. That is roughly 15,000 to 20,000 tokens. At the
+prices noted in the plan (USD 0.33 in and 0.71 out per million tokens), and with the 4,000-token answer cap used in
+full every time, the run costs about USD 0.04 at most, before retries.
+
+## Results
+
+23 December 2026, on a Windows laptop with a private PostgreSQL 18, Python 3.13 and synthetic data.
+
+| Check | Result |
+|---|---|
+| The measure: saved readings loaded twice, with a reset between | Same values, evidence boxes, facts and file hashes, on eleven documents (the plan asks for three). Zero requests during each load |
+| `tests/integration/test_demo_reads_postgres.py` | 5 passed in 292 s. Loading and resetting `co1` takes nearly all of it |
+| `tests/unit/admin`, the doc-path test, and the four other test files that use `manage.py` | 149 passed, 10 failed |
+| The same 10, all in `tests/integration/test_schema_remediation.py`, on unchanged `origin/features` (f067946) | The same 10 fail |
+| ruff on the new Python files; mypy on `demo_reads.py` | Clean. ruff's 4 findings in `manage.py` were there before |
+
+**The full suite and the whole of `tests/integration` were not run locally,** because the laptop was short of memory. CI
+runs them with PostgreSQL on the pull request.
 
 ## Not tested
 

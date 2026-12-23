@@ -63,8 +63,8 @@ def loaded(tmp_path_factory):
 
 
 @pytest.fixture
-def company(loaded, monkeypatch):
-    """The same, with co1 at its start (no demo reads) and the reader and the queue forbidden."""
+def guarded(loaded, monkeypatch):
+    """The same, with the reader forbidden. co1 may already hold the demo reads of an earlier test."""
     from database.connection import connect as _connect  # noqa: F401  (imported before the guards below)
     from services.extraction.ai import text_llm
     from services.extraction.workflow import execution
@@ -73,7 +73,13 @@ def company(loaded, monkeypatch):
         raise AssertionError("a load runs no reader")
     monkeypatch.setattr(execution, "execute_document_extraction", never)
     monkeypatch.setattr(text_llm, "complete_json", never)
-    connect, _bundle, _world = loaded
+    return loaded
+
+
+@pytest.fixture
+def company(guarded):
+    """The same, with co1 at its start. A reset takes over a minute, so the tests that load nothing come first."""
+    connect, _bundle, _world = loaded = guarded
     with connect() as db:
         if db.execute("SELECT 1 FROM raw_extractions WHERE raw_json ? 'replay' LIMIT 1").fetchone():
             reset(loaded)
@@ -138,78 +144,6 @@ def seen(connect, world, documents) -> dict:
     return found
 
 
-def test_the_same_documents_are_fully_verified_with_the_same_regions_after_a_reset(company):
-    connect, bundle, world = company
-    before = counts(connect, world)
-    first = load(company)
-    assert list(first["documents"]) == ITEMS and first["requests"] == first["connections"] == 0
-    assert len(first["without_reading"]) == 1
-    shown = seen(connect, world, first["documents"])
-    # The documents, and nothing else: no job, no record, no journal, no approval, no agent row.
-    assert counts(connect, world) == {**before, "documents": before["documents"] + len(ITEMS)}
-
-    items = {item.item: item for item in demo_reads.read_bundle(bundle).items}
-    for name, document in shown.items():
-        printed, fields = items[name].printed, document["fields"]
-        assert document["facts"] == {"fields_verified": [], "no_flags": []}
-        assert document["file"] == items[name].sha256
-        assert (fields["supplier"]["value"], fields["date"]["value"], fields["total"]["value"]) == (
-            printed["supplier"], printed["date"], printed["total"])
-        for key in ("supplier", "date", "total"):
-            assert fields[key]["reviewSignal"] == "verified" and fields[key]["modelName"] == "scripted-test-model"
-            assert all(row["page"] == 1 and row["bbox"] for row in fields[key]["evidence"])
-    assert [shown[name]["fields"]["tax"]["value"] for name in (BILL, SECOND_BILL)] == ["20.48", "253.27"]
-    assert shown[RECEIPT]["fields"]["supplier"]["evidence"][0]["bbox"]
-
-    reset(company)
-    assert counts(connect, world) == before
-    second = load(company)
-    assert set(second["documents"].values()).isdisjoint(first["documents"].values())
-    assert seen(connect, world, second["documents"]) == shown
-
-
-def test_a_second_load_is_refused_and_another_company_sees_nothing(company):
-    from fastapi.testclient import TestClient
-
-    import main
-    from security.authentication import create_access_token
-
-    connect, _bundle, world = company
-    document = load(company)["documents"][BILL]
-    after = counts(connect, world)
-    with pytest.raises(SeedError, match="already holds.*--reset"):
-        load(company)
-    assert counts(connect, world) == after
-
-    with connect() as db:
-        code = uuid4().hex[:8]
-        other = db.execute("INSERT INTO tenants(tenant_code,name,admin_email) VALUES (%s,%s,%s) RETURNING id",
-                           (f"OTHER-{code}", f"Other {code}", f"{code}@other.test")).fetchone()["id"]
-        user = db.execute("""INSERT INTO users(tenant_id,name,email,role,status)
-            VALUES (%s,'Other admin',%s,'local_admin','active') RETURNING *""", (other, f"{code}@other.test")).fetchone()
-        session, _refresh, _expires = main.issue_session(db, user)
-    cookie = {"Cookie": f"{main.ACCESS}={create_access_token(str(user['id']), session)}"}
-    with TestClient(main.app, base_url="http://127.0.0.1") as client:
-        for path in ("extraction", "file"):
-            assert client.get(f"/api/documents/{document}/{path}", headers=cookie).status_code == 404
-
-
-def test_two_loads_at_once_store_the_documents_once(company):
-    connect, bundle, world = company
-    before = counts(connect, world)["documents"]
-
-    def attempt(_number):
-        try:
-            return demo_reads.load_reads(connect, bundle, local=False, allow_scripted=True)["documents"]
-        except SeedError as error:
-            return str(error)
-    # local=False: outbound_guard patches the process, so two threads must not nest the blocking form.
-    with ThreadPoolExecutor(2) as pool:
-        results = list(pool.map(attempt, range(2)))
-    assert sorted(type(result).__name__ for result in results) == ["dict", "str"], results
-    assert counts(connect, world)["documents"] == before + len(ITEMS)
-
-
 def test_a_load_that_fails_part_way_leaves_no_document_and_no_file(company, monkeypatch):
     from services.agents.facts import controls
 
@@ -254,3 +188,78 @@ def test_a_company_that_is_missing_or_closed_for_july_is_refused(company, monkey
         load(company)
     monkeypatch.undo()
     assert counts(connect, world) == before
+
+
+def test_two_loads_at_once_store_the_documents_once(company):
+    connect, bundle, world = company
+    before = counts(connect, world)["documents"]
+
+    def attempt(_number):
+        try:
+            return demo_reads.load_reads(connect, bundle, local=False, allow_scripted=True)["documents"]
+        except SeedError as error:
+            return str(error)
+    # local=False: outbound_guard patches the process, so two threads must not nest the blocking form.
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(attempt, range(2)))
+    assert sorted(type(result).__name__ for result in results) == ["dict", "str"], results
+    assert counts(connect, world)["documents"] == before + len(ITEMS)
+
+
+def test_the_same_documents_are_fully_verified_with_the_same_regions_after_a_reset(company):
+    connect, bundle, world = company
+    before = counts(connect, world)
+    first = load(company)
+    assert list(first["documents"]) == ITEMS and first["requests"] == first["connections"] == 0
+    assert len(first["without_reading"]) == 1
+    shown = seen(connect, world, first["documents"])
+    # The documents, and nothing else: no job, no record, no journal, no approval, no agent row.
+    assert counts(connect, world) == {**before, "documents": before["documents"] + len(ITEMS)}
+
+    items = {item.item: item for item in demo_reads.read_bundle(bundle).items}
+    for name, document in shown.items():
+        printed, fields = items[name].printed, document["fields"]
+        assert document["facts"] == {"fields_verified": [], "no_flags": []}
+        assert document["file"] == items[name].sha256
+        assert (fields["supplier"]["value"], fields["date"]["value"], fields["total"]["value"]) == (
+            printed["supplier"], printed["date"], printed["total"])
+        for key in ("supplier", "date", "total"):
+            assert fields[key]["reviewSignal"] == "verified" and fields[key]["modelName"] == "scripted-test-model"
+            assert all(row["page"] == 1 and row["bbox"] for row in fields[key]["evidence"])
+    assert [shown[name]["fields"]["tax"]["value"] for name in (BILL, SECOND_BILL)] == ["20.48", "253.27"]
+    assert shown[RECEIPT]["fields"]["supplier"]["evidence"][0]["bbox"]
+
+    reset(company)
+    assert counts(connect, world) == before
+    second = load(company)
+    assert set(second["documents"].values()).isdisjoint(first["documents"].values())
+    assert seen(connect, world, second["documents"]) == shown
+
+
+def test_a_second_load_is_refused_and_another_company_sees_nothing(guarded):
+    from fastapi.testclient import TestClient
+
+    import main
+    from security.authentication import create_access_token
+
+    connect, _bundle, world = guarded
+    with connect() as db:
+        held = db.execute("""SELECT document_id FROM raw_extractions
+            WHERE raw_json->'replay'->>'item'=%s AND is_current""", (BILL,)).fetchone()
+    document = held["document_id"] if held else load(guarded)["documents"][BILL]
+    after = counts(connect, world)
+    with pytest.raises(SeedError, match="already holds.*--reset"):
+        load(guarded)
+    assert counts(connect, world) == after
+
+    with connect() as db:
+        code = uuid4().hex[:8]
+        other = db.execute("INSERT INTO tenants(registration_number,name,admin_email) VALUES (%s,%s,%s) RETURNING id",
+                           (f"OTHER-{code}", f"Other {code}", f"{code}@other.test")).fetchone()["id"]
+        user = db.execute("""INSERT INTO users(tenant_id,name,email,role,status)
+            VALUES (%s,'Other admin',%s,'local_admin','active') RETURNING *""", (other, f"{code}@other.test")).fetchone()
+        session, _refresh, _expires = main.issue_session(db, user)
+    cookie = {"Cookie": f"{main.ACCESS}={create_access_token(str(user['id']), session)}"}
+    with TestClient(main.app, base_url="http://127.0.0.1") as client:
+        for path in ("extraction", "file"):
+            assert client.get(f"/api/documents/{document}/{path}", headers=cookie).status_code == 404
