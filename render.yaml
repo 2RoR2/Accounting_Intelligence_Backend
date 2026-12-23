@@ -248,6 +248,11 @@ services:
       - key: OPENROUTER_API_KEY
         sync: false
 
+      # Ask and the other wording features (services/assistant/config.py). On only when the value is "on"; the
+      # value lives in the Render dashboard, so a Blueprint sync never changes it (OPS-01).
+      - key: AI_ASSIST
+        sync: false
+
       # Legacy Qwen recovery and second opinions stay disabled
       - key: QWEN_PROVIDER
         value: "disabled"

@@ -1,0 +1,170 @@
+# Staging host: the API image, PostgreSQL 16 and an HTTPS proxy (OPS-01). Guide: docs/DEPLOY_STAGING.md.
+# Synthetic demo data only.
+#
+#   docker compose --env-file <your settings file> -f deploy/compose.yaml up -d --build --wait
+#
+# Settings and secrets come from environment variables that start with ACCORDAI_ (deploy/staging.env.example).
+# The prefix is deliberate: a live DATABASE_URL, AI_API_KEY or BREVO_API_KEY in the shell is never picked up.
+# The root docker-compose.yml stays the laptop development setup; the two do not share anything.
+name: accordai-staging
+
+x-api: &api
+  image: ${ACCORDAI_IMAGE:-accordai-api:staging}
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment:
+    # test, not production: production needs S3 storage and a database with TLS (docs/DEPLOY_STAGING.md, section 8).
+    APP_ENV: test
+    PYTHON_DOTENV_DISABLED: "1"
+    PORT: "8000"
+    # The password travels separately, so it may hold any character.
+    DATABASE_URL: postgresql://accordai@db:5432/accordai
+    PGPASSWORD: ${ACCORDAI_DB_PASSWORD:?Set ACCORDAI_DB_PASSWORD (deploy/staging.env.example)}
+    AUTH_SECRET: ${ACCORDAI_AUTH_SECRET:?Set ACCORDAI_AUTH_SECRET (deploy/staging.env.example)}
+    TOTP_ENCRYPTION_KEY: ${ACCORDAI_TOTP_KEY:?Set ACCORDAI_TOTP_KEY (deploy/staging.env.example)}
+    CLIENT_IP_HEADER_SECRET: ${ACCORDAI_CLIENT_IP_SECRET:-}
+    CLIENT_ADDRESS_PROXY_HOPS: "1"
+    COOKIE_SECURE: "true"
+    COOKIE_SAMESITE: none
+    FRONTEND_ORIGINS: ${ACCORDAI_FRONTEND_ORIGINS:-https://localhost:8443}
+    FRONTEND_ORIGIN: ${ACCORDAI_FRONTEND_ORIGIN:-}
+    # Files stay in the documents volume; no bucket.
+    DOCUMENT_STORAGE_PATH: /app/storage
+    S3_BUCKET: ""
+    UPLOAD_MALWARE_SCAN: "off"
+    # The same reading and memory settings as render.yaml; tests/unit/ops/test_staging_profile.py compares them.
+    WEB_CONCURRENCY: "1"
+    OMP_NUM_THREADS: "1"
+    OPENBLAS_NUM_THREADS: "1"
+    MKL_NUM_THREADS: "1"
+    MALLOC_ARENA_MAX: "2"
+    QUEUE_BACKEND: inline
+    INLINE_WORKERS: "1"
+    EXTRACTION_ENGINE: lite
+    LITE_OCR_MAX_SIDE: "1024"
+    LITE_MAX_PAGES: "10"
+    OCR_THREADS: "1"
+    LITE_OCR_REC_BATCH: "1"
+    LITE_OCR_DET_SIDE: "736"
+    OCR_WARM_ON_START: "false"
+    DATE_ORDER: DMY
+    # Off until someone sets them: no model call and no email leaves a new staging host.
+    AI_EXTRACTION: ${ACCORDAI_AI_EXTRACTION:-off}
+    AI_ASSIST: ${ACCORDAI_AI_ASSIST:-off}
+    AI_PROVIDERS: ${ACCORDAI_AI_PROVIDERS:-custom}
+    AI_MODEL: ${ACCORDAI_AI_MODEL:-}
+    AI_BASE_URL: ${ACCORDAI_AI_BASE_URL:-}
+    AI_API_KEY: ${ACCORDAI_AI_API_KEY:-}
+    EMAIL_PROVIDER: ${ACCORDAI_EMAIL_PROVIDER:-}
+    BREVO_API_KEY: ${ACCORDAI_BREVO_API_KEY:-}
+    BREVO_FROM_EMAIL: ${ACCORDAI_BREVO_FROM_EMAIL:-}
+  volumes:
+    - documents:/app/storage
+
+services:
+  db:
+    # postgres:16-alpine, the digest the pipeline tests against.
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    restart: ${ACCORDAI_RESTART:-no}
+    mem_limit: ${ACCORDAI_DB_MEMORY:-256m}
+    environment:
+      POSTGRES_USER: accordai
+      POSTGRES_DB: accordai
+      POSTGRES_PASSWORD: ${ACCORDAI_DB_PASSWORD:?Set ACCORDAI_DB_PASSWORD (deploy/staging.env.example)}
+    # No published port: only the containers on the internal network reach the database.
+    networks: [internal]
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while it creates the database the image listens on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "accordai", "-d", "accordai"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  migrate:
+    <<: *api
+    command: ["python", "services/admin/manage.py", "migrate"]
+    restart: "no"
+    mem_limit: 512m
+    networks: [internal]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    build:
+      context: ..
+    restart: ${ACCORDAI_RESTART:-no}
+    # 0 = no limit. 512m with ACCORDAI_API_CPUS=0.5 gives the Render profile. Swap is set to the same value, so the
+    # limit is a real one.
+    mem_limit: ${ACCORDAI_API_MEMORY:-0}
+    memswap_limit: ${ACCORDAI_API_MEMORY:-0}
+    cpus: ${ACCORDAI_API_CPUS:-0}
+    networks: [internal, edge]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+      start_interval: 3s
+
+  proxy:
+    # caddy:2-alpine, pinned by its multi-platform index digest.
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: ${ACCORDAI_RESTART:-no}
+    mem_limit: 128m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      SITE_ADDRESS: ${ACCORDAI_SITE_ADDRESS:-localhost}
+    # This machine only, until ACCORDAI_BIND says otherwise.
+    ports:
+      - "${ACCORDAI_BIND:-127.0.0.1}:${ACCORDAI_HTTP_PORT:-8080}:80"
+      - "${ACCORDAI_BIND:-127.0.0.1}:${ACCORDAI_HTTPS_PORT:-8443}:443"
+    networks: [edge]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Admin commands, by hand: docker compose ... run --rm tools python services/admin/manage.py <command>
+  # The internal network has no route out, so nothing run here can call a model or send an email.
+  tools:
+    <<: *api
+    profiles: [tools]
+    mem_limit: 1g
+    networks: [internal]
+
+  # Run by deploy/build-smoke.ps1. It sees the API's processes to measure their memory, from its own container, so it
+  # does not add to the API's memory.
+  smoke:
+    <<: *api
+    profiles: [smoke]
+    mem_limit: 512m
+    pid: "service:api"
+    networks: [internal, edge]
+    command: ["python", "/smoke/smoke.py"]
+    volumes:
+      - ./smoke.py:/smoke/smoke.py:ro
+
+volumes:
+  database:
+  documents:
+  certificates:
+
+networks:
+  # No route out: the database cannot reach, or be reached from, anything but these containers.
+  internal:
+    internal: true
+  edge:

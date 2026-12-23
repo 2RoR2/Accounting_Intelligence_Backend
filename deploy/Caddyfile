@@ -1,0 +1,15 @@
+# HTTPS in front of the API (OPS-01). SITE_ADDRESS is ACCORDAI_SITE_ADDRESS in the settings file.
+# localhost: Caddy signs its own certificate, and a browser warns about it once.
+# A real host name that points at this server: Caddy gets a free Let's Encrypt certificate and renews it.
+{
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	# The API allows 25 MB (MAX_REQUEST_BYTES) and answers larger bodies itself.
+	request_body {
+		max_size 30MB
+	}
+	# Caddy replaces any X-Forwarded-For the caller sent, so CLIENT_ADDRESS_PROXY_HOPS=1 names the real client.
+	reverse_proxy api:8000
+}
