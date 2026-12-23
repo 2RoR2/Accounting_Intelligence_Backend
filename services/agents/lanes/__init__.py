@@ -62,9 +62,9 @@ class Lane:
             raise LaneError(f"{self.name}: the limit is one of {LIMITS}.")
         if self.start_sample not in START_SAMPLES:
             raise LaneError(f"{self.name}: the start sample is one of {START_SAMPLES}.")
-        from services.agents.policy import COMPUTED_FACTS, INPUTS
+        from services.agents.policy import COMPUTED_FACTS, CONTACT_FACT, INPUTS
         for fact in self.facts:
-            if not FACT_NAME.fullmatch(fact) or fact in COMPUTED_FACTS or fact in INPUTS:
+            if not FACT_NAME.fullmatch(fact) or fact in (*COMPUTED_FACTS, CONTACT_FACT, *INPUTS):
                 raise LaneError(f"{self.name}: {fact!r} is not a fact a lane lists.")
         if len(set(self.facts)) != len(self.facts):
             raise LaneError(f"{self.name}: a fact is listed twice.")

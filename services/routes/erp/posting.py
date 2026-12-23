@@ -439,6 +439,36 @@ def _purpose_account_id(db, tenant_id, purpose):
         return None
 
 
+def receipt_paid_from_account(db, tenant_id, account_id):
+    """LED-01's rule for the account a receipt was paid from: an active asset or liability of the company that is not
+    its payable, receivable or tax account. Used for an account a person names and for the one in the settings."""
+    paid_from = ledger_account(db, tenant_id, account_id, expected={"asset", "liability"}, label="paid-from account")
+    for purpose in RECEIPT_REFUSED_PURPOSES:
+        if _purpose_account_id(db, tenant_id, purpose) == paid_from["id"]:
+            raise HTTPException(422, f"A receipt is already paid: choose the cash, bank or card account it was paid "
+                                     f"from, not the {purpose.replace('_', ' ')} account {paid_from['code']}.")
+    return paid_from
+
+
+def saved_receipt_account(db, tenant_id) -> str | None:
+    """The account saved in the company's settings for receipts, checked again now, or None when none is saved. One
+    that can no longer be used is refused: no other account ever takes its place."""
+    from services.agents import policy_store
+    try:
+        saved = policy_store.receipt_account(db, tenant_id)
+    except policy_store.PolicyUnavailable:
+        raise HTTPException(422, "The account saved in the settings for receipts cannot be read. Choose the account "
+                                 "this receipt was paid from.") from None
+    if saved is None:
+        return None
+    try:
+        return str(receipt_paid_from_account(db, tenant_id, saved)["id"])
+    except HTTPException as refused:
+        raise HTTPException(422, "The account saved in the settings for receipts can no longer be used. Choose the "
+                                 "account this receipt was paid from, or ask a company admin to change the setting. "
+                                 f"({refused.detail})") from None
+
+
 def plan_for_receipt(db, tenant_id, record, paid_from_account_id, account_id=None) -> Plan:
     """LED-01: an approved scanned receipt. Debit the expense account with the net, debit the printed tax to input
     tax when there is one, credit the account it was paid from (an asset or liability the caller chooses, never
@@ -447,12 +477,7 @@ def plan_for_receipt(db, tenant_id, record, paid_from_account_id, account_id=Non
     refuse_own_sales_document(db, tenant_id, record)  # a sales receipt is typed under Sales, never captured
     if not paid_from_account_id:
         raise HTTPException(422, "Choose the account the receipt was paid from.")
-    paid_from = ledger_account(db, tenant_id, paid_from_account_id, expected={"asset", "liability"},
-                               label="paid-from account")
-    for purpose in RECEIPT_REFUSED_PURPOSES:
-        if _purpose_account_id(db, tenant_id, purpose) == paid_from["id"]:
-            raise HTTPException(422, f"A receipt is already paid: choose the cash, bank or card account it was paid "
-                                     f"from, not the {purpose.replace('_', ' ')} account {paid_from['code']}.")
+    paid_from = receipt_paid_from_account(db, tenant_id, paid_from_account_id)
     total, tax = _scanned_amounts(record)
     line_account, description = _scanned_line_account(db, tenant_id, record, account_id, "expense",
                                                        supplier_kinds=("receipt",))

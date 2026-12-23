@@ -10,7 +10,8 @@ today's use of each lane). The checks, in order:
 1. Stops: the company's stop switch, this agent paused, the daily batch missing or overdue.
 2. Hard ceilings in code, which no setting reaches: the "never" list (4.1), the effect-class table (5.4), and
    "two people above RM X" (4.8). "The approver differs from the submitter" is the runner's (AG-04).
-3. Lanes: each lane registered for the action, in name order. The first that passes gives the tier.
+3. Lanes: each lane registered for the action, in name order. The first that passes gives the tier. While a supplier
+   or customer is excluded, every lane also needs ``contact_not_excluded`` (docs/specs/AG-05-settings-gap.md).
 4. Otherwise tier 3, with the facts of the nearest lane as "why this needs you".
 
 Every lane is off until a local admin confirms it, and no lane ships with this package, so everything is tier 3.
@@ -37,6 +38,8 @@ CEILING_TWO_PEOPLE = "ceiling:two_people"
 NO_LANE = "no_lane"
 
 COMPUTED_FACTS = ("lane_on", "under_limit")  # worked out here from the snapshot; a caller cannot pass them in
+# Added by the engine to every lane while a contact is excluded; a lane can neither list it nor leave it out.
+CONTACT_FACT = "contact_not_excluded"
 INPUTS = ("amount", "agent_key")  # values in ``facts`` that are inputs, not pass-or-fail facts
 AGENT_PAUSE_PREFIX = "agent."  # agent_lane_state.lane for one agent's pause: agent.<agent_key>
 COMPANY_STOP = "*"  # agent_lane_state.lane for the company's stop switch (5.11)
@@ -70,6 +73,7 @@ LISTED = {
 MONEY_SETTINGS = ("amountLimit", "smallItemsLimit", "dailyCapValue")
 COUNT_SETTINGS = ("sampleOneIn", "newLaneSampleOneIn", "newLaneItems", "smallReceiptSampleOneIn", "smallReceiptItems",
                   "dailyCapItems", "messagesPerDay", "reviewLapseDays")
+CONTACT_SETTINGS = ("excludedSupplierIds", "excludedCustomerIds")  # contacts whose records always go to a person
 PLATFORM_MONEY = ("amountCeiling", "smallItemsCeiling")
 # 4.7's platform figures for the caps a company sets, fixed in code (only the three ceilings above are edited).
 HARD_DAILY_ITEMS = 50
@@ -203,6 +207,9 @@ def _checked(policy) -> Mapping | None:
         if any(money(settings[key]) is None for key in MONEY_SETTINGS) or any(
                 int(settings[key]) < 1 for key in COUNT_SETTINGS):
             return None
+        if any(not isinstance(chosen, list | tuple) or not all(isinstance(item, str) for item in chosen)
+               for chosen in (settings.get(key, ()) for key in CONTACT_SETTINGS)):
+            return None
         stops, batch = policy["stops"], policy["batch"]
         if not isinstance(policy["lanes"], Mapping) or not isinstance(policy["usage"], Mapping):
             return None
@@ -213,6 +220,11 @@ def _checked(policy) -> Mapping | None:
     except (KeyError, TypeError, ValueError, InvalidOperation):
         return None
     return policy
+
+
+def contacts_excluded(settings: Mapping) -> bool:
+    """A local admin excluded at least one supplier or customer. With none, nothing about a decision changes."""
+    return any(settings.get(key) for key in CONTACT_SETTINGS)
 
 
 def _definitions(snapshot: Mapping) -> Mapping:
@@ -289,6 +301,8 @@ def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
     for lane in candidates:
         checks = [("lane_on", *lane_status(lane, snapshot)), ("under_limit", *limit_status(lane, snapshot, amount))]
         checks += [(name, *_fact_value(facts, name)) for name in lane.facts]
+        if contacts_excluded(snapshot["settings"]):
+            checks.append((CONTACT_FACT, *_fact_value(facts, CONTACT_FACT)))
         if RANK[lane.tier] > RANK[top]:  # refused when lanes register; kept here so a bad lane can never pass
             checks.append(("ceiling", False, "effect_class"))
         failed = [check for check in checks if not check[1]]
