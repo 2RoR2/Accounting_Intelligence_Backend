@@ -86,9 +86,16 @@ def main():
     from services.admin import world_seed
     world_seed.add_arguments(commands.add_parser(
         "seed-world", help="load the synthetic world (DATA-05; dry run unless --apply, see docs/WORLD_DATA.md)"))
+    from services.admin import demo_reads
+    demo_reads.add_save_arguments(commands.add_parser(
+        "save-demo-reads", help="read the DATA-08 demo documents once and save the readings (--apply calls a model)"))
+    demo_reads.add_load_arguments(commands.add_parser(
+        "load-demo-reads", help="load the saved readings into their world company (no model; dry run unless --apply)"))
     args = parser.parse_args()
     if args.command == "seed-world":
         sys.exit(world_seed.run(args))
+    if args.command in {"save-demo-reads", "load-demo-reads"}:
+        sys.exit(demo_reads.run(args))
     if args.command == "extend-knt":
         from services.admin import knt_extend
         try:

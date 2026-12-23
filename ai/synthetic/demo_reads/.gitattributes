@@ -1,0 +1,4 @@
+# The manifest holds the SHA-256 of these files: git must not convert them.
+*.pdf binary
+*.jpg binary
+*.json text eol=lf
