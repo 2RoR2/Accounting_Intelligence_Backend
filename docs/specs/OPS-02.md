@@ -10,6 +10,9 @@
   hold-out set are unchanged.
 - Measure: plateau memory before and after.
 
+The review of the pull request added `services/bank/statement_parser.py`, which loaded the engine in the web process, and
+the wording in `docs/DEVELOPER_GUIDE.md` and in the docstring of `warm_ocr_on_start` in `main.py`.
+
 ## What changed
 
 The OCR libraries stay in memory once used, and Python cannot unload them. The web process now never loads them.
@@ -33,12 +36,32 @@ document can be retried. The log gets the error's class name and the exit code, 
 `LITE_OCR_TIMEOUT_SECONDS` (default 300, 1 to 900) is the limit for one page, child start included. It is there to end a
 hang. OCR had no limit before.
 
+**Bank statements** use the same child. `statement_parser.py` built its own engine in the web process for every PDF
+statement, even one with text on every page, and kept the libraries loaded. Now one child reads the scanned pages of a
+statement, and a statement with text on every page starts none. The 50-page limit, the row grouping and the error the
+user sees are unchanged. Pages are rendered under `PDFIUM_LOCK` and read outside it, and nothing waits for a child while
+holding that lock.
+
+**Other places that load `rapidocr` or `onnxruntime`.** None can run on the live settings:
+
+| Place | Runs only when |
+|---|---|
+| `services/extraction/workflow/runtime.py`, `parsing/baseline_parser.py` | `EXTRACTION_ENGINE=docling` |
+| `services/extraction/ocr/image_parser.py` | the Docling reader is used and `ENABLE_IMAGE_OCR=true`; OCR then runs in its own process |
+| `services/queue/worker.py` | the separate Redis worker is started |
+| `scripts/render_build.sh`, `scripts/localhost_runtime.py` | build and laptop scripts, not the web process |
+
+Importing `main` and all 149 modules under `services` loads none of `rapidocr`, `onnxruntime`, `cv2`, `docling`, `torch`.
+
 ## Decisions
 
 | Question | Answer |
 |---|---|
 | What counts as idle recovery? | Memory returns to within a measured tolerance (20 MB) of a warmed app without OCR weights and does not grow from document to document, with no higher overall combined peak. **Recommended default, for the owner to confirm** |
 | Does the start-up warm-up stay? | `OCR_WARM_ON_START` stays, as a health check in a child that is then ended. It no longer makes the first upload faster. **Recommended default, for the owner to confirm** |
+| How does a long scanned statement share the one child? | It keeps the child until its last page. Documents wait, and a statement waits for a running document. Starting a child for every page would let others in between, but adds about 3 to 9 s a page. At half a processor a dense page takes about 45 s, so 50 such pages would hold the child for over half an hour |
+| What happens to a queue job that waits? | It keeps its lease: the heartbeat has its own thread. A test checks this |
+| Which OCR settings do statements use? | RapidOCR's defaults, as before, so the readings stay the same. Only the thread count is set, from `OCR_THREADS`. The default is one thread per core of the host, and on half a processor that took 262 s for one page instead of about 45 s, close to the page limit of 300 s |
 
 Found while building:
 
@@ -97,19 +120,45 @@ that added about 3 to 9 seconds a document at half a processor:
 | Photo | 10 | 13 to 15 |
 | Scanned PDF, three pages | 22 to 23 | 30 to 32 |
 
+### Bank statements
+
+One dense synthetic A4 page (118 text boxes), then a scanned document, then both at once. Container limited to 512 MB and
+half a processor. One full run on `features`, three on this change.
+
+| | `features` | This change |
+|---|---|---|
+| Statement with text: memory after it, MB | 116 | 107 (no child) |
+| Scanned statement: peak, MB | 465 | 477 to 495 |
+| Memory after it, MB | 190 | 104 to 105 |
+| Time, s | 262 | 45 to 55 |
+| Scanned document after it: peak, MB | 248 | 267 to 270 |
+| Memory after it, MB | 248 | 105 |
+| Statement and document at once | **out of memory: the API process was killed** | both read, peak 497 to 508 MB |
+
+- **The last case is tight.** 497 to 508 MB of 512 leaves almost no room for other work. If memory does run out, the child is
+  ended first and the statement or document fails with its normal error.
+- **Three dense pages do not fit in 512 MB on either side.** `features` lost the API process. Here the child was ended,
+  the user got "The PDF bank statement could not be read." and the API went on. With a limit of 1,100 MB the statement
+  peaked at 599 MB here and 597 MB on `features`; with a document at the same time `features` reached 753 MB and kept
+  420 MB afterwards. The memory goes to text detection on the full page. Threads, batch size and the memory arena made no
+  difference. A smaller detection size would, but it can change the readings.
+- **Same readings.** Six synthetic PDFs, 15 pages, gave identical text on both sides: sharp, tilted, blurred, pale and
+  blank pages, and two scans around a page with text. For two of them the parsed table was compared as well.
+
 ## Checks
 
 | Suite | `features` | This change |
 |---|---|---|
 | `tests/integration`, private PostgreSQL 16 | 1,309 passed, 60 failed, 7 errors | the same, with the same 67 names |
-| Everything else except `tests/acceptance` and `tests/live`, no database | 3,921 passed, 80 failures | 3,937 passed, the same 80 failures |
+| Everything else except `tests/acceptance` and `tests/live`, no database | 3,921 passed, 80 failures | 3,947 passed, the same 80 failures |
 
-Both ran in Linux containers, split into parts by file. The 16 extra passes are this package's tests. Nine of the 67
+Both ran in Linux containers, split into parts by file. The 26 extra passes are this package's tests. Nine of the 67
 integration names are not in `.github/known-test-failures.txt`: all are in `test_backup_restore_postgres.py`, because the
 copies used here had Windows line endings in `scripts/ops/backup_db.sh`. They fail the same way on both sides.
 
-`tests/extraction/test_ocr_child.py` and `test_pdfium_thread_safety.py`: 18 passed on Windows (Python 3.13) and 18 on
-Linux (Python 3.12). `ruff` passes on the three Python files, `mypy` on `ocr_worker.py`.
+`tests/extraction/test_ocr_child.py` (26 tests), `test_bank_statement_mixed_pdf.py` and `test_pdfium_thread_safety.py` pass
+on Windows (Python 3.13) and Linux (Python 3.12). `ruff` passes on the Python files changed, apart from `main.py`, where
+only a docstring changed and older findings remain. `mypy` passes on `ocr_worker.py`.
 
 ## Not tested
 
@@ -118,11 +167,14 @@ Linux (Python 3.12). `ruff` passes on the three Python files, `mypy` on `ocr_wor
 - Linux and Windows start child processes differently. The package's own tests pass on both. Memory, the hold-out
   comparison and the two large suites were run on Linux only.
 - macOS, and Linux images without glibc (there the heap is not trimmed).
-- Real documents. All input is synthetic.
+- Real documents and real bank statements. All input is synthetic.
+- A statement near the 50-page limit with the real engine. The limit was tested with a stand-in.
 - Several API processes on one host: the lock is per process. The live service runs one (`WEB_CONCURRENCY=1`).
 - A graceful stop of the running API in the middle of a document. A killed API process was tested.
 
 ## Follow-ups (outside this package's files)
 
-- `docs/DEVELOPER_GUIDE.md`: OCR is described as "in process", `OCR_WARM_ON_START` as loading the weights so the first
-  upload is faster, and `LITE_OCR_TIMEOUT_SECONDS` is missing. `warm_ocr_on_start` in `main.py` has the same old wording.
+- Scanned statements of more than about one dense page need a smaller detection size to fit in 512 MB. That changes the
+  readings, so it needs its own accuracy check.
+- The statement screen reads a scanned PDF twice, once to show the columns and once for the preview.
+- `docs/LOCALHOST.md` (section on the first scanned upload) still says `OCR_WARM_ON_START=true` loads the model early.
