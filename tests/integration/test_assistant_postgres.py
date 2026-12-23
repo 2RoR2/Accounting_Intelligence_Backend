@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests' / 'unit' / 'assistant'))
 from assistant_fakes import FakeProvider, answer, reply, tool_call
 
+from services.assistant.suggestions import question_groups
+
 pytestmark = pytest.mark.runtime_defaults
 GOLDEN = json.loads((ROOT / 'tests/unit/assistant/golden_questions.json').read_text(encoding='utf-8'))['questions']
 TODAY = date(2026, 11, 23)  # the last day of the KNT books
@@ -224,6 +226,38 @@ def test_full_loop_writes_one_audit_row_and_counts_tokens(knt):
     assert details['tokens'] == 240 and details['toolCalls'][0]['name'] == 'due_soon'
     assert 'acct@knt.demo.test' not in row['details'] and '[[EMAIL_1]]' in details['question']
     assert spent >= 240
+
+
+CARD_QUESTIONS = [card['question'] for group in question_groups() for card in group['cards']]
+
+
+@pytest.mark.parametrize('model', ['unavailable', 'available'])
+@pytest.mark.parametrize('question', CARD_QUESTIONS)
+def test_every_question_card_is_answered_from_the_books(knt, question, model):
+    """ASK-01: with the model down, and with a (scripted) model wording the routed tool's facts."""
+    from services.assistant.agent import ask
+    from services.extraction.ai.text_llm import TextModelError
+
+    step = answer('The first figure is {{f1}}.', ['f1']) if model == 'available' else TextModelError('AI_UNREACHABLE')
+    provider = FakeProvider(step)
+    # environ without AI_ASSIST_ROUTE_FIRST: the shipped default, which this module's fixture turns off.
+    result = ask(knt['admin'], question, {}, providers=[provider], connect_fn=knt['connect'], today=TODAY,
+                 environ={'AI_ASSIST': 'on'})
+    assert result['kind'] == 'answer' and not result['refused'] and len(result['toolsUsed']) == 1
+    assert result['facts'] and result['answer'] and len(provider.requests) == 1
+    assert result['fallback'] is (model == 'unavailable')
+
+
+@pytest.mark.parametrize('question', CARD_QUESTIONS)
+def test_question_cards_show_another_company_nothing_of_the_knt_books(knt, question):
+    from services.assistant.agent import ask
+    from services.extraction.ai.text_llm import TextModelError
+
+    result = ask(knt['outsider'], question, {}, providers=[FakeProvider(TextModelError('AI_UNREACHABLE'))],
+                 connect_fn=knt['connect'], today=TODAY, environ={'AI_ASSIST': 'on'})
+    money = [fact['value'] for fact in result['facts'] if str(fact['value']).startswith('RM ')]
+    assert result['answer'] and all(value in {'RM 0.00', 'RM 0'} for value in money), money
+    assert 'Pauh' not in json.dumps(result) and 'Senduduk' not in json.dumps(result)
 
 
 def test_provider_down_answers_every_golden_question_from_the_books(knt):

@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 import main  # noqa: F401  (the app imports the route modules; importing a route module first would be circular)
+from services.assistant.suggestions import question_groups, suggestions_for
 from services.routes.assistant import routes
 
 ADMIN = {'id': 'u1', 'tenant_id': 't1', 'role': 'local_admin', 'name': 'Admin'}
@@ -56,6 +57,15 @@ def test_flag_on_checks_the_budget_then_answers(monkeypatch, signed_in):
                                                'history': []}
     assert seen['user_limit'] == 20 and seen['tenant_limit'] == 200
     assert routes.suggestions(ADMIN, page='Today')['suggestions'][0] == 'Which bills are due next week?'
+
+
+def test_suggestions_add_the_grouped_cards_beside_the_page_starters(monkeypatch, signed_in):
+    monkeypatch.setenv('AI_ASSIST', 'on')
+    body = routes.suggestions(ADMIN, page='Sales')
+    assert set(body) == {'page', 'suggestions', 'groups'} and body['page'] == 'sales'
+    assert body['suggestions'] == suggestions_for('sales') and body['groups'] == question_groups()
+    with pytest.raises(HTTPException):
+        routes.suggestions({**ADMIN, 'role': 'super_admin'}, page='sales')
 
 
 def test_budget_429_propagates(monkeypatch, signed_in):

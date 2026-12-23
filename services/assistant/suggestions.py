@@ -1,5 +1,5 @@
-"""Starter questions per page. Each one is answered by the fallback router too (tests/unit/assistant), so a
-suggestion works even when the model is unavailable."""
+"""Starter questions per page, and question cards by topic. Each one is answered by the fallback router too
+(tests/unit/assistant), so it works even when the model is unavailable."""
 from __future__ import annotations
 
 GENERAL = [
@@ -69,6 +69,54 @@ FOLLOW_UPS = {
     'explain_document': ['Why does a value say Please check?', 'What does Fraud Shield mean?',
                          'How does approval work?'],
 }
+
+
+# ASK-01: ready-made questions by topic, for a person who does not know what to ask. (question, explanation): only the
+# ratio questions carry an explanation, in everyday words that match the formulas in services/assistant/insight_tools.py.
+# The wording is what the fallback router recognises, so reword a card only with tests/unit/assistant passing.
+CARD_GROUPS = (
+    ('cash', 'Cash', (
+        ('What are our bank balances?', None),
+        ('What is our working capital?',
+         'Short-term assets minus short-term debts: what is left to run the business day to day.'),
+        ('What is our current ratio?',
+         ('How many ringgit of short-term assets we hold for each ringgit of short-term debt. Below 1 means the '
+          'debts are larger than the assets.')),
+        ('Show cash in and out for the last two months', None),
+    )),
+    ('profit', 'Profit', (
+        ('How much profit did we make this month?', None),
+        ('What is our gross margin this year?',
+         'The share of income left after paying the cost of what we sold, before other expenses.'),
+        ('What is our net margin this year?', 'The share of income left as profit after all expenses.'),
+        ('How do expenses this month compare with last month?', None),
+    )),
+    ('owed-to-us', 'Money owed to us', (
+        ('Which invoices are overdue?', None),
+        ('Which customers owe us the most overdue money?', None),
+        ('Which invoices are due in the next two weeks?', None),
+    )),
+    ('we-owe', 'Money we owe', (
+        ('Which bills are due next week?', None),
+        ('Which bills are overdue?', None),
+        ('Which suppliers do we owe the most overdue money?', None),
+    )),
+    ('efficiency', 'Efficiency', (
+        ('What are our debtor days?',
+         ('What customers still owe, counted in days of the last 12 months of income. Lower means money comes in '
+          'sooner.')),
+        ('What are our creditor days?',
+         ('What we still owe suppliers, counted in days of the last 12 months of expenses. Higher means we take '
+          'longer to pay.')),
+    )),
+)
+
+
+def question_groups() -> list[dict]:
+    """The question cards by topic, built fresh so a caller can change what it gets."""
+    return [{'id': key, 'title': title,
+             'cards': [{'question': question, 'explanation': explanation} for question, explanation in cards]}
+            for key, title, cards in CARD_GROUPS]
 
 
 def suggestions_for(page: str | None, *, exclude: str | None = None, limit: int = 4,
