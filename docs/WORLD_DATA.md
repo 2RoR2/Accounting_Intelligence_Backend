@@ -151,3 +151,43 @@ are in `docs/specs/DATA-05.md`.
 | `full` | 10 | 944 | 2,963 | 1,259 | 27 minutes | 0 |
 
 Every company's trial balance equalled its label. A reset of one demo company takes about 30 seconds.
+
+## The demo company with saved reads
+
+The history above is stored as already read, with no page evidence, so none of it can show as "fully verified".
+`ai/synthetic/demo_reads/` holds twelve more documents for `co1`: five bills and seven receipts dated July 2026,
+from suppliers it already pays. The reader reads them once, the readings are saved in the folder, and a second
+command loads them without a model.
+
+**The bundle holds no captured readings yet.** `manifest.json` says so (`"captured": 0`), and the load refuses it
+until somebody has run the capture.
+
+```powershell
+# what the capture would read, and with which model. Calls no model
+.venv\Scripts\python services\admin\manage.py save-demo-reads
+
+# the capture. CALLS THE CONFIGURED MODEL, one request per document. A person runs it once
+.venv\Scripts\python services\admin\manage.py save-demo-reads --apply
+
+# what would be loaded, and whether this database may be used
+.venv\Scripts\python services\admin\manage.py load-demo-reads
+
+# load the saved readings into co1 of the demo size: no model call and no extraction job
+.venv\Scripts\python services\admin\manage.py seed-world --size demo --company co1 --apply
+.venv\Scripts\python services\admin\manage.py load-demo-reads --apply
+
+# load them again: return co1 to its start first
+.venv\Scripts\python services\admin\manage.py seed-world --size demo --company co1 --reset --apply
+.venv\Scripts\python services\admin\manage.py load-demo-reads --apply
+```
+
+- **The capture** uses the app's own reader and settings (`AI_EXTRACTION`, `AI_PREFILL`, `AI_PROVIDERS` and the
+  provider's key). It opens no database. It keeps a reading only if every required field is verified on the page and
+  equals what the page prints; otherwise the manifest says why. Run it again to read only the documents still
+  missing, or name one with `--only co1-demo-03`.
+- **The load** puts every reading in as a new Inbox document marked as replay evidence, so it never counts towards an
+  agent's track record. All documents go in together, and only if each one shows as fully verified. It refuses a
+  company that already holds them, a closed July 2026, and a bundle whose file hashes do not match.
+- **Which database** works as above: anything but a local one needs `--allow-remote` and `--database <name>`, and
+  Jonathan's decision.
+- `save-demo-reads --sources` draws the documents again. It refuses if that would discard captured readings.
