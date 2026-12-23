@@ -78,7 +78,7 @@ try {
         'Build: {0:N0} s' -f $clock.Elapsed.TotalSeconds
     }
     $started = $clock.Elapsed.TotalSeconds
-    Invoke-Compose up -d --wait --wait-timeout 300
+    Invoke-Compose up -d --quiet-pull --wait --wait-timeout 300
     'Start, with migrations: {0:N0} s' -f ($clock.Elapsed.TotalSeconds - $started)
 
     # From this machine, through the published port and the proxy. The certificate is Caddy's own.
