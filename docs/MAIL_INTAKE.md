@@ -1,32 +1,36 @@
-# Email intake (MAIL-02)
+# Email intake (MAIL-02, MAIL-03)
 
 Email intake turns an email into documents in the right company's Inbox, or holds it for a person (plan 5.15).
-The package and its checks are in [docs/specs/MAIL-02.md](specs/MAIL-02.md). Email is untrusted input: anyone can
-send one and write any header.
+The checks and filing are in [docs/specs/MAIL-02.md](specs/MAIL-02.md), the mailbox reader in
+[docs/specs/MAIL-03.md](specs/MAIL-03.md). Email is untrusted input: anyone can send one and write any header.
 
 ## Switches
 
 Intake reads nothing unless both are on: `AGENTS` (the agent runtime) and `MAIL_INTAKE`. Each takes `on`, `true` or
-`1`; anything else, or unset, is off. With either one off, the folder reader stops before it opens a file, receiving
-a message is refused, and a held message cannot be released.
+`1`; anything else, or unset, is off. With either one off, the folder reader stops before it opens a file, the
+mailbox job connects to nothing, receiving a message is refused, and a held message cannot be released. The mailbox
+job also needs `MAIL_INTAKE_ADDRESS` and `MAIL_INTAKE_PASSWORD`; until both are set it does nothing.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `MAIL_INTAKE` | off | Second switch, next to `AGENTS` |
 | `MAIL_INTAKE_ADDRESS` | `intake@intake.world.test` | The intake mailbox `local@domain`; a company's address is `local+CODE@domain` |
-| `MAIL_INTAKE_MESSAGE_BYTES` | 10 MB | A bigger message is not read (its attachments are refused, `too_large`) |
+| `MAIL_INTAKE_PASSWORD` | unset | The mailbox's app password. A secret: only in the environment, never in a file or a log |
+| `MAIL_INTAKE_MESSAGE_BYTES` | 10 MB | A bigger message is not read. From the mailbox it is held (`message_too_large`); from a folder its attachments are refused (`too_large`) |
 | `MAIL_INTAKE_DAILY_DOCUMENTS` | 20 | Documents filed per company per day (Asia/Kuala_Lumpur); a message that would pass it is held |
 | `MAIL_INTAKE_ATTACHMENTS_PER_MESSAGE` | 10 | A message with more attachments than this is held |
 
-A file over 20 MB (the upload limit) is refused. The receiving mail service is not part of this package: today the
-only source is a folder of `.eml` files. There is no IMAP, POP or SMTP client anywhere in intake.
+A file over 20 MB (the upload limit) is refused. Mail comes from the mailbox (below) or, on a laptop, from a folder
+of `.eml` files. `services/intake/imap_source.py` is the only file of intake that uses a network. Intake never sends
+mail.
 
 ## Each company's address and mode
 
 `intake_addresses` holds one row per company: a random 16-character code (the plus-tag) and the **intake mode**.
 The row is made with the mode `staff_only` the first time the company is used. Only a local admin of that company
 changes it (`intake.set_mode`, taken through `services.intake.filing.act`), and each change is an action in the agent
-log under their name.
+log under their name. A local admin can also replace the code; mail to the old address is then `not_processed`. The
+routes are in [the agents API](api/agents.md#email-intake-mail-03).
 
 | Mode | Who may send documents |
 |---|---|
@@ -50,8 +54,11 @@ decides the whole message, except in row 5, which decides each attachment.
 | 5 | Per attachment: message over the size cap → `refused` (`too_large`); a small inline image with a Content-ID → `skipped` (`layout_image`); not PDF, PNG, JPEG or TIFF by both extension and file signature → `refused` (`not_a_document`); over 20 MB → `refused` (`too_large`); the company already has this file → `duplicate` (`same_file`) | per attachment |
 | 6 | More than 10 attachments, or the day's documents would pass 20 | `held` (`attachment_cap`, `daily_cap`) |
 
-The sender-check result comes from the receiving service. For a folder, it comes from the label beside the file.
-It **never** comes from the message's own `Authentication-Results` header.
+A mailbox message over the size cap is held after row 1 (`message_too_large`): only its headers were read. It cannot
+be released, because there are no files to file. A person rejects it and asks for a smaller email or an upload.
+
+The sender-check result comes from the receiving service (see "Which headers count"). For a folder, it comes from the
+label beside the file. It **never** comes from an `Authentication-Results` header the sender wrote.
 
 A `filed` attachment goes through the same function as an upload (`receive_upload` in
 `services/routes/documents/routes.py`). Its `source_channel` is `email` and its type is `auto`, so reading decides
@@ -88,6 +95,56 @@ A name is cleaned before it is stored or used. It is folded to NFKC and cut to i
 `_`, and leading and trailing dots and spaces are trimmed. A long name keeps its extension. The **last** extension
 decides the type, so `bill.pdf.exe` is refused, and a file whose bytes do not match its extension is refused too.
 
+## The mailbox reader
+
+### Setting it up
+
+A person does this once, outside the repository:
+
+1. Create a Gmail account used for nothing else. Turn on 2-Step Verification, then create an app password. Do not
+   set a filter, a forward or an auto-reply on it.
+2. In the host's dashboard set `MAIL_INTAKE_ADDRESS` (the account, without a plus-tag) and `MAIL_INTAKE_PASSWORD`.
+3. Set `MAIL_INTAKE=on`. `AGENTS` must be on too.
+4. Send one email with a small sample PDF from a staff member's address to the company's intake address
+   (`GET /api/agents/intake`), and check that it is `filed` with `senderChecks` `pass`. **If it is held as
+   `sender_not_genuine`, stop and compare its headers with the rule below:** the rule has not been tried on a live
+   message yet. A wrong guess about the header order holds mail; it does not let forged mail in.
+
+To stop, set `MAIL_INTAKE` to anything but on. If the password may have leaked, revoke it in the Google account.
+
+### How it reads
+
+- TLS to `imap.gmail.com`, port 993, with the certificate checked. The host is fixed in the code.
+- The inbox is opened read-only and messages are fetched with `PEEK`: nothing is changed, marked as read or deleted.
+- The job `mail.intake` is due once an hour. It runs when the queue supervisor next wakes, so on an idle system a
+  message can wait up to six hours. Polling never wakes the database by itself.
+- One mailbox serves every company. The first company's job of the hour reads it for all of them.
+- Documents come first: the run ends when a document starts to be read, and goes on later.
+- One run handles at most 200 messages or 10 minutes; the next goes on from there.
+
+### Which headers count
+
+Each mail server puts its lines on top of the message, so a sender cannot write above the line Gmail adds when it
+accepts the message. The topmost `Received: ... by mx.google.com` line is therefore the boundary. The checks are
+`pass` only when all of these hold; otherwise the message is held:
+
+- the `Authentication-Results` header directly under that line (or under the `Received-SPF` line there) is from
+  `mx.google.com` and says `pass` for SPF, DKIM and DMARC, with the From address's domain as `header.from`;
+- the `ARC-Authentication-Results` copy above that line says the same;
+- there is one ordinary `Return-Path` above that line.
+
+Any other copy of these headers is the sender's own text and is ignored.
+
+### When something goes wrong
+
+| What | What happens |
+|---|---|
+| The mailbox cannot be reached or refuses the password | The job fails with `MAIL_INTAKE_CONNECT_FAILED`, `MAIL_INTAKE_LOGIN_FAILED` or `MAIL_INTAKE_READ_FAILED` and is tried again. The mail server's own words are not kept, because they can hold the address |
+| The process stops in the middle | Filing a message and moving past it are one transaction, so the message is handled once |
+| A company is stopped, its Intake agent is paused, or it is under a platform hold | Its message is passed over and read after the stop is lifted |
+| One message fails | It is passed over and tried on later runs, 5 times in all. After that it is counted under `waiting.failed` and stays in the mailbox. To try it again, set its `attempts` to 0 in `mail_deferred` |
+| The mail service renumbers its messages | The mailbox is read from the start; a delivery already recorded is recognised and passed |
+
 ## The folder reader
 
 ```powershell
@@ -116,6 +173,9 @@ $env:AGENTS = "on"; $env:MAIL_INTAKE = "on"; $env:APP_ENV = "development"
 |---|---|
 | `intake_addresses` | company: intake code and mode, who changed it last |
 | `inbound_messages` | message received: sender, subject, shortened body, sender checks, outcome and reason, the release proposal and the decision |
+| `mail_checkpoints` | mailbox (a hash of its address): the last message handled, who is reading now, the last error code |
+| `mail_deferred` | message passed over for now: its number, its company and why |
 | `inbound_attachments` | attachment: cleaned name, size, hash, outcome and reason, what the file check found, the document it became, and its bytes only while the message is held |
 
-`documents.source_channel` also allows `email`. The migration is `database/migrations/20261222_mail_intake.sql`.
+`documents.source_channel` also allows `email`. The migrations are
+`database/migrations/20261222_mail_intake.sql` and `database/migrations/20261227_mail_checkpoint.sql`.

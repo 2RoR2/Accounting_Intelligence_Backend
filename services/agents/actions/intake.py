@@ -61,7 +61,13 @@ def _release(db, actor: Mapping, args):
 
 
 def _plan_release(db, actor: Mapping, args):
-    return _filing().plan_release(db, str(actor["tenant_id"]), args.messageId)
+    plan, digest = _filing().plan_release(db, str(actor["tenant_id"]), args.messageId)
+    if plan["reason"] == "message_too_large" and actor.get("role") != AGENT_ROLE:
+        # Refused here, before the action runs, so the proposal stays open and the person can still reject it (MAIL-03).
+        raise RunnerRefusal(409, "INTAKE_MESSAGE_TOO_LARGE",
+                            "This email is over the size limit and was not read. Reject it, and ask the sender for a "
+                            "smaller one.", why="intake_message_too_large")
+    return plan, digest
 
 
 def _reject(db, actor: Mapping, args):

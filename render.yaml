@@ -311,6 +311,14 @@ services:
       - key: SMTP_FROM
         value: ""
 
+      # Email intake (docs/MAIL_INTAKE.md): off until these and AGENTS are filled in, in the dashboard
+      - key: MAIL_INTAKE
+        sync: false
+      - key: MAIL_INTAKE_ADDRESS
+        sync: false
+      - key: MAIL_INTAKE_PASSWORD
+        sync: false
+
       # Object storage
       - key: DOCUMENT_STORAGE_PATH
         value: "storage"

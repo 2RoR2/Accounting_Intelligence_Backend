@@ -151,6 +151,22 @@ def intake_agent(db, tenant_id) -> dict:
     return agent_actor(db, tenant_id, AGENT_KEY)
 
 
+def replace_code(db, person: Mapping) -> str:
+    """Give the person's company a new intake code (MAIL-03): the old address stops working when the caller commits.
+    A message being filed holds the company's lock, so it is filed under the old code first or not at all. The audit
+    row names who did it and never holds a code."""
+    tenant_id = str(person["tenant_id"])
+    _lock_company(db, tenant_id)
+    ensure_address(db, tenant_id)
+    code = new_intake_code()
+    db.execute("UPDATE intake_addresses SET intake_code=%s, updated_at=now(), updated_by=%s WHERE tenant_id=%s",
+               (code, person["id"], tenant_id))
+    db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+        VALUES (%s,%s,%s,%s,'intake.code_replaced','intake_address',%s)""",
+               (tenant_id, person["id"], person.get("name") or "Workspace user", person["role"], json.dumps({})))
+    return code
+
+
 # ------------------------------------------------------------------------------------------------ recording
 
 def _insert_message(db, tenant_id, message: ParsedMessage, decision: checks.Decision, *, source: str,
@@ -205,20 +221,28 @@ def _owner(db, tenant_id, sender: dict | None) -> dict:
 # ------------------------------------------------------------------------------------------------ receiving
 
 def receive(db, message: ParsedMessage, *, source: str = "folder", limits: checks.Limits | None = None,
-            address: str | None = None) -> Received:
+            address: str | None = None, unread: bool = False) -> Received:
     """Check one message and record it, in the caller's transaction. The caller commits, then dispatches
-    ``Received.jobs`` (``services.queue.attempts.dispatch_scheduled``)."""
+    ``Received.jobs`` (``services.queue.attempts.dispatch_scheduled``).
+
+    ``unread`` (MAIL-03): the message is over the size cap and only its headers were fetched, so it has no body and no
+    attachments here. It is held (``message_too_large``) for a person, who can only reject it."""
     require_on()
     limits = limits or checks.limits_from_env()
     address = address or intake_address()
-    row = find_company(db, checks.plus_tag(message.recipients, address))
+    tag = checks.plus_tag(message.recipients, address)
+    row = find_company(db, tag)
+    if row is not None:
+        _lock_company(db, row["tenant_id"])
+        row = find_company(db, tag)   # again under the lock: a code replaced meanwhile names no company (MAIL-03)
     if row is None:
         decision = checks.check(message, None, limits, intake_address=address)
         return Received(_insert_message(db, None, message, decision, source=source, sender=None), decision)
     tenant_id = str(row["tenant_id"])
-    _lock_company(db, tenant_id)
     settle(db, tenant_id)
     decision = checks.check(message, company_facts(db, row, message), limits, intake_address=address)
+    if unread:
+        decision = checks.Decision("held", "message_too_large", decision.mode, decision.sender_kind)
     sender = sender_user(db, tenant_id, message.from_address) if decision.sender_kind == "staff" else None
     by_position = {a.position: a for a in message.attachments}
     result = Received(None, decision, tenant_id)
