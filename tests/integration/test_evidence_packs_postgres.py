@@ -537,6 +537,68 @@ def test_a_request_that_makes_no_sense_is_refused(company, body):
     assert response.status_code == 422
 
 
+# ------------------------------------------------------------------------------------------------ figures
+
+def _figures(company, made, label="local_admin", **params):
+    return company.call("GET", f"/{made['id']}/figures", label, params=params)
+
+
+def test_the_figures_are_the_reports_and_stay_so_after_the_ledger_changes(company):
+    first = company.build()
+    with company.connect() as db:
+        report = report_pack.bank_reconciliation(db, company.id, END)
+    before = {key: _figures(company, first, figure=key).json() for key in ("statementLines", "bookBalance", "bookOnlyTotal")}
+    figures = before["bookBalance"]["figures"]
+    assert len(figures) == 7 and {f["key"]: D(f["amount"]) for f in figures} == {
+        f["key"]: report["summary"][f["key"]] for f in figures}
+    assert before["bookBalance"]["workbookSha256"] == first["workbookSha256"]
+    with company.connect() as db:
+        company.db = db
+        added = str(company.journal(date(2026, 11, 29), "One more cheque", "-7.00"))
+        db.execute("UPDATE documents SET original_filename='renamed.png' WHERE id=%s", (company.cheque,))
+    second = company.build()
+    assert {key: _figures(company, first, figure=key).json() for key in before} == before  # the older version
+    assert added in {i["id"] for i in _figures(company, second, figure="bookOnlyTotal").json()["entries"]["items"]}
+    item = before["bookOnlyTotal"]["entries"]["items"][0]
+    assert (item["id"], item["amount"], item["exception"]) == (str(company.unpresented), "-400.00", True)
+    assert [(d["id"], d["fileName"]) for d in item["documents"]] == [(str(company.cheque), "cheque.png")]
+
+
+def test_the_figures_follow_the_workbooks_access_rules(company, world):
+    made, other = company.build(), Company(world)
+    for response in (_figures(other, made), _figures(other, {"id": uuid.uuid4()})):
+        assert (response.status_code, response.json()["detail"]["code"]) == (404, "EVIDENCE_PACK_NOT_FOUND")
+    refused = _figures(company, made, "accountant")
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (403, "EVIDENCE_DOCUMENT_NOT_ALLOWED")
+    assert _figures(company, made, "super_admin").status_code == 403
+    assert world["client"].get(f"{URL}/{made['id']}/figures", headers=HEADERS).status_code == 401
+    own = _figures(company, company.build(label="accountant"), "accountant", figure="bookOnlyTotal").json()
+    hidden = own["entries"]["items"][0]["documents"][0]
+    assert hidden["id"] is None and hidden["fileName"] is None and "may not open" in hidden["note"]
+
+
+def test_a_stored_workbook_that_does_not_match_its_hash_is_refused(company):
+    made = company.build()
+    with company.connect() as db:  # only the database's owner could do this: the table refuses it to everybody else
+        rule = db.execute("""SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint
+            WHERE conname='evidence_packs_workbook_check'""").fetchone()["d"]
+        db.execute("ALTER TABLE evidence_packs DROP CONSTRAINT evidence_packs_workbook_check")
+        db.execute("SET LOCAL session_replication_role = replica")
+        db.execute("UPDATE evidence_packs SET workbook=workbook||'x'::bytea WHERE id=%s", (made["id"],))
+    try:
+        response = _figures(company, made)
+        assert (response.status_code, response.json()["detail"]["code"]) == (409, "EVIDENCE_PACK_CHANGED")
+        assert "figures" not in response.json()
+    finally:
+        with company.connect() as db:
+            db.execute(f"ALTER TABLE evidence_packs ADD CONSTRAINT evidence_packs_workbook_check {rule} NOT VALID")
+
+
+@pytest.mark.parametrize("params", [{"figure": "nothing"}, {"figure": "difference"}, {"limit": 501}, {"limit": 0}, {"offset": -1}])
+def test_a_figures_request_that_makes_no_sense_is_refused(company, params):
+    assert _figures(company, company.build(), **params).status_code == 422
+
+
 # ------------------------------------------------------------------------------------------------ odd books
 
 def test_a_missing_original_is_said_and_the_pack_is_still_made(company):
