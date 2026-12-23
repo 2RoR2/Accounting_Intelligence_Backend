@@ -66,6 +66,8 @@ OTHER_REFUSALS = frozenset({
     # The proposal's own action narrows approve and reject after the route's role check let the caller through
     # (AG-04 decision 4; agents.actions.toml). Seen since AG-06 registered the seed's document.submit_for_review.
     (403, "AGENT_ACTION_ROLE"),
+    # The walk's people have no authenticator, so the fresh-code route has nothing to check a code against (RBAC-05).
+    (403, "STEP_UP_NOT_ENROLLED"),
 })
 # Inputs that some handlers check before their role check; without them every caller, nobody included, would get the
 # same input error and look let through. They fill what SEC-03's walk leaves generic.
