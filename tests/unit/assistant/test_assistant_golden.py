@@ -13,8 +13,14 @@ from assistant_fakes import TODAY
 from services.assistant import memory
 from services.assistant.agent import plan
 from services.assistant.fallback import compare_months, period, route_question
+from services.assistant.insight_tools import RATIOS
 from services.assistant.refusals import refusal_for
-from services.assistant.suggestions import PAGES, suggestions_for
+from services.assistant.suggestions import (
+    GENERAL,
+    PAGES,
+    question_groups,
+    suggestions_for,
+)
 
 GOLDEN = json.loads((Path(__file__).parent / 'golden_questions.json').read_text(encoding='utf-8'))['questions']
 
@@ -87,6 +93,77 @@ def test_every_suggestion_routes_to_a_tool(page):
     for question in suggestions_for(page):
         assert refusal_for(question) is None, question
         assert route_question(question, context, TODAY) is not None, question
+
+
+# ASK-01: each question card, with the tool that answers it and the arguments that matter.
+CARDS = {
+    'What are our bank balances?': ('bank_balances', {}),
+    'What is our working capital?': ('financial_ratio', {'ratio': 'working_capital'}),
+    'What is our current ratio?': ('financial_ratio', {'ratio': 'current_ratio'}),
+    'Show cash in and out for the last two months': ('cash_in_out_by_month', {'months': 2}),
+    'How much profit did we make this month?': ('profit_and_loss', {'from_date': '2026-11-01'}),
+    'What is our gross margin this year?': ('financial_ratio', {'ratio': 'gross_margin', 'from_date': '2026-01-01'}),
+    'What is our net margin this year?': ('financial_ratio', {'ratio': 'net_margin', 'from_date': '2026-01-01'}),
+    'How do expenses this month compare with last month?': ('compare_periods', {'period_a': '2026-10',
+                                                                                 'period_b': '2026-11'}),
+    'Which invoices are overdue?': ('due_soon', {'kind': 'invoices', 'include_overdue': True}),
+    'Which customers owe us the most overdue money?': ('top_overdue', {'kind': 'customers'}),
+    'Which invoices are due in the next two weeks?': ('due_soon', {'kind': 'invoices', 'days': 14}),
+    'Which bills are due next week?': ('due_soon', {'kind': 'bills', 'days': 7}),
+    'Which bills are overdue?': ('due_soon', {'kind': 'bills', 'include_overdue': True}),
+    'Which suppliers do we owe the most overdue money?': ('top_overdue', {'kind': 'suppliers'}),
+    'What are our debtor days?': ('financial_ratio', {'ratio': 'debtor_days'}),
+    'What are our creditor days?': ('financial_ratio', {'ratio': 'creditor_days'}),
+}
+
+
+def _cards():
+    return [card for group in question_groups() for card in group['cards']]
+
+
+def test_cards_come_back_in_five_topics():
+    groups = question_groups()
+    assert [(group['id'], group['title']) for group in groups] == [
+        ('cash', 'Cash'), ('profit', 'Profit'), ('owed-to-us', 'Money owed to us'), ('we-owe', 'Money we owe'),
+        ('efficiency', 'Efficiency')]
+    assert all(group['cards'] for group in groups)
+    assert sorted(card['question'] for card in _cards()) == sorted(CARDS)
+
+
+def test_every_ratio_card_and_no_other_has_a_plain_explanation():
+    for card in _cards():
+        is_ratio = CARDS[card['question']][0] == 'financial_ratio'
+        assert bool(card['explanation']) is is_ratio, card['question']
+    assert {CARDS[card['question']][1]['ratio'] for card in _cards() if card['explanation']} == set(RATIOS)
+
+
+@pytest.mark.parametrize('question', CARDS)
+def test_every_card_is_routed_to_its_tool_without_a_model(question):
+    tool, expected = CARDS[question]
+    assert refusal_for(question) is None
+    routed = route_question(question, {}, TODAY)
+    planned = plan(question, {}, [], TODAY)
+    assert routed is not None and planned['kind'] == 'tool', planned['kind']
+    for found, args in (routed, (planned['tool'], planned['args'])):
+        dumped = args.model_dump(mode='json')
+        assert found.name == tool and {key: dumped[key] for key in expected} == expected
+
+
+@pytest.mark.parametrize('question', CARDS)
+def test_a_card_is_answered_the_same_way_with_a_document_open(question):
+    context = {'page': 'documents', 'documentId': '00000000-0000-4000-8000-000000000001'}
+    assert route_question(question, context, TODAY)[0].name == CARDS[question][0]
+
+
+def test_changing_the_returned_cards_does_not_change_the_next_answer():
+    question_groups()[0]['cards'].clear()
+    assert question_groups()[0]['cards']
+
+
+def test_cards_leave_the_page_suggestions_as_they_were():
+    assert suggestions_for('unknown-page') == GENERAL == [
+        'Which bills are due next week?', 'How much profit did we make this month?',
+        'Who are our top suppliers this month?', 'How many documents are waiting for review?']
 
 
 def test_periods():

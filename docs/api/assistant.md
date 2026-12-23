@@ -123,8 +123,23 @@ rate limits are unchanged.
 
 ## `GET /api/assistant/suggestions?page=<segment>`
 
-Response `200`: `{"page": "today", "suggestions": ["Which bills are due next week?", "..."]}` (4 items). Unknown pages
-get the general list. Same 403s as `ask` (use it to decide whether to show the Ask button).
+Response `200`: `{"page": "today", "suggestions": ["Which bills are due next week?", "..."], "groups": [...]}`.
+`suggestions` holds 4 items; unknown pages get the general list. Same 403s as `ask` (use it to decide whether to show
+the Ask button).
+
+`groups` holds the question cards by topic, the same on every page, in this order: `cash` (Cash), `profit` (Profit),
+`owed-to-us` (Money owed to us), `we-owe` (Money we owe) and `efficiency` (Efficiency).
+
+```json
+{"id": "cash", "title": "Cash", "cards": [
+  {"question": "What are our bank balances?", "explanation": null},
+  {"question": "What is our working capital?", "explanation": "Short-term assets minus short-term debts: ..."}
+]}
+```
+
+A card is asked by sending its `question` to `POST /api/assistant/ask`. `explanation` is a plain description of the
+ratio for the ratio cards and `null` for the others. Every card is recognised by the fallback router, so it is
+answered from the books when no model is available. `AI_ASSIST` off is different: both endpoints then return 403.
 
 ## Server settings
 

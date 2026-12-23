@@ -124,6 +124,7 @@ jobs whose worker died (`AGENT_JOB_LEASE_SECONDS`), queues the scheduled jobs, a
 | `bills.shadow` | Bills | `services/agents/playbooks/bills.py` | One shadow proposal per bill revision: submit, approve and post, with the journal, the facts and each step's tier (AG-10) |
 | `bank.shadow` | Bank | `services/agents/playbooks/bank.py` | One shadow `bank.confirm_match` proposal per open statement line, with the candidates and their labels (AG-11). Nothing in the app queues it yet |
 | `supplier_link.shadow` | Bills | `services/agents/playbooks/supplier_link.py` | One tier 3 shadow proposal to link a bill to a near-match supplier (`services/agents/retrieval/suppliers.py`, RAG-01). Nothing in the app queues it yet |
+| `mail.intake` (hourly) | Intake | `services/agents/jobs/mail_intake.py` | Reads the intake mailbox for every company ([MAIL_INTAKE.md](MAIL_INTAKE.md), MAIL-03). No model |
 | `security.digest` (hourly) | Controls | `services/agents/jobs/security_digest.py` | SEC-05's security alerts and the daily digest |
 
 No model is called by any of these. Each run that proposes writes one `agent_runs` row with no model and no tokens.
