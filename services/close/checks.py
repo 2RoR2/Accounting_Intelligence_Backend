@@ -170,11 +170,10 @@ def reconciliation_done(db, tenant, period: Period) -> dict:
 
 def _ledger_balances(db, tenant, end: date, name_pattern: str, *, bank_accounts: bool) -> list[dict]:
     """Ledger balance (debit minus credit) at `end` of accounts whose name matches, plus (for bank) the accounts the
-    company set as its bank posting or bank-account catalog accounts and the default bank code 1010."""
+    company set as its bank posting or bank-account catalog accounts and the default bank code 1010. A reversed journal
+    and its reversal both count, each on its own date, as in the balance sheet (financial._account_balances)."""
     if not table_exists(db, 'journal_headers'):
         return []
-    from services.routes.accounting.journal_sources import in_books
-
     extra = ''
     if bank_accounts:
         extra = """ OR a.code='1010' OR a.id IN (SELECT account_id FROM erp_posting_accounts WHERE tenant_id=%(tenant)s
@@ -185,7 +184,7 @@ def _ledger_balances(db, tenant, end: date, name_pattern: str, *, bank_accounts:
             extra = " OR a.code='1010'"
     kinds = "('asset')" if bank_accounts else "('asset','liability')"
     return db.execute(f"""SELECT a.id, a.code, a.name, COALESCE(SUM(l.debit - l.credit)
-                FILTER (WHERE {in_books('j', '%(end)s')}), 0) AS balance
+                FILTER (WHERE j.status IN ('posted','reversed') AND j.journal_date<=%(end)s), 0) AS balance
         FROM ledger_accounts a
         LEFT JOIN journal_lines l ON l.account_id=a.id AND l.tenant_id=a.tenant_id
         LEFT JOIN journal_headers j ON j.id=l.journal_id AND j.tenant_id=l.tenant_id

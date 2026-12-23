@@ -136,7 +136,9 @@ FIXED_VALUES = {"field_key": "total_amount", "revision": "1", "token": "sec03-no
                 # an anomaly finding id is a 20-hex hash computed per period, not a stored row
                 "finding_id": "0123456789abcdef0123",
                 # AG-05: a lane name and an agent key are names, not a company's rows; every write is the caller's own
-                "lane": "bill.known_supplier", "agent_key": "bills"}
+                "lane": "bill.known_supplier", "agent_key": "bills",
+                # AG-34: a close step's key is the template's name for it
+                "step_key": "payroll"}
 # Query fields that name a company's row, or the company: filled with the target company's identifier.
 QUERY_SOURCES = {"tenant_id": "tenant_id", "documentId": "document_id", "contactId": "contact_id",
                  "accountId": "account_id", "customerId": "contact_id"}

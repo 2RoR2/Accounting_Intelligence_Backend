@@ -1,0 +1,8 @@
+# Role matrix for services/routes/agents/close_board.py (RBAC-01, docs/specs/RBAC-01.md).
+# A pull request that adds or changes a route in that module edits this file in the same pull request.
+# AG-34: an accountant is refused further for the final review, which a local admin signs; a Super Admin is refused,
+# with or without a support session, as on the other agent routes (docs/specs/AG-34.md).
+
+"GET /api/agents/close-board" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/close-board/{period}/steps/{step_key}/sign" = { roles = ["accountant", "local_admin"], super_admin = "no" }
+"POST /api/agents/close-board/{period}/steps/{step_key}/reopen" = { roles = ["accountant", "local_admin"], super_admin = "no" }
