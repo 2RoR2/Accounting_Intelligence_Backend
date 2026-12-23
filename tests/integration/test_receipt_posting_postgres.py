@@ -329,3 +329,83 @@ def test_trial_balance_still_balances_after_receipts(company):
     by_code = {row['code']: row for row in rows}
     assert '2000' not in by_code  # nothing reached accounts payable
     assert by_code['1010']['netBalance'] == '-106.00' and by_code['2200']['netBalance'] == '-33.35'
+
+
+# ------------------------------------------------------------------ the company's saved account (AG-05 settings gap)
+
+@pytest.fixture
+def settings(company, monkeypatch):
+    """Save the account receipts are paid from, as the settings screen does."""
+    from services.routes.agents import policy as policy_routes
+    connect, ids = company
+    monkeypatch.setattr(policy_routes, 'connect', connect)
+    return lambda value, user=None: call('PUT', '/api/agents/policy/settings', user or ids['admin'],
+                                         json={'settings': {'receiptPaidFromAccountId': value}})
+
+
+def preview(record, user, **params):
+    return ok(call('GET', f'/api/erp/scanned/{record}/post-preview', user, params=params))
+
+
+def test_the_saved_account_is_used_when_nobody_names_one(company, settings):
+    connect, ids = company
+    record, second, third = (scanned(connect, ids, number=number) for number in ('RCPT-1', 'RCPT-2', 'RCPT-3'))
+    assert 'paid from' in preview(record, ids['admin'])['problem']  # no setting: as before
+    assert ok(settings(account(ids, '1010')))['settings']['receiptPaidFromAccountId'] == account(ids, '1010')
+    shown = preview(record, ids['admin'])
+    assert not shown.get('problem') and [line['code'] for line in shown['lines']] == ['5000', '1010']
+    posted = ok(post(record, ids['admin'], expectedPlanHash=shown['planHash']))
+    assert shape(connect, posted['id'])[-1] == ('1010', 0, Decimal('21.20'))
+    # A person still chooses another account on one receipt.
+    posted = ok(post(second, ids['admin'], paidFromAccountId=account(ids, '1000')))
+    assert shape(connect, posted['id'])[-1] == ('1000', 0, Decimal('21.20'))
+    bulk = ok(call('POST', '/api/erp/scanned/post-bulk', ids['admin'], json={'recordIds': [str(third)]}))['results'][0]
+    assert bulk['ok'] and shape(connect, bulk['journalId'])[-1] == ('1010', 0, Decimal('21.20'))
+    # Cleared again: the person must choose, as before.
+    assert ok(settings(None))['settings']['receiptPaidFromAccountId'] is None
+    refused = post(scanned(connect, ids, number='RCPT-4'), ids['admin'])
+    assert refused.status_code == 422 and refused.json()['detail'] == 'Choose the account the receipt was paid from.'
+
+
+def test_the_saved_account_follows_the_same_rule_as_a_chosen_one(company, settings):
+    _connect, ids = company
+    for value, words in ((account(ids, '2000'), 'payable'), (account(ids, '1100'), 'receivable'),
+                         (account(ids, '1140'), 'tax input'), (account(ids, '4000'), 'asset or liability'),
+                         (str(ids['other_cash']), 'paid-from account'), (str(uuid4()), 'paid-from account')):
+        refused = settings(value)
+        assert refused.status_code == 422, refused.text
+        detail = refused.json()['detail']
+        assert detail['code'] == 'AGENT_POLICY_ACCOUNT_INVALID' and words in detail['message'].lower(), detail
+    assert settings('not-a-uuid').json()['detail']['code'] == 'AGENT_POLICY_INVALID'
+    assert settings(account(ids, '1000'), ids['accountant']).json()['detail']['code'] == 'AGENT_POLICY_ROLE'
+
+
+@pytest.mark.parametrize('broken', ['inactive', 'payable'])
+def test_a_saved_account_that_became_invalid_is_refused_and_never_replaced(company, settings, broken):
+    connect, ids = company
+    ok(settings(account(ids, '2200')))
+    with connect() as db:
+        if broken == 'inactive':
+            db.execute('UPDATE ledger_accounts SET is_active=false WHERE id=%s', (ids['accounts']['2200'],))
+        else:
+            db.execute("INSERT INTO erp_posting_accounts(tenant_id,purpose,account_id) VALUES (%s,'payable',%s)",
+                       (ids['tenant'], ids['accounts']['2200']))
+    record = scanned(connect, ids)
+    refused = post(record, ids['admin'])
+    assert refused.status_code == 422 and 'saved in the settings' in refused.json()['detail'], refused.text
+    assert preview(record, ids['admin'])['problem'] == refused.json()['detail']
+    assert journal_count(connect, ids['tenant']) == 0
+    # The old value does not block another setting, and a person can still name an account that works.
+    ok(call('PUT', '/api/agents/policy/settings', ids['admin'], json={'settings': {'amountLimit': '900.00'}}))
+    posted = ok(post(record, ids['admin'], paidFromAccountId=account(ids, '1000')))
+    assert shape(connect, posted['id'])[-1] == ('1000', 0, Decimal('21.20'))
+
+
+def test_the_saved_account_touches_receipts_only_and_a_blank_choice_is_not_a_choice(company, settings):
+    connect, ids = company
+    ok(settings(account(ids, '1000')))
+    bill = scanned(connect, ids, kind='bill', number='BILL-1')
+    posted = ok(post(bill, ids['admin']))
+    assert shape(connect, posted['id'])[-1][0] == '2000'  # still owed, never paid from the saved account
+    refused = post(scanned(connect, ids), ids['admin'], paidFromAccountId='')
+    assert refused.status_code == 422 and refused.json()['detail'] == 'Choose the account the receipt was paid from.'
