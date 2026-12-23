@@ -37,6 +37,8 @@ from collections.abc import Mapping
 from datetime import date, timedelta
 from decimal import Decimal
 
+from fastapi import HTTPException
+
 from services.agents import lanes as lane_registry
 from services.agents import policy
 from services.agents.facts.policy import FactContext
@@ -56,12 +58,16 @@ DEFAULT_SETTINGS: Mapping = {
     "newLaneSampleOneIn": 5, "newLaneItems": 50, "smallReceiptSampleOneIn": 3, "smallReceiptItems": 100,
     "dailyCapItems": 20, "dailyCapValue": Decimal("5000.00"), "messagesPerDay": 20, "reviewLapseDays": 2,
     "excludedReceiptTypes": DEFAULT_EXCLUDED,
+    "excludedSupplierIds": (), "excludedCustomerIds": (), "receiptPaidFromAccountId": None,
 }
 SETTING_KEYS = tuple(DEFAULT_SETTINGS)
 MAX_LAPSE_DAYS = 5
 MIN_START_ITEMS = {"newLaneItems": 50, "smallReceiptItems": 100}
 MAX_COUNT = 10000
 MAX_EXCLUDED = 30
+MAX_EXCLUDED_CONTACTS = 200  # in each list
+CONTACT_TABLES = {"excludedSupplierIds": ("vendors", "supplier"), "excludedCustomerIds": ("customers", "customer")}
+RECEIPT_ACCOUNT = "receiptPaidFromAccountId"
 SAMPLE_KEYS = ("sampleOneIn", "newLaneSampleOneIn", "smallReceiptSampleOneIn")
 RECEIPT_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 AGENT_KEY = re.compile(r"^[a-z][a-z_]{0,31}$")  # agent_actions.agent_key
@@ -157,6 +163,15 @@ def settings_from(raw: Mapping | None) -> dict:
             if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
                 raise PolicyUnavailable("stored excluded receipt types do not parse")
             settings[key] = tuple(value)
+        elif key in policy.CONTACT_SETTINGS:
+            ids = [_id_text(item) for item in value] if isinstance(value, list) else [None]
+            if None in ids:
+                raise PolicyUnavailable(f"stored setting {key} does not parse")
+            settings[key] = tuple(ids)
+        elif key == RECEIPT_ACCOUNT:
+            settings[key] = _id_text(value)
+            if value is not None and settings[key] is None:
+                raise PolicyUnavailable(f"stored setting {key} does not parse")
     return settings
 
 
@@ -166,8 +181,10 @@ def settings_json(settings: Mapping) -> dict:
         value = settings[key]
         if key in policy.MONEY_SETTINGS:
             out[key] = policy.money_text(value)
-        elif key == "excludedReceiptTypes":
+        elif key == "excludedReceiptTypes" or key in policy.CONTACT_SETTINGS:
             out[key] = list(value)
+        elif key == RECEIPT_ACCOUNT:
+            out[key] = value
         else:
             out[key] = int(value)
     return out
@@ -203,6 +220,11 @@ def _uuid_text(value) -> str | None:
         return str(uuid.UUID(str(value)))
     except (TypeError, ValueError, AttributeError):
         return None
+
+
+def _id_text(value) -> str | None:
+    """An id sent or stored as text, in its usual form. Anything else is None."""
+    return _uuid_text(value) if isinstance(value, str) else None
 
 
 def _time(value):
@@ -529,7 +551,36 @@ def gather_facts(db, tenant_id, action, inputs: Mapping, snap: Mapping, *, regis
             log.warning("agent fact %s failed for action %s", name, action.name, exc_info=True)
             value = False
         facts[name] = value is True
+    if policy.contacts_excluded(snap["settings"]):  # for every lane, and never from a registry a caller passes in
+        facts[policy.CONTACT_FACT] = _contact_problem(db, tenant_id, snap["settings"], inputs) is None
     return facts
+
+
+def _contact_problem(db, tenant_id, settings: Mapping, inputs: Mapping) -> str | None:
+    """``contacts.problem``, with a check that breaks counted as a problem."""
+    from services.agents.facts import contacts
+    try:
+        with db.transaction():
+            return contacts.problem(db, tenant_id, settings, inputs)
+    except Exception:
+        log.warning("the excluded contacts could not be checked for company %s", tenant_id, exc_info=True)
+        return contacts.UNAVAILABLE
+
+
+def contact_excluded(db, tenant_id, inputs: Mapping) -> str | None:
+    """Why an agent may not carry out this action now because of an excluded contact, or None. ``inputs`` are the
+    action's stored arguments; the lists are read again, by the clock, so one saved after the decision counts."""
+    try:
+        _row, settings, _lanes = _company_state(db, tenant_id)
+    except PolicyUnavailable:
+        from services.agents.facts import contacts
+        return contacts.UNAVAILABLE
+    return _contact_problem(db, tenant_id, settings, inputs) if policy.contacts_excluded(settings) else None
+
+
+def receipt_account(db, tenant_id) -> str | None:
+    """The account the company's receipts are paid from unless a person names another, or None when none is saved."""
+    return _company_state(db, tenant_id)[1][RECEIPT_ACCOUNT]
 
 
 def evaluate(db, tenant_id, action, inputs: Mapping | None = None, *, at=None, registry=None) -> policy.Decision:
@@ -745,6 +796,17 @@ def _settings_changes(changes: Mapping) -> dict:
             if len(types) > MAX_EXCLUDED:
                 raise _refuse_input(key, f"At most {MAX_EXCLUDED} excluded receipt types.")
             clean[key] = tuple(types)
+        elif key in policy.CONTACT_SETTINGS:
+            ids = [_id_text(item) for item in value] if isinstance(value, list) else [None]
+            if None in ids or len(set(ids)) != len(ids):
+                raise _refuse_input(key, f"{key} is a list of contact ids, each listed once.")
+            if len(ids) > MAX_EXCLUDED_CONTACTS:
+                raise _refuse_input(key, f"At most {MAX_EXCLUDED_CONTACTS} contacts can be excluded in each list.")
+            clean[key] = tuple(sorted(ids))
+        elif key == RECEIPT_ACCOUNT:
+            clean[key] = _id_text(value)
+            if value is not None and clean[key] is None:
+                raise _refuse_input(key, f"{key} is an account id, or null for none.")
         else:
             clean[key] = _count(value, key)
     return clean
@@ -787,6 +849,43 @@ def _validate_settings(target: Mapping, before: Mapping, platform: Mapping, note
                             "reason.", why="excluded_type_removed_without_note")
 
 
+def _check_references(db, tenant_id, target: Mapping, before: Mapping) -> None:
+    """What the changed settings name must be this company's: contacts (inactive ones too) and the receipts' account,
+    by the posting code's own rule. An id saved earlier is not checked again, so it never blocks another change."""
+    for key, (table, word) in CONTACT_TABLES.items():
+        added = sorted(set(target[key]) - set(before[key]))
+        if added and db.execute(f"SELECT count(*) AS n FROM {table} WHERE tenant_id=%s AND id=ANY(%s::uuid[])",
+                                (tenant_id, added)).fetchone()["n"] != len(added):
+            raise PolicyRefusal(422, "AGENT_POLICY_CONTACT_UNKNOWN", f"Choose a {word} from this company's list.",
+                                why=f"contact_unknown:{key}")
+    if target[RECEIPT_ACCOUNT] and target[RECEIPT_ACCOUNT] != before[RECEIPT_ACCOUNT]:
+        import main  # noqa: F401  (the route modules import from main, so it is loaded first)
+        from services.routes.erp import posting
+        try:
+            posting.receipt_paid_from_account(db, tenant_id, target[RECEIPT_ACCOUNT])
+        except HTTPException as refused:
+            raise PolicyRefusal(422, "AGENT_POLICY_ACCOUNT_INVALID", str(refused.detail),
+                                why="receipt_account_invalid") from None
+
+
+def _check_version(db, tenant_id, row, clean: Mapping, expected) -> None:
+    """A list is sent whole, so one built on an older version would take off a contact another person just excluded.
+    It is saved only on top of the version it was read from (``policyId``); the other settings may name it too."""
+    if expected is None:
+        if any(key in clean for key in policy.CONTACT_SETTINGS):
+            raise PolicyRefusal(422, "AGENT_POLICY_VERSION_REQUIRED",
+                                "Send the policyId these lists were read with as expectedPolicyId.",
+                                why="expected_policy_missing")
+        return
+    wanted = _id_text(expected)
+    if wanted is None:
+        raise _refuse_input("expectedPolicyId", "expectedPolicyId is the policyId the settings were read with.")
+    if wanted != str(row["id"] if row else active_platform(db)["id"]):
+        raise PolicyRefusal(409, "AGENT_POLICY_VERSION_CHANGED",
+                            "Someone changed the settings since you opened them. Read them again.",
+                            why="another_version_in_force")
+
+
 def _insert_company(db, user, tenant_id, version: int, settings: Mapping, lanes: Mapping, note: str | None):
     return db.execute("""INSERT INTO autonomy_policies(tenant_id, version, settings, lanes, note, created_by)
                          VALUES (%s, %s, %s::jsonb, %s::jsonb, %s, %s) RETURNING *""",
@@ -794,15 +893,17 @@ def _insert_company(db, user, tenant_id, version: int, settings: Mapping, lanes:
                        note, user["id"])).fetchone()
 
 
-def save_settings(db, user: Mapping, tenant_id, changes: Mapping, note=None) -> dict:
-    """A local admin changes the company's figures or excluded receipt types: a new version. A lane confirmed at the
-    old figures stays off until a local admin confirms the new ones."""
+def save_settings(db, user: Mapping, tenant_id, changes: Mapping, note=None, *, expected_policy_id=None) -> dict:
+    """A local admin changes the company's figures, what is excluded, or the receipts' account: a new version. A lane
+    confirmed at the old figures stays off until a local admin confirms the new ones."""
     _require(user, ADMIN_ROLES, "change the autonomy settings")
     clean, note = _settings_changes(changes), _note(note)
     _lock(db, str(tenant_id))
-    _row, settings, lanes = _company_state(db, tenant_id)
+    row, settings, lanes = _company_state(db, tenant_id)
+    _check_version(db, tenant_id, row, clean, expected_policy_id)
     target = {**settings, **clean}
     _validate_settings(target, settings, active_platform(db), note)
+    _check_references(db, tenant_id, target, settings)
     if target == settings:
         raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "Those are the settings already saved.", why="no_change")
     version = _next_company_version(db, tenant_id)

@@ -18,7 +18,8 @@ Hard rules, applied whatever the policy answers:
    mode, and only an action it proposed itself. When it runs, no stop is in force (``policy_store.stopped``: the
    company's stop switch or a platform hold, the agent paused, the review batch missing or overdue, the lane no
    longer live): a decision taken before a stop does not run after it. And it still fits the lane's limit and daily
-   caps beside what was decided before it (``policy_store.cap_reached``), also when two workers run at once.
+   caps beside what was decided before it (``policy_store.cap_reached``), also when two workers run at once. And its
+   supplier or customer is not one the company excluded, in the lists as they are now (``policy_store.contact_excluded``).
    The lane must be for that action. The one exception is a step the lane covers (AG-16): the agent the lane names
    runs it, and only beside the lane's own posting, decided for the same record in the same run and still pending.
 5. A ``never`` proposal cannot be approved.
@@ -489,6 +490,12 @@ def _execute(db, actor: Mapping, row: Mapping, action: Action) -> Outcome:
                             why="arguments_name_another_subject")
     if action.plan is not None:
         check_plan(db, actor, row, action, args, row["plan_hash"])
+    if actor.get("role") == AGENT_ROLE:  # with the record's row locked: a person may still act for an excluded contact
+        excluded = policy_store.contact_excluded(db, row["tenant_id"], args.model_dump(mode="json"))
+        if excluded:
+            raise RunnerRefusal(409, "AGENT_ACTION_CONTACT_EXCLUDED",
+                                "Records of this supplier or customer go to a person, so this action waits for one.",
+                                why=excluded)
     try:
         with db.transaction(), carrying_out(db, actor, row):
             # An account or a setting has no lock, so it can change after check_plan: an action that writes a journal
