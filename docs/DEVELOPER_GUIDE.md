@@ -56,7 +56,7 @@ The default runtime is one FastAPI process with PostgreSQL. No Redis, no separat
 |---|---|---|
 | API + worker | One `uvicorn main:app` process. It also runs extraction on a small thread pool and a supervisor thread that dispatches and recovers jobs | `QUEUE_BACKEND=inline` |
 | Queue | PostgreSQL table `pending_jobs` (same reservation, claim, lease and fencing rules as before) | |
-| Reading documents | Digital PDF pages from their own text layer (pypdfium2); scans, photos and images through RapidOCR on the CPU, in process | `EXTRACTION_ENGINE=lite` |
+| Reading documents | Digital PDF pages from their own text layer (pypdfium2); scans, photos and images through RapidOCR on the CPU, in a child process that ends with the document | `EXTRACTION_ENGINE=lite` |
 | Structuring fields | Off by default. Optionally a hosted text model receives masked OCR text | `AI_EXTRACTION=text` |
 | Verification | A model value is used only if it is found printed in the local OCR rows; amounts, dates and currency codes are normalised locally | `services/extraction/lite/structure.py` |
 | Hosting | One web service: `render.yaml` (Render), `Dockerfile` (Render Docker, Cloud Run, laptop) | |
@@ -85,7 +85,8 @@ The default runtime is one FastAPI process with PostgreSQL. No Redis, no separat
 | `LITE_OCR_MAX_SIDE` | `1280` | Longest image side sent to OCR, 800-4096; lower uses less memory (`1024` in `render.yaml`) |
 | `LITE_MAX_PAGES` | `10` | Pages read per document, 1-50 |
 | `OCR_THREADS` | `2` | ONNX Runtime threads for OCR, 1-16 |
-| `OCR_WARM_ON_START` | `false` | Load the OCR weights at startup instead of on the first upload |
+| `OCR_WARM_ON_START` | `false` | Check OCR at startup in a child process that is then ended. Nothing stays loaded, so the first upload is not faster |
+| `LITE_OCR_TIMEOUT_SECONDS` | `300` | Longest time for OCR of one page, start of the child process included, 1-900. Then the child is ended and the document fails with `OCR_TIMEOUT`. Also used for scanned bank statement pages |
 | `RAPIDOCR_MODELS_DIR` | unset | Use OCR weights from this folder instead of the installed package |
 | `DEFAULT_CURRENCY` | unset | ISO code used when no currency is printed. Filled as a `PARSER` value with issue `DEFAULT_CURRENCY_APPLIED`; a printed currency always wins |
 | `AI_EXTRACTION` | `off` | `text` sends masked OCR text to the configured model |
@@ -654,7 +655,7 @@ The frontend integration uses the existing route registry plus document AI Assis
 validation-review and bank-import confirm/discard endpoints. Bank imports accept
 both the existing JSON body and the Money screen's multipart CSV, Excel, or PDF
 form. Text extraction is preferred for PDFs and RapidOCR is used as a bounded
-fallback for scanned pages. Discarded
+fallback for scanned pages, in the same kind of child process. Discarded
 previews use the existing database `reverted` state, while the discard API returns
 `discarded`. This integration changes no SQL schema or migration and does not
 apply migrations or modify shared databases. NOT_APPLICABLE validation results
