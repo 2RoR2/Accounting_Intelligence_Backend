@@ -14,6 +14,7 @@ The child leaves as soon as its input closes, even in the middle of a page, so i
 """
 from __future__ import annotations
 
+import ctypes
 import json
 import logging
 import os
@@ -52,6 +53,15 @@ def child_environment():
     return {**environment, 'PATH': os.defpath, 'CUDA_VISIBLE_DEVICES': ''}
 
 
+def give_back_memory():
+    """Return freed heap to the system (glibc only). It otherwise keeps up to 30 MB after a scanned PDF."""
+    if sys.platform == 'linux':
+        try:
+            ctypes.CDLL(None).malloc_trim(0)
+        except (OSError, AttributeError):
+            pass  # Another C library: nothing to do.
+
+
 class OcrSession:
     """One document's OCR child. Starts on the first page; close() ends and reaps it. Use from one thread."""
 
@@ -66,6 +76,8 @@ class OcrSession:
 
     def read(self, image, settings, timeout):
         """OCR one RGB PIL image within `timeout` seconds, including the child's start if this is the first page.
+
+        The image is closed once it has been sent, so this process does not hold the page while the child works.
 
         `settings` is called once, when the child is about to start, and returns the RapidOCR parameters.
         Returns (boxes, texts, scores, inference seconds). Waiting for another document's child is not timed:
@@ -89,6 +101,8 @@ class OcrSession:
             for top in range(0, height, STRIP_ROWS):  # In strips: no second full copy of the page here.
                 process.stdin.write(image.crop((0, top, width, min(height, top + STRIP_ROWS))).tobytes())
             process.stdin.flush()
+            image.close()
+            give_back_memory()
             header = process.stdout.read(4)
             size = struct.unpack('>I', header)[0] if len(header) == 4 else 0
             if 0 < size <= MAX_REPLY_BYTES:
@@ -152,6 +166,7 @@ class OcrSession:
                     pass  # Unsent bytes for a child that is gone.
         finally:
             _child_lock.release()
+            give_back_memory()
 
 
 def _serve():

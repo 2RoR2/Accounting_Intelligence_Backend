@@ -241,6 +241,8 @@ def test_the_child_reads_exactly_what_the_engine_reads_in_process(monkeypatch):
     assert texts == list(direct.txts) and len(texts) == 3 and 'INV-0042' in texts[1]
     assert boxes == [box.tolist() for box in direct.boxes]
     assert scores == [float(score) for score in direct.scores]
+    with pytest.raises(ValueError):  # Closed once sent: the API does not hold the page while the child works.
+        image.load()
 
 
 def test_the_api_process_never_loads_the_ocr_libraries():

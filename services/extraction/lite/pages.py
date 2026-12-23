@@ -125,7 +125,7 @@ def warm_engine():
 
 
 def ocr_image(image):
-    """OCR one prepared RGB PIL image. Returns (rows without order/page, seconds).
+    """OCR one prepared RGB PIL image, and close it. Returns (rows without order/page, seconds).
 
     One OCR child runs at a time in this process: OCR is CPU-bound, and that bounds memory on a
     small host. Another document waits here until the running one has finished its pages.
