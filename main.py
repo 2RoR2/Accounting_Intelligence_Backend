@@ -294,10 +294,10 @@ def check_schema_compatibility():
 
 
 def warm_ocr_on_start():
-    """OCR_WARM_ON_START=true loads the OCR weights at startup (default false).
+    """OCR_WARM_ON_START=true checks OCR at startup, in a child process that is then ended (default false).
 
-    Costs startup time and memory up front so the first upload is not slower.
-    A failure is logged and never stops the API; OCR then loads on first use.
+    Costs startup time. Nothing stays loaded, so the first upload is not faster.
+    A failure is logged and never stops the API; each document starts its own OCR child.
     """
     if os.getenv("OCR_WARM_ON_START", "false").strip().lower() != "true":
         return None
