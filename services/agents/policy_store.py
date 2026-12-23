@@ -24,6 +24,11 @@ settings and lanes, the stop switch and pauses, the review-batch state, and the 
 - **What is in force is read by the clock** (``clock_timestamp()``), never by ``now()``, which is the moment the
   transaction began: a version saved while this transaction waited for a lock would be missed.
 
+- **A change that gives more power** (RBAC-05): switching a lane live, raising ``amountLimit`` or ``smallItemsLimit``,
+  and raising or clearing the two-person amount call ``fresh_code(why)`` after every other check, under the policy
+  lock and before the first write. The routes pass ``security.step_up.require``. A raise is measured against the
+  figure in force once the lock is held.
+
 Every query filters by the company, except those on the one platform row. A refusal is a ``PolicyRefusal`` with a
 status, a reason code and a message; the routes add the request ID.
 """
@@ -90,6 +95,7 @@ SOURCE_LOCK = "bank_payment_sources:"
 # (``payee_check:``, SEC-06) comes after the document's row, and nothing that holds it takes one of these.
 LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, SOURCE_LOCK, "agent_batch:", "agent_action:", "agent_log:")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
+FRESH_CODE_LIMITS = ("amountLimit", "smallItemsLimit")  # raising one asks for a fresh code (RBAC-05)
 STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
 
 
@@ -684,6 +690,29 @@ def _audit(db, user: Mapping, tenant_id, action: str, resource: str, details: Ma
                 json.dumps(details, default=str, sort_keys=True)))
 
 
+def lock_power_change(db, tenant_id) -> None:
+    """What disabling a local admin takes first (RBAC-05): the company's stop lock, then its policy lock. It waits for
+    an agent's run in progress, and the lanes the person owns cannot change until it commits."""
+    _stop_lock(db, tenant_id, shared=False)
+    _lock(db, str(tenant_id))
+
+
+def owner_left(db, user: Mapping, tenant_id, owner_id) -> list[str]:
+    """Record the live lanes a person who lost their account owned, in one audit row for the alert (SEC-05). The lanes
+    are not changed: ``policy.lane_status`` reads a lane whose owner is not an active local admin as shadow."""
+    try:
+        with db.transaction():
+            _, _, lanes = _company_state(db, tenant_id)
+    except PolicyUnavailable:
+        return []  # nothing runs automatically under a policy that cannot be read
+    owned = sorted(name for name, entry in lanes.items()
+                   if entry.get("mode") == "live" and _uuid_text(entry.get("owner")) == str(owner_id))
+    if owned:
+        _audit(db, user, tenant_id, "agent_policy.owner_left", f"users:{owner_id}",
+               {"lanes": owned, "owner": str(owner_id)})
+    return owned
+
+
 def _now(db):
     return db.execute("SELECT now() AS now").fetchone()["now"]
 
@@ -893,7 +922,8 @@ def _insert_company(db, user, tenant_id, version: int, settings: Mapping, lanes:
                        note, user["id"])).fetchone()
 
 
-def save_settings(db, user: Mapping, tenant_id, changes: Mapping, note=None, *, expected_policy_id=None) -> dict:
+def save_settings(db, user: Mapping, tenant_id, changes: Mapping, note=None, *, expected_policy_id=None,
+                  fresh_code=None) -> dict:
     """A local admin changes the company's figures, what is excluded, or the receipts' account: a new version. A lane
     confirmed at the old figures stays off until a local admin confirms the new ones."""
     _require(user, ADMIN_ROLES, "change the autonomy settings")
@@ -906,6 +936,8 @@ def save_settings(db, user: Mapping, tenant_id, changes: Mapping, note=None, *, 
     _check_references(db, tenant_id, target, settings)
     if target == settings:
         raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "Those are the settings already saved.", why="no_change")
+    if fresh_code and any(target[key] > settings[key] for key in FRESH_CODE_LIMITS):
+        fresh_code("limit_raised")
     version = _next_company_version(db, tenant_id)
     _insert_company(db, user, tenant_id, version, target, lanes, note)
     _audit(db, user, tenant_id, "agent_policy.settings_saved", f"autonomy_policies:{version}",
@@ -919,7 +951,8 @@ def _effect_class(action_name: str) -> str:
     return action.effect_class if action else "ledger"
 
 
-def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, note=None) -> dict:
+def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, note=None, *,
+             fresh_code=None) -> dict:
     """A local admin switches a lane off, to shadow, or live. Live needs ``confirm`` equal to the lane's figures now;
     the admin who confirms becomes its owner. Switching off or to shadow clears the owner and the confirmation; to
     shadow, it stores the readers in use, which the lane's evidence then belongs to."""
@@ -964,6 +997,8 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
                 and current.get("readers") == readers):
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "You already confirmed this lane at these figures.",
                                 why="no_change")
+        if fresh_code:
+            fresh_code("lane_live")
         entry = {"mode": "live", "owner": owner, "confirmed": figures, "confirmedAt": _time(_now(db)),
                  "readers": readers, "changedInVersion": version}
     else:
@@ -978,7 +1013,7 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
     return view(db, tenant_id)
 
 
-def set_two_people(db, user: Mapping, tenant_id, amount, note=None) -> dict:
+def set_two_people(db, user: Mapping, tenant_id, amount, note=None, *, fresh_code=None) -> dict:
     """"Two people above RM X" (4.8): writes ``validation_rules.approval_limit_amount``. Clearing it needs a note."""
     _require(user, ADMIN_ROLES, "change the two-person limit")
     note = _note(note)
@@ -994,6 +1029,8 @@ def set_two_people(db, user: Mapping, tenant_id, amount, note=None) -> dict:
     before = approval_limit(db, tenant_id)
     if before == limit:
         raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "That is the limit already saved.", why="no_change")
+    if fresh_code and before is not None and (limit is None or limit > before):
+        fresh_code("two_people_loosened")
     db.execute("""INSERT INTO validation_rules(tenant_id, approval_limit_amount, approval_limit_currency)
                   VALUES (%s, %s, %s)
                   ON CONFLICT (tenant_id) DO UPDATE SET approval_limit_amount=EXCLUDED.approval_limit_amount,

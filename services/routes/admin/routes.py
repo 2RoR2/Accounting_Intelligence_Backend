@@ -1,12 +1,23 @@
 from __future__ import annotations
 import json
+from typing import Annotated
+from fastapi import Body
+from pydantic import ValidationError
 from main import *
 from main import _lock_upload_identity, _processing_error, _lock_workspace_document, _require_current_extraction, _authorised_document, _bank_row_values, _bank_transaction_dto, _uuid_or_422, _account_dto, _cost_centre_dto
 from security.authentication import revoke_user_sessions
 from services.notifications.mailer import send_invitation_email
+from services.agents import policy_store
 from services.agents.config import is_agent_email
+from security import step_up
+from security.refusals import refuse
 
 INVITATION_DAYS = 7
+# A company's request to the platform is an audit row, and its use another (RBAC-05): good once, for 24 hours, for one
+# address and role or one person, and only while the local admin who made it is still active.
+REQUEST_HOURS = 24
+ADD_REQUESTED, DISABLE_REQUESTED, REQUEST_USED = "user.add_requested", "user.disable_requested", "user.request_used"
+JsonBody = Annotated[dict | None, Body()]  # read as a plain object, then validated after the role check
 invite_log = logging.getLogger(__name__)
 
 
@@ -83,6 +94,97 @@ def _deliver_invitation(user_row, token, expires_at, company):
         return {"emailSent": False, "activationLink": link, "expiresAt": str(expires_at)}
     return {"emailSent": True, "activationLink": None, "expiresAt": str(expires_at)}
 
+def _reason(request, data):
+    """Why the person asks for or makes the change. It goes into the audit log, so it is never empty."""
+    value = (data or {}).get("reason")
+    if not isinstance(value, str) or not value.strip() or len(value) > 2000:
+        raise refuse(request, 422, "REASON_REQUIRED", "Give a reason of up to 2,000 characters.", why="no_reason")
+    return value.strip()
+
+
+def _ask_platform(db, user, action, resource, details):
+    """One open request, as an audit row under the time it was made and not the time its transaction began."""
+    row = db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details,created_at)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,clock_timestamp()) RETURNING id, created_at""",
+                     (user["tenant_id"], user["id"], user.get("name") or "Workspace user", user["role"], action,
+                      resource, json.dumps(details))).fetchone()
+    return {"id": str(row["id"]), "requestedAt": row["created_at"].isoformat(),
+            "expiresAt": (row["created_at"] + timedelta(hours=REQUEST_HOURS)).isoformat()}
+
+
+def _open_company_request(db, request, tenant_id, action, resource):
+    """The company's oldest open request for exactly this, or a refusal. The caller holds the company row and writes
+    ``REQUEST_USED`` with the change, so one request is never used twice and a failed change does not use it."""
+    row = db.execute("""SELECT asked.id FROM audit_logs asked JOIN users u ON u.id=asked.user_id
+        WHERE asked.tenant_id=%s AND asked.action=%s AND asked.resource=%s
+          AND asked.created_at > clock_timestamp() - %s * interval '1 hour'
+          AND u.tenant_id=asked.tenant_id AND u.role='local_admin' AND u.status='active'
+          AND NOT EXISTS (SELECT 1 FROM audit_logs used WHERE used.tenant_id=asked.tenant_id
+                          AND used.action=%s AND used.resource=asked.id::text)
+        ORDER BY asked.created_at, asked.id LIMIT 1""",
+                     (tenant_id, action, resource, REQUEST_HOURS, REQUEST_USED)).fetchone()
+    if not row:
+        raise refuse(request, 409, "COMPANY_REQUEST_REQUIRED",
+                     "An active admin of the company must ask for this first. A request is good once, for "
+                     f"{REQUEST_HOURS} hours.", why=action)
+    return str(row["id"])
+
+
+def _request_used(db, actor, tenant_id, request_id, action):
+    db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)""", (tenant_id, actor["id"], actor.get("name") or "Workspace user", actor["role"],
+                                          REQUEST_USED, request_id, json.dumps({"request": action})))
+
+
+def _is_first_admin(db, tenant_id, role):
+    """True when the company never had a local admin and none is on the way, so nobody could have asked."""
+    return role == "local_admin" and not db.execute("""SELECT 1 FROM users WHERE tenant_id=%s AND role='local_admin'
+        AND (status='active' OR password_hash IS NOT NULL
+             OR (status='invited' AND COALESCE(invitation_expires_at > clock_timestamp(), true)))
+        LIMIT 1""", (tenant_id,)).fetchone()
+
+
+def _company_admin(db, request, tenant_id, user_id, *, lock=False):
+    row = db.execute("SELECT * FROM users WHERE id=%s AND tenant_id=%s AND role='local_admin'"
+                     + (" FOR NO KEY UPDATE" if lock else ""), (user_id, tenant_id)).fetchone()
+    if not row:
+        raise refuse(request, 404, "ADMIN_NOT_FOUND", "The company has no such admin.", why="not_an_admin_here")
+    return row
+
+
+def _disable_admin(request, actor, tenant_id, user_id, reason, *, on_request):
+    """Take a local admin's power away at once: signed out everywhere, open links dead, their lanes without an owner.
+    Whoever changes the company's admins waits for the same locks, so the count of the others is true."""
+    user_id = str(_uuid_or_422(user_id, "User"))
+    with connect() as db:
+        policy_store.lock_power_change(db, tenant_id)
+        db.execute("SELECT id FROM tenants WHERE id=%s FOR NO KEY UPDATE", (tenant_id,))
+        if not db.execute("SELECT 1 FROM users WHERE id=%s AND status='active'", (actor["id"],)).fetchone():
+            raise refuse(request, 403, "ADMIN_NOT_ACTIVE", "Your account is no longer active.",
+                         why="actor_disabled_meanwhile")
+        if user_id == str(actor["id"]):
+            raise refuse(request, 409, "ADMIN_SELF_DISABLE", "You cannot disable your own account. Ask another admin.",
+                         why="self")
+        target = _company_admin(db, request, tenant_id, user_id, lock=True)
+        if target["status"] == "disabled":
+            raise refuse(request, 409, "ADMIN_ALREADY_DISABLED", "This account is already disabled.",
+                         why="already_disabled")
+        asked = _open_company_request(db, request, tenant_id, DISABLE_REQUESTED, user_id) if on_request else None
+        if not db.execute("""SELECT 1 FROM users WHERE tenant_id=%s AND role='local_admin' AND status='active'
+                AND id<>%s LIMIT 1""", (tenant_id, user_id)).fetchone():
+            raise refuse(request, 409, "LAST_ACTIVE_ADMIN",
+                         "This is the company's last active admin. Add another one first.", why="last_active_admin")
+        row = db.execute("UPDATE users SET status='disabled' WHERE id=%s AND tenant_id=%s RETURNING *",
+                         (user_id, tenant_id)).fetchone()
+        revoke_user_sessions(db, user_id)
+        db.execute("DELETE FROM auth_tokens WHERE user_id=%s AND used_at IS NULL", (user_id,))
+        _user_audit(db, actor, tenant_id, "user.admin_disabled", row,
+                    {"from": target["status"], "reason": reason, **({"companyRequest": asked} if asked else {})})
+        if asked:
+            _request_used(db, actor, tenant_id, asked, DISABLE_REQUESTED)
+        policy_store.owner_left(db, actor, tenant_id, user_id)
+    return api_user(row)
+
 def list_tenants(request: Request):
     user = require_workspace_user(request)
     with connect() as db:
@@ -151,14 +253,72 @@ def invite_user(data: InviteInput, request: Request):
     return {**api_user(row), "invitation": _deliver_invitation(row, token, row["invitation_expires_at"], tenant["name"])}
 
 def add_company_user(tenant_id: str, data: CompanyUserInput, request: Request):
-    """Super Admin adds a Company Admin or Accountant to an existing company by invitation."""
+    """Super Admin adds a Company Admin or Accountant to an existing company by invitation, on the company's request
+    (RBAC-05). Only a company's first admin needs none."""
     admin = require_workspace_user(request, {"super_admin"})
     tenant_id = str(_uuid_or_422(tenant_id, "Company"))
     with connect() as db:
         tenant = _lock_tenant_with_seat(db, tenant_id)
+        if is_agent_email(data.email):
+            raise HTTPException(422, "This email domain is reserved.")
+        asked = None if _is_first_admin(db, tenant_id, data.role) else _open_company_request(
+            db, request, tenant_id, ADD_REQUESTED, f"{data.role}:{data.email}")
         row, token = _create_invited_user(db, tenant_id, data.name, data.email, data.role, admin["id"])
-        _user_audit(db, admin, tenant_id, "user.invited", row)
+        if asked:
+            _request_used(db, admin, tenant_id, asked, ADD_REQUESTED)
+        else:
+            # A first admin's earlier invitations ran out. Sent again later, one would add a second admin nobody asked for.
+            db.execute("""UPDATE users SET status='disabled' WHERE tenant_id=%s AND role='local_admin' AND id<>%s
+                AND status IN ('invited','invitation_expired')""", (tenant_id, row["id"]))
+        _user_audit(db, admin, tenant_id, "user.invited", row,
+                    {"companyRequest": asked} if asked else {"firstAdmin": True})
     return {**api_user(row), "invitation": _deliver_invitation(row, token, row["invitation_expires_at"], tenant["name"])}
+
+def confirm_step_up(request: Request, data: JsonBody = None):
+    """A code from the person's authenticator, for the changes that need a fresh one (``security/step_up.py``)."""
+    user = require_workspace_user(request, {"local_admin", "super_admin"})
+    with connect() as db:
+        until, refusal = step_up.confirm(db, request, user, (data or {}).get("code"))
+    if refusal is not None:  # raised after the commit, so the wrong code is counted
+        raise refusal
+    return {"verifiedUntil": until.isoformat()}
+
+def request_company_user(request: Request, data: JsonBody = None):
+    """A local admin asks the platform to add a person to their company."""
+    user = require_workspace_user(request, {"local_admin"})
+    reason = _reason(request, data)
+    try:
+        wanted = CompanyUserInput(name="-", email=data.get("email"), role=data.get("role"))
+    except ValidationError:
+        raise refuse(request, 422, "USER_REQUEST_INVALID", "Give an email address and a role.",
+                     why="invalid_body") from None
+    with connect() as db:
+        if wanted.role == "local_admin":
+            step_up.require(db, request, user, "admin_requested")
+        asked = _ask_platform(db, user, ADD_REQUESTED, f"{wanted.role}:{wanted.email}",
+                              {"email": wanted.email, "role": wanted.role, "reason": reason})
+    return {**asked, "email": wanted.email, "role": wanted.role.upper()}
+
+def request_admin_disable(user_id: str, request: Request, data: JsonBody = None):
+    """A local admin asks the platform to disable an admin of their company, their own account included."""
+    user = require_workspace_user(request, {"local_admin"})
+    reason = _reason(request, data)
+    user_id = str(_uuid_or_422(user_id, "User"))
+    with connect() as db:
+        target = _company_admin(db, request, user["tenant_id"], user_id)
+        asked = _ask_platform(db, user, DISABLE_REQUESTED, user_id, {"email": target["email"], "reason": reason})
+    return {**asked, "userId": user_id}
+
+def disable_local_admin(user_id: str, request: Request, data: JsonBody = None):
+    """A local admin disables another local admin of the same company at once."""
+    user = require_workspace_user(request, {"local_admin"})
+    return _disable_admin(request, user, user["tenant_id"], user_id, _reason(request, data), on_request=False)
+
+def disable_company_admin(tenant_id: str, user_id: str, request: Request, data: JsonBody = None):
+    """The Super Admin disables a company's local admin, on that company's request."""
+    admin = require_workspace_user(request, {"super_admin"})
+    tenant_id = str(_uuid_or_422(tenant_id, "Company"))
+    return _disable_admin(request, admin, tenant_id, user_id, _reason(request, data), on_request=True)
 
 def change_user_status(user_id: str, data: UserStatusInput, request: Request):
     user = require_workspace_user(request, {"local_admin"})
@@ -302,6 +462,11 @@ def register(router, handlers):
     router.add_api_route('/api/users/{user_id}/credentials', update_user_credentials, methods=['PATCH'])
     router.add_api_route('/api/users/{user_id}/resend-invitation', resend_invitation, methods=['POST'])
     router.add_api_route('/api/tenants/{tenant_id}/users', add_company_user, methods=['POST'], status_code=201)
+    router.add_api_route('/api/tenants/{tenant_id}/users/{user_id}/disable', disable_company_admin, methods=['POST'])
+    router.add_api_route('/api/users/add-requests', request_company_user, methods=['POST'], status_code=201)
+    router.add_api_route('/api/users/{user_id}/disable', disable_local_admin, methods=['POST'])
+    router.add_api_route('/api/users/{user_id}/disable-requests', request_admin_disable, methods=['POST'], status_code=201)
+    router.add_api_route('/api/auth/step-up', confirm_step_up, methods=['POST'])
     router.add_api_route('/api/company-requests', company_request, methods=['POST'], status_code=201)
     router.add_api_route('/api/company-requests', list_company_requests, methods=['GET'])
     router.add_api_route('/api/company-requests/{request_id}/approve', approve_company_request, methods=['POST'])
