@@ -124,6 +124,11 @@ def warm_engine():
     return round(time.perf_counter() - started, 3)
 
 
+def ocr_page_timeout():
+    """Seconds for one page, child start included. Generous: it ends a hang, not a dense page on half a CPU."""
+    return _int_env('LITE_OCR_TIMEOUT_SECONDS', 300, 1, 900)
+
+
 def ocr_image(image):
     """OCR one prepared RGB PIL image, and close it. Returns (rows without order/page, seconds).
 
@@ -131,8 +136,7 @@ def ocr_image(image):
     small host. Another document waits here until the running one has finished its pages.
     """
     width, height = image.size
-    # For one page, child start included. Generous: it is there to end a hang, not a dense page on half a CPU.
-    timeout = _int_env('LITE_OCR_TIMEOUT_SECONDS', 300, 1, 900)
+    timeout = ocr_page_timeout()
     try:
         with _ocr_session() as session:
             boxes, texts, scores, seconds = session.read(image, _engine_settings, timeout)

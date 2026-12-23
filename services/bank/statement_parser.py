@@ -10,8 +10,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from services.bank.csv_parser import parse_bank_csv
+from services.extraction.lite.ocr_worker import OcrSession
+from services.extraction.lite.pages import ocr_page_timeout
 from services.extraction.pdfium_lock import PDFIUM_LOCK
-
 
 SUPPORTED_STATEMENT_EXTENSIONS = {".csv", ".xlsx", ".pdf"}
 _DATE = re.compile(r"(?P<date>\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})")
@@ -145,47 +146,48 @@ def _pdf_ocr_text(document) -> str:
 
 
 def _ocr_pages(document, page_numbers) -> dict[int, list[str]]:
-    """OCR the given pages (at most 50) and return their text lines by page index."""
-    try:
-        from rapidocr import RapidOCR
-    except ImportError as exc:  # pragma: no cover - requirements installs this
-        raise ValueError("This PDF has pages without selectable text and OCR is unavailable.") from exc
-    engine = RapidOCR()
+    """OCR the given pages (at most 50) and return their text lines by page index.
+
+    One OCR child reads the whole statement and is then ended. Only one child runs at a time in this process, so
+    this may wait for a document's child, and documents wait for this one. Never call it holding PDFIUM_LOCK.
+    """
     by_page: dict[int, list[str]] = {}
-    for page_number in list(page_numbers)[:50]:
-        lines = by_page.setdefault(page_number, [])
-        # Render and copy under the lock, then OCR without it.
-        with PDFIUM_LOCK:
-            page = document[page_number]
-            try:
-                bitmap = page.render(scale=2.0)
-                try:
-                    image = bitmap.to_pil().convert("RGB")  # A copy: to_pil() shares the bitmap buffer.
-                finally:
-                    bitmap.close()
-            finally:
-                page.close()
-        try:
-            result = engine(image)
-            boxes = result.boxes if result.boxes is not None else []
-            texts = result.txts if result.txts is not None else []
-            items = []
-            for box, text in zip(boxes, texts):
-                points = box.tolist()
-                left = min(point[0] for point in points)
-                top = min(point[1] for point in points)
-                bottom = max(point[1] for point in points)
-                items.append((top, bottom, left, str(text)))
-            items.sort(key=lambda item: (item[0], item[2]))
-            grouped: list[list[tuple[float, float, float, str]]] = []
-            for item in items:
-                if not grouped or abs(item[0] - sum(value[0] for value in grouped[-1]) / len(grouped[-1])) > max(10, (item[1] - item[0]) * 0.8):
-                    grouped.append([])
-                grouped[-1].append(item)
-            lines.extend(" ".join(item[3] for item in group) for group in grouped)
-        finally:
-            image.close()
+    with OcrSession() as session:
+        for page_number in list(page_numbers)[:50]:
+            by_page[page_number] = _ocr_page_lines(document, page_number, session)
     return by_page
+
+
+def _ocr_page_lines(document, page_number, session) -> list[str]:
+    # Render and copy under the lock, then OCR without it.
+    with PDFIUM_LOCK:
+        page = document[page_number]
+        try:
+            bitmap = page.render(scale=2.0)
+            try:
+                image = bitmap.to_pil().convert("RGB")  # A copy: to_pil() shares the bitmap buffer.
+            finally:
+                bitmap.close()
+        finally:
+            page.close()
+    try:
+        # `dict` gives no parameters: statements use RapidOCR's own defaults, not the lite reader's limits.
+        boxes, texts, _scores, _seconds = session.read(image, dict, ocr_page_timeout())
+        items = []
+        for points, text in zip(boxes, texts):
+            left = min(point[0] for point in points)
+            top = min(point[1] for point in points)
+            bottom = max(point[1] for point in points)
+            items.append((top, bottom, left, str(text)))
+        items.sort(key=lambda item: (item[0], item[2]))
+        grouped: list[list[tuple[float, float, float, str]]] = []
+        for item in items:
+            if not grouped or abs(item[0] - sum(value[0] for value in grouped[-1]) / len(grouped[-1])) > max(10, (item[1] - item[0]) * 0.8):
+                grouped.append([])
+            grouped[-1].append(item)
+        return [" ".join(item[3] for item in group) for group in grouped]
+    finally:
+        image.close()
 
 
 def _money_value(match: re.Match) -> str:

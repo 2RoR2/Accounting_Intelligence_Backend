@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import io
 import sys
-import types
-
-import numpy as np
 
 from ai.synthetic.generate import Generator
 from services.bank import statement_parser
@@ -40,18 +37,28 @@ def _mixed_pdf() -> bytes:
 
 
 class _FakeOCR:
-    calls = 0
+    """Stands in for the OCR child of one statement."""
+    calls = opened = closed = 0
 
-    def __call__(self, image):
+    def __enter__(self):
+        _FakeOCR.opened += 1
+        return self
+
+    def __exit__(self, *_exc):
+        _FakeOCR.closed += 1
+
+    def read(self, image, settings, timeout):
         _FakeOCR.calls += 1
-        box = np.array([[0, 0], [100, 0], [100, 10], [0, 10]])
-        return types.SimpleNamespace(boxes=[box], txts=[SCANNED_LINE])
+        assert image.mode == 'RGB' and settings() == {} and timeout > 0  # RapidOCR's own defaults.
+        return [[[0, 0], [100, 0], [100, 10], [0, 10]]], [SCANNED_LINE], [0.9], 0.0
 
 
 def test_scanned_page_after_a_text_page_is_read_by_ocr(monkeypatch):
-    _FakeOCR.calls = 0
-    monkeypatch.setitem(sys.modules, 'rapidocr', types.SimpleNamespace(RapidOCR=_FakeOCR))
+    _FakeOCR.calls = _FakeOCR.opened = _FakeOCR.closed = 0
+    monkeypatch.setattr(statement_parser, 'OcrSession', _FakeOCR)
+    monkeypatch.setitem(sys.modules, 'rapidocr', None)  # Loading the engine in this process is an error.
     text = statement_parser._pdf_text(_mixed_pdf())
     assert SCANNED_LINE in text
     assert _FakeOCR.calls == 1  # only the page without a text layer goes to OCR
+    assert _FakeOCR.opened == _FakeOCR.closed == 1
     assert text.index(SCANNED_LINE) > 0  # the text page comes first, in page order
