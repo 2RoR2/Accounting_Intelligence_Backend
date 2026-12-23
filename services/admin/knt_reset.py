@@ -5,7 +5,7 @@ from pathlib import Path
 # The parent documents also cascade to their review history, tags and matches.
 TENANT_TABLES = (
     # AG-03: the agent log and its state. Agent users stay, as people do.
-    "agent_action_events", "agent_actions", "agent_review_batches", "agent_runs", "agent_jobs",
+    "evidence_packs", "agent_action_events", "agent_actions", "agent_review_batches", "agent_runs", "agent_jobs",
     "agent_lane_state", "agent_supplier_levels", "autonomy_policies",
     "benchmark_demo_documents", "benchmark_demo_tenants",
     "erp_document_allocations", "myinvois_consolidated_documents", "myinvois_consolidated_submissions",
@@ -26,6 +26,7 @@ CATALOG_TABLES = (
 # Local reset is the one path that erases immutable fixture history. Disable only
 # the named guards, transactionally; foreign keys stay active throughout.
 DELETE_GUARDS = (
+    ("evidence_packs", "evidence_packs_append_only_row"),
     ("agent_action_events", "agent_action_events_append_only_row"),
     ("agent_actions", "agent_actions_append_only_row"),
     ("autonomy_policies", "autonomy_policies_append_only_row"),

@@ -118,6 +118,7 @@ PARAM_SOURCES = {
     "batch_id": ["SELECT id::text FROM document_batches WHERE tenant_id=%(t)s"],
     "export_id": ["SELECT id::text FROM export_history WHERE tenant_id=%(t)s"],
     "action_id": ["SELECT id::text FROM agent_actions WHERE tenant_id=%(t)s"],  # AG-04
+    "pack_id": ["SELECT id::text FROM evidence_packs WHERE tenant_id=%(t)s"],  # EVD-01
     # Kinds the seed leaves empty: the source is named, the walk uses a placeholder (see the spec's limits).
     "allocation_id": ["SELECT id::text FROM settlement_allocations WHERE tenant_id=%(t)s"],
     "version_id": ["SELECT id::text FROM document_versions WHERE tenant_id=%(t)s"],
@@ -242,9 +243,17 @@ def _seed_company(db, label):
                (accountant, admin))
     # AG-04: one agent proposal, so the agent routes are walked with a real id of each company.
     bills = ensure_agent_users(db, tenant)["bills"]
-    ledger.append_action(db, bills, action="document.submit_for_review", effect_class="status", tier="tier3",
-                         subject=("document", str(document)), arguments={"documentId": str(document)},
-                         reasons=[f"{marker} proposal"])
+    proposal = ledger.append_action(
+        db, bills, action="document.submit_for_review", effect_class="status", tier="tier3",
+        subject=("document", str(document)), arguments={"documentId": str(document)}, reasons=[f"{marker} proposal"])
+    # EVD-01: one evidence pack, so its routes are walked with a real id of each company.
+    content = f"{marker} pack".encode()
+    digest = hashlib.sha256(content).hexdigest()
+    db.execute("""INSERT INTO evidence_packs(tenant_id,template,bank_account_ref,ledger_account_id,period_end,version,
+        input_sha256,workbook_sha256,pdf_sha256,workbook,pdf,document_ids,review_status,action_id,built_by)
+        VALUES (%s,'bank_reconciliation',%s,%s,'2026-08-31',1,%s,%s,%s,%s,%s,%s,'pending',%s,%s)""",
+               (tenant, f"{marker}-acct", accounts[0], digest, digest, digest, content, content, [document],
+                proposal["id"], admin))
     return {"id": tenant, "marker": marker, "admin": admin, "accountant": accountant}
 
 

@@ -39,6 +39,7 @@ REQUIRED_COLUMNS = {
     "agent_jobs": {"tenant_id": "uuid", "status": "text", "run_after": "timestamptz", "dedupe_key": "text"},
     "agent_runs": {"tenant_id": "uuid", "agent_user_id": "uuid", "status": "text"},
     "agent_actions": {"tenant_id": "uuid", "seq": "int8", "prev_hash": "text", "row_hash": "text", "tier": "text"},
+    "evidence_packs": {"tenant_id": "uuid", "version": "int4", "workbook": "bytea", "pdf": "bytea", "action_id": "uuid"},
     "agent_action_events": {"tenant_id": "uuid", "seq": "int8", "prev_hash": "text", "row_hash": "text", "action_id": "uuid"},
     "agent_review_batches": {"tenant_id": "uuid", "batch_date": "date"},
     "agent_supplier_levels": {"tenant_id": "uuid", "vendor_id": "uuid", "level": "int4"},
