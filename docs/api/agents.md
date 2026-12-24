@@ -127,9 +127,12 @@ daily review batch is missing or overdue.
 shadow proposals (50, or 100 for `receipt.small`), all as the lane would have. A lane that no outcome rule judges cannot
 go live. A real company counts live outcomes only; a demo company counts its replay outcomes, and `kind` says which.
 Each lane's `evidence` holds `kind`, `checked`, `needed`, `missing`, `disagreements`, `ready`, `why` (`too_few_checked`,
-`disagreement`, `no_outcome_rule` or `null`), `message` (plain words for the screen), `since` (when the count began),
+`disagreement`, `new_reader`, `no_outcome_rule` or `null`), `message` (plain words for the screen), `since` (when the count began),
 `earlierDisagreements`, `restarted` (such as "Restarted on 2026-12-24, 1 earlier disagreement") and `restartNote`.
 From `off` to `shadow` starts a new count; after a disagreement that needs a `note`. From `live` to `shadow` does not.
+For `bill.prepare` and `bill.known_supplier` a count belongs to the readers in use when it began: with another reader in
+use, going live or confirming again is refused (`new_reader`) until a new count. A reader no longer in use is no reason to
+refuse.
 
 | Status and code | When |
 |---|---|

@@ -31,7 +31,8 @@ from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest f
 )
 
 pytestmark = pytest.mark.runtime_defaults
-UNIQUE, PREPARE, CLOSE = "bank.match.unique", "bill.prepare", "close.step_proven"
+UNIQUE, CLOSE = "bank.match.unique", "close.step_proven"
+PREPARE, KNOWN = "bill.prepare", "bill.known_supplier"
 NOTE = "The supplier's name was read wrongly; the reader is fixed."
 
 
@@ -70,7 +71,7 @@ def refused(world, why, lane=UNIQUE):
 
 def add(world, agreed=0, wrong=0, kind="live", lane=UNIQUE):
     with world.connect() as db:
-        stored(db, world.agents["bank"], lane, agreed, wrong, kind)
+        stored(db, world.agents["bills" if lane.startswith("bill.") else "bank"], lane, agreed, wrong, kind)
 
 
 def matched(world, amount="210.00"):
@@ -120,7 +121,7 @@ def test_small_receipts_need_a_hundred(world, monkeypatch):
     monkeypatch.setitem(outcomes.LANE_RULES, "receipt.small", outcomes.BANK_RULE)
     add(world, agreed=99, lane="receipt.small")
     with world.connect() as db:
-        assert evidence.read(db, world.tenant, "receipt.small", {}).missing == 1
+        assert evidence.read(db, world.tenant, "receipt.small", {}, in_use=[]).missing == 1
 
 
 # ------------------------------------------------------------------------------------------------ whose evidence
@@ -240,6 +241,126 @@ def test_work_the_live_lane_did_and_a_person_undid_is_a_disagreement(world):
     undo_match(world, line)
     switch(world, "shadow")
     refused(world, "disagreement")
+
+
+# ------------------------------------------------------------------------------------------------ a new reader
+
+OLD, NEW = "old-reader/1", "new-reader/2"
+
+
+def read_by(world, reader):
+    """A document that this reader read, so the reader is in use. Returns the document."""
+    with world.connect() as db:
+        document = insert_document(db, world.users["accountant"], kind="bill", category="accounts_payable")
+        extraction = db.execute("""INSERT INTO raw_extractions(document_id,run_number,is_current,routing_decision,raw_json)
+            VALUES (%s,1,true,'parser_only','{}') RETURNING id""", (document,)).fetchone()["id"]
+        db.execute("""INSERT INTO field_predictions(document_id,extraction_id,field_key,field_label,extraction_state,model_version)
+            VALUES (%s,%s,'total','Total','resolved',%s)""", (document, extraction, reader))
+    return document
+
+
+def drop_out(world, document):
+    with world.connect() as db:
+        db.execute("UPDATE documents SET excluded_at=now(),excluded_reason='SAMPLE' WHERE id=%s", (document,))
+
+
+def entry_of(world, lane):
+    with world.connect() as db:
+        return policy_store.snapshot(db, world.tenant)["lanes"][lane]
+
+
+@pytest.fixture(params=[PREPARE, KNOWN])
+def proven_lane(world, request):
+    """A bill lane in shadow with enough evidence, all from the old reader."""
+    world.old = read_by(world, OLD)
+    switch(world, "shadow", request.param)
+    add(world, agreed=50, lane=request.param)
+    return request.param
+
+
+def test_a_new_reader_has_no_evidence_until_a_new_count(world, proven_lane):
+    assert lane_of(world, proven_lane)["evidence"]["ready"] is True
+    read_by(world, NEW)
+    refused(world, "new_reader", proven_lane)
+    assert NEW in lane_of(world, proven_lane)["evidence"]["message"]
+    switch(world, "off", proven_lane)
+    refused(world, "new_reader", proven_lane)  # off alone changes nothing
+    switch(world, "shadow", proven_lane)
+    refused(world, "too_few_checked", proven_lane)
+    add(world, agreed=50, lane=proven_lane)
+    switch(world, "live", proven_lane)
+    assert entry_of(world, proven_lane)["readers"] == [NEW, OLD]
+
+
+def test_a_live_lane_is_not_confirmed_again_with_a_new_reader(world, proven_lane):
+    switch(world, "live", proven_lane)
+    read_by(world, NEW)
+    with pytest.raises(PolicyRefusal) as caught:
+        switch(world, "live", proven_lane)
+    assert (caught.value.code, caught.value.why) == ("AGENT_POLICY_EVIDENCE", "evidence:new_reader")
+    found = lane_of(world, proven_lane)["evidence"]
+    assert (found["why"], found["message"]) == ("new_reader", caught.value.message)
+    assert entry_of(world, proven_lane)["readers"] == [OLD]  # so what the new reader read stays with people
+
+
+def test_live_to_shadow_does_not_take_the_new_reader_into_the_old_count(world, proven_lane):
+    switch(world, "live", proven_lane)
+    read_by(world, NEW)
+    add(world, wrong=1, lane=proven_lane)
+    switch(world, "shadow", proven_lane)
+    assert entry_of(world, proven_lane)["readers"] == [OLD]
+    refused(world, "disagreement", proven_lane)
+    switch(world, "off", proven_lane)
+    with pytest.raises(PolicyRefusal) as caught:
+        switch(world, "shadow", proven_lane)
+    assert caught.value.code == "AGENT_POLICY_NOTE_REQUIRED"
+    switch(world, "shadow", proven_lane, note=NOTE)
+    assert lane_of(world, proven_lane)["evidence"]["earlierDisagreements"] == 1
+    assert entry_of(world, proven_lane)["readers"] == [NEW, OLD]
+
+
+def test_live_shadow_live_is_refused_with_a_new_reader(world, proven_lane):
+    switch(world, "live", proven_lane)
+    read_by(world, NEW)
+    switch(world, "shadow", proven_lane)
+    refused(world, "new_reader", proven_lane)
+
+
+def test_a_reader_that_dropped_out_is_no_reason_to_refuse_and_may_return(world, proven_lane):
+    read_by(world, "other-reader/1")
+    switch(world, "off", proven_lane)
+    switch(world, "shadow", proven_lane)
+    add(world, agreed=50, lane=proven_lane)
+    drop_out(world, world.old)
+    switch(world, "live", proven_lane)
+    assert entry_of(world, proven_lane)["readers"] == ["other-reader/1"]
+    read_by(world, OLD)
+    switch(world, "live", proven_lane)  # confirmed again: the count has evidence for it
+    assert entry_of(world, proven_lane)["readers"] == [OLD, "other-reader/1"]
+
+
+def test_an_entry_from_before_the_rule_uses_the_readers_it_was_switched_to_shadow_with(world, proven_lane):
+    with world.connect() as db:
+        _row, settings, lanes = policy_store._company_state(db, world.tenant)
+        old = {key: value for key, value in lanes[proven_lane].items() if key != "evidenceReaders"}
+        policy_store._insert_company(db, world.users["admin"], world.tenant, _row["version"] + 1, settings,
+                                     {**lanes, proven_lane: old}, None)
+    assert lane_of(world, proven_lane)["evidence"]["ready"] is True
+    read_by(world, NEW)
+    refused(world, "new_reader", proven_lane)
+
+
+def test_a_new_reader_changes_nothing_for_a_bank_lane(world):
+    read_by(world, OLD)
+    switch(world, "shadow")
+    add(world, agreed=50)
+    read_by(world, NEW)
+    switch(world, "live")
+    read_by(world, "newest-reader/3")
+    switch(world, "live")
+    switch(world, "shadow")
+    assert lane_of(world)["evidence"]["ready"] is True
+    assert entry_of(world, UNIQUE)["readers"] == [NEW, "newest-reader/3", OLD]
 
 
 # ------------------------------------------------------------------------------------------------ stops and restarts

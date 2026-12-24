@@ -63,6 +63,11 @@ The rule agreed with the coordinator:
   row say `replay`. AG-26's payment gate still takes live evidence only, for every company.
 - **A disagreement** is a different decision, an agreed posting or match undone later, or the live lane's own bank match
   or payment undone. What people decided since the last nightly run is read too, without writing it.
+- **The readers.** A count belongs to the readers in use when it began, for a lane whose facts include `model_unchanged`
+  (`bill.prepare` and `bill.known_supplier`). With another reader in use, going live or confirming again is refused
+  (`new_reader`); off and then shadow starts a count that includes it. A reader no longer in use is no reason to refuse.
+  From live to shadow the lane keeps its count and the count's readers (`evidenceReaders` in its entry), so a new reader's
+  bills do not join the old count, and no disagreement is lost. Bank lanes do not look at readers. Found in review.
 - **Off, shadow, stops and changed figures always save.** A lane whose figure was changed is out of use (`unconfirmed`)
   until it is confirmed again, which needs the evidence again.
 - **A new count** starts when a lane goes from off to shadow. After a disagreement it needs a note. The old number stays
@@ -152,7 +157,7 @@ Against a disposable PostgreSQL 16 on this laptop, with cryptography 50.0.2 from
 - The agent, bank, posting, policy, close, email, isolation and role suites pass (more than 1,900 tests, run in parts).
   In `tests/unit/security` ten tests fail, the same ten as on `features` on this laptop: it has no `.env`.
 - `ruff` finds nothing that `features` does not already have in the files changed.
-- Two tests of `test_agent_actions_postgres.py` fail when they run after `test_agent_bank_match_unique_postgres.py` in one
+- Two tests of `test_agent_actions_postgres.py` fail after the unique match file or `tests/unit/agents` in one
   process, on `features` too. In the usual order they pass.
 
 Not tested: Linux and Python 3.12 (CI does that), the settings screen (it does not show the new `evidence` fields yet), and

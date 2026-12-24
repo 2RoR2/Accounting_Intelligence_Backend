@@ -12,6 +12,10 @@ its locks; ``policy_store.view`` shows the same count, so a local admin sees wha
 - **A disagreement** is an outcome where the person did something else, a posting or match that agreed and was undone
   later, or work the live lane did itself that was undone. One is enough to refuse. Only a new count clears it, and the
   number stays in the lane's entry (``earlierDisagreements``), the log and the shadow report.
+- **The readers a count belongs to** (``evidenceReaders``), for a lane that checks ``model_unchanged``: the ones in use
+  when the count began. A reader that came into use later has no evidence here, so the lane cannot go live, or be
+  confirmed again, until a new count. A reader no longer in use is no reason to refuse. An entry stored before this rule
+  uses the readers it names, those it was switched to shadow with.
 - **A lane no outcome rule judges** (``jobs.outcomes.LANE_RULES``) cannot go live: nothing can show that it is right.
 """
 from __future__ import annotations
@@ -21,6 +25,7 @@ from dataclasses import dataclass
 
 MIN_DECIDED = 50
 MIN_DECIDED_BY_LANE = {"receipt.small": 100}  # 4.5 condition (a)
+READER_FACT = "model_unchanged"
 LOCK = "agent_outcomes:"  # jobs.outcomes takes it to record: a disagreement being recorded is waited for, then seen
 
 # Whether what was agreed, or done live, for the proposal ``a`` was undone after it was proposed. ``a.subject_id`` is the
@@ -61,6 +66,7 @@ class Evidence:
     checked: int = 0
     disagreements: int = 0
     judged: bool = True  # an outcome rule exists for the lane
+    new_readers: tuple[str, ...] = ()  # in use now, and not when the count began
 
     @property
     def missing(self) -> int:
@@ -73,6 +79,8 @@ class Evidence:
             return "no_outcome_rule"
         if self.disagreements:
             return "disagreement"
+        if self.new_readers:
+            return "new_reader"
         return "too_few_checked" if self.missing else None
 
     @property
@@ -82,6 +90,8 @@ class Evidence:
             "no_outcome_rule": "This lane cannot go live yet: nothing compares its work with what people decide.",
             "disagreement": f"This lane's work was changed or undone by a person in {self.disagreements} of its items. "
                             "Switch it off and then to shadow, with a note of the reason, to start a new count.",
+            "new_reader": f"This lane has no evidence for a reader that came into use later ({', '.join(self.new_readers)}). "
+                          "Switch it off and then to shadow to start a new count.",
             "too_few_checked": f"People have decided {self.checked} of the {self.needed} items this lane needs before "
                                "it can go live. Leave it in shadow until they have decided the rest.",
         }[self.problem]
@@ -102,9 +112,22 @@ def _disagrees(detail: Mapping, undone: bool) -> bool:
     return undone and detail.get("notCounted") == outcomes.NOT_A_PERSON  # the agent did it, and it was undone
 
 
-def read(db, tenant_id, lane: str, state: Mapping, *, unrecorded: bool = False) -> Evidence:
-    """The lane's count now. ``state`` is its stored entry. ``unrecorded`` also reads what people have decided since the
-    nightly job last ran, so a disagreement of today refuses the switch; it writes nothing."""
+def checks_readers(lane: str) -> bool:
+    from services.agents import lanes
+    known = lanes.registry().get(lane)
+    return known is not None and READER_FACT in known.facts
+
+
+def count_readers(state: Mapping) -> list[str] | None:
+    """The readers the lane's count belongs to, or None when its entry names none."""
+    own = state.get("evidenceReaders")
+    return state.get("readers") if own is None else own
+
+
+def read(db, tenant_id, lane: str, state: Mapping, *, in_use: list[str], unrecorded: bool = False) -> Evidence:
+    """The lane's count now. ``state`` is its stored entry; ``in_use``, the company's readers in use now. ``unrecorded``
+    also reads what people have decided since the nightly job last ran, so a disagreement of today refuses the switch;
+    it writes nothing."""
     from services.agents import levels
     from services.agents.jobs import outcomes
     kind, needed = levels.evidence_kind(db, tenant_id), MIN_DECIDED_BY_LANE.get(lane, MIN_DECIDED)
@@ -128,7 +151,10 @@ def read(db, tenant_id, lane: str, state: Mapping, *, unrecorded: bool = False) 
             WHERE a.tenant_id=%(t)s AND a.mode='live' AND a.action=%(action)s AND a.lane=%(lane)s AND {since}
               AND EXISTS (SELECT 1 FROM agent_action_events e WHERE e.tenant_id=a.tenant_id AND e.action_id=a.id
                   AND e.event_type='executed') AND {UNDONE_LIVE[action]}""", values).fetchone()["n"]
-    return Evidence(kind, needed, checked, disagreements)
+    new, readers = (), count_readers(state)
+    if checks_readers(lane) and (readers is not None or checked >= needed):  # else no count began: too few is the reason
+        new = tuple(sorted(set(in_use) - set(readers or ())))
+    return Evidence(kind, needed, checked, disagreements, new_readers=new)
 
 
 def shown(found: Evidence, state: Mapping) -> dict:

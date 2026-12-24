@@ -98,7 +98,8 @@ SOURCE_LOCK = "bank_payment_sources:"
 # (``agent_bank_shadow:`` and the like) comes after the first two and before the action. The payee check's lock
 # (``payee_check:``, SEC-06) comes after the document's row, and nothing that holds it takes one of these.
 LOCK_ORDER = (HOLD_LOCK, STOP_LOCK, POLICY_LOCK, SOURCE_LOCK, evidence.LOCK, "agent_batch:", "agent_action:", "agent_log:")
-COUNT_KEYS = ("evidenceSince", "earlierDisagreements", "restartNote")  # of a lane's entry: its count of evidence
+# Of a lane's entry: its count of evidence.
+COUNT_KEYS = ("evidenceSince", "evidenceReaders", "earlierDisagreements", "restartNote")
 STOP_LANE_UNKNOWN = "stop:lane_unknown"
 FRESH_CODE_LIMITS = ("amountLimit", "smallItemsLimit")  # raising one asks for a fresh code (RBAC-05)
 STOP_LANE_PREFIX = "stop:lane_"  # + lane_status's reason: paused, off, shadow, owner_left, unconfirmed
@@ -957,18 +958,19 @@ def _effect_class(action_name: str) -> str:
     return action.effect_class if action else "ledger"
 
 
-def _new_count(db, tenant_id, lane_name: str, current: Mapping, note: str | None) -> dict:
-    """A lane goes from off to shadow: its evidence is counted from now. Disagreements of the count that ends stay on
-    the lane's entry, and a person says why the lane deserves a new one."""
+def _new_count(db, tenant_id, lane_name: str, current: Mapping, note: str | None, in_use: list[str]) -> dict:
+    """A lane goes from off to shadow: its evidence is counted from now, for the readers in use now. Disagreements
+    of the count that ends stay on the lane's entry, and a person says why the lane deserves a new one."""
     evidence.lock(db, tenant_id)
-    ended = evidence.read(db, tenant_id, lane_name, current, unrecorded=True).disagreements
+    ended = evidence.read(db, tenant_id, lane_name, current, in_use=in_use, unrecorded=True).disagreements
     if ended and not note:
         raise PolicyRefusal(422, "AGENT_POLICY_NOTE_REQUIRED", "A person changed or undid this lane's work in "
                             f"{ended} of its items. Add a note saying why it can start a new count.",
                             why="restart_without_note")
     earlier = int(current.get("earlierDisagreements") or 0) + ended
     kept = {"earlierDisagreements": earlier, "restartNote": note if ended else current.get("restartNote")}
-    return {"evidenceSince": _time(_clock(db)), **(kept if earlier else {})}
+    readers = {"evidenceReaders": in_use} if evidence.checks_readers(lane_name) else {}
+    return {"evidenceSince": _time(_clock(db)), **readers, **(kept if earlier else {})}
 
 
 def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, note=None, *,
@@ -978,7 +980,10 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
     shadow, it stores the readers in use, which the lane's evidence then belongs to.
 
     Live also needs the lane's evidence (``evidence.read``), each time it is confirmed. From off to shadow starts a new
-    count; after a disagreement that needs a note of the reason. Switching off is never refused for evidence."""
+    count; after a disagreement that needs a note of the reason. Switching off is never refused for evidence.
+
+    A count belongs to the readers in use when it began, for a lane that checks them. From live to shadow the lane keeps
+    its count and those readers, so a reader that came into use since does not join it."""
     _require(user, ADMIN_ROLES, "switch a lane")
     note = _note(note)
     lane = lane_registry.registry().get(lane_name) if isinstance(lane_name, str) else None
@@ -997,6 +1002,9 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
     current = lanes.get(lane.name) or {"mode": "off"}
     version = _next_company_version(db, tenant_id)
     count = {key: current.get(key) for key in COUNT_KEYS if current.get(key) is not None}
+    readers = readers_in_use(db, tenant_id) if mode != "off" else []
+    if evidence.checks_readers(lane.name) and evidence.count_readers(current) is not None:
+        count["evidenceReaders"] = evidence.count_readers(current)
     found = None
     if mode == "live":
         figures = policy.lane_figures(lane, settings)
@@ -1017,13 +1025,12 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
                                     "A tier 2 lane cannot go live while the daily review batch is missing or overdue.",
                                     why="batch_missing" if batch["missing"] else "batch_overdue")
         owner = str(user["id"])
-        readers = readers_in_use(db, tenant_id)
         if (current.get("mode") == "live" and current.get("owner") == owner and current.get("confirmed") == figures
                 and current.get("readers") == readers):
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", "You already confirmed this lane at these figures.",
                                 why="no_change")
         evidence.lock(db, tenant_id)
-        found = evidence.read(db, tenant_id, lane.name, current, unrecorded=True)
+        found = evidence.read(db, tenant_id, lane.name, current, in_use=readers, unrecorded=True)
         if found.problem:
             raise PolicyRefusal(409, "AGENT_POLICY_EVIDENCE", found.message, why=f"evidence:{found.problem}")
         if fresh_code:
@@ -1034,10 +1041,10 @@ def set_lane(db, user: Mapping, tenant_id, lane_name: str, mode, confirm=None, n
         if (current.get("mode") or "off") == mode:
             raise PolicyRefusal(409, "AGENT_POLICY_NO_CHANGE", f"The lane is already {mode}.", why="no_change")
         if mode == "shadow" and (current.get("mode") or "off") == "off":
-            count = _new_count(db, tenant_id, lane.name, current, note)
+            count = _new_count(db, tenant_id, lane.name, current, note, readers)
         entry = {"mode": mode, "owner": None, "confirmed": None, "confirmedAt": None,
-                 "readers": readers_in_use(db, tenant_id) if mode == "shadow" else None, "changedInVersion": version,
-                 **count}
+                 "readers": count.get("evidenceReaders", readers) if mode == "shadow" else None,
+                 "changedInVersion": version, **count}
     _insert_company(db, user, tenant_id, version, settings, {**lanes, lane.name: entry}, note)
     _audit(db, user, tenant_id, "agent_policy.lane_set", f"agent_lane:{lane.name}",
            {"version": version, "lane": lane.name, "mode": mode, "previousMode": current.get("mode") or "off",
@@ -1137,6 +1144,7 @@ def lift(db, user: Mapping, tenant_id, key: str, reason) -> dict:
 def view(db, tenant_id) -> dict:
     snap = snapshot(db, tenant_id)
     settings, platform = snap["settings"], snap["platform"]
+    in_use = readers_in_use(db, tenant_id)
     lanes = []
     for name, lane in sorted(snap["definitions"].items()):
         state = snap["lanes"].get(name) or {}
@@ -1148,7 +1156,7 @@ def view(db, tenant_id) -> dict:
                       "readers": state.get("readers") or [],
                       "figures": policy.lane_figures(lane, settings), "on": on, "why": why,
                       "paused": name in snap["stops"]["lanes"],
-                      "evidence": evidence.shown(evidence.read(db, tenant_id, name, state), state)})
+                      "evidence": evidence.shown(evidence.read(db, tenant_id, name, state, in_use=in_use), state)})
     return {
         "version": snap["version"], "source": snap["source"], "policyId": snap["id"],
         "settings": settings_json(settings),

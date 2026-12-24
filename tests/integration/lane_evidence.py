@@ -21,10 +21,12 @@ def proven():
 
 
 def stored(db, agent, lane, agreed=evidence.MIN_DECIDED, wrong=0, kind="live") -> None:
-    """Outcomes of a match lane's shadow proposals, as the nightly job records them."""
+    """Outcomes of a match or bill lane's shadow proposals, as the nightly job records them."""
+    bill = lane.startswith("bill.")
+    action, subject = (outcomes.BILLS_ACTION, "document") if bill else (outcomes.BANK_ACTION, "bank_transaction")
     for number in range(agreed + wrong):
-        row = ledger.append_action(db, agent, action=outcomes.BANK_ACTION, effect_class="status", tier="tier3",
-                                   mode="shadow", subject=("bank_transaction", str(uuid4())))
+        row = ledger.append_action(db, agent, action=action, effect_class="status", tier="tier3",
+                                   mode="shadow", subject=(subject, str(uuid4())))
         ledger.append_event(db, ledger.system_actor(agent["tenant_id"]), action_id=row["id"], event_type=outcomes.EVENT,
                             detail={"counted": True, "agreed": number < agreed, "evidence": kind,
                                     "wouldBeAutomatic": True, "lanes": {lane: "tier1"}})
