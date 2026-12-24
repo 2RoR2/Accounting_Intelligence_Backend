@@ -7,6 +7,7 @@ tenant isolation and the AI_ASSIST switch are checked.
 import json
 import os
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -23,6 +24,7 @@ from services.admin.knt_reset import reset
 from services.admin.knt_seed import locked_database
 from services.anomalies import demo_cases
 from services.insights import demo_cases as ai_cases
+from services.insights import inbox as ai_inbox
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +49,8 @@ def books(tmp_path_factory):
                        'AUTH_SECRET': 'synthetic-auth-secret-for-senior-review-tests', 'AI_ASSIST': 'on',
                        'DOCUMENT_STORAGE_PATH': str(tmp / 'objects'), 'AI_EXTRACTION': 'off'}.items():
         patch.setenv(key, value)
+    # The inbox reviews the month of the company's today, and these books are for November 2026: keep today in it.
+    patch.setattr(ai_inbox, 'company_today', lambda db, tenant_id: date(2026, 11, 28))
     try:
         with psycopg.connect(target, row_factory=dict_row) as db:
             apply_migrations(db, ROOT / 'database/PostgreSQL Database schema.sql', ROOT / 'database/migrations')

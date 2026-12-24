@@ -32,6 +32,7 @@ class AttemptProtocolTests(unittest.TestCase):
         # already-processing claim for persistence tests, so reset only this
         # suite's fresh job to the actual pre-dispatch state.
         self.database.db.execute("""UPDATE documents SET status='queued' WHERE id=?""", (D,))
+        self.database.db.execute("ALTER TABLE documents ADD COLUMN source_channel TEXT DEFAULT 'upload'")
         self.database.db.execute("ALTER TABLE pending_jobs ADD COLUMN next_attempt_at TEXT")
         self.database.db.execute("ALTER TABLE pending_jobs ADD COLUMN dispatched_at TEXT")
         self.database.db.execute("ALTER TABLE pending_jobs ADD COLUMN dispatch_count INTEGER DEFAULT 0")
@@ -592,7 +593,7 @@ class AttemptProtocolTests(unittest.TestCase):
                 sql=sql.replace('VALUES (%s,%s)', "VALUES (%s,%s,%s,'pending',0,CURRENT_TIMESTAMP)")
                 params=(str(uuid4()),)+tuple(params)
             return original(sql,params)
-        with patch.object(self.database,'execute',side_effect=defaults), patch.object(api,'require_workspace_user',return_value=user or contract.USER), patch.dict('os.environ',{'DOCUMENT_STORAGE_PATH':self.temp.name,'S3_BUCKET':''}):
+        with patch.object(self.database,'execute',side_effect=defaults), patch.object(document_routes,'require_workspace_user',return_value=user or contract.USER), patch.dict('os.environ',{'DOCUMENT_STORAGE_PATH':self.temp.name,'S3_BUCKET':''}):
             return asyncio.run(document_routes.upload_document(None,file))
 
     def test_upload_commits_document_and_outbox_before_dispatch(self):

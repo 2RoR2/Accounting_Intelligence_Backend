@@ -54,20 +54,20 @@ class ConnectionRetryTests(unittest.TestCase):
     url = {'DATABASE_URL': 'postgresql://localhost:1/none'}
 
     def test_one_connection_timeout_is_retried(self):
-        with patch.dict(os.environ, self.url), patch.object(connection.psycopg, 'connect',
+        with patch.dict(os.environ, self.url), patch.object(connection.TimedConnection, 'connect',
                 side_effect=[psycopg.errors.ConnectionTimeout('stall'), 'connected']) as attempt:
             self.assertEqual(connection.connect(), 'connected')
         self.assertEqual(attempt.call_count, 2)
 
     def test_a_second_timeout_surfaces(self):
-        with patch.dict(os.environ, self.url), patch.object(connection.psycopg, 'connect',
+        with patch.dict(os.environ, self.url), patch.object(connection.TimedConnection, 'connect',
                 side_effect=psycopg.errors.ConnectionTimeout('stall')) as attempt:
             with self.assertRaises(psycopg.errors.ConnectionTimeout):
                 connection.connect()
         self.assertEqual(attempt.call_count, 2)
 
     def test_other_connection_errors_are_not_retried(self):
-        with patch.dict(os.environ, self.url), patch.object(connection.psycopg, 'connect',
+        with patch.dict(os.environ, self.url), patch.object(connection.TimedConnection, 'connect',
                 side_effect=psycopg.OperationalError('bad password')) as attempt:
             with self.assertRaises(psycopg.OperationalError):
                 connection.connect()

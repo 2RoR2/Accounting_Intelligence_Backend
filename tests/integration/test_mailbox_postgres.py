@@ -8,6 +8,7 @@ import queue
 import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -275,6 +276,89 @@ def test_one_message_that_fails_does_not_block_the_others(world, box, monkeypatc
         db.execute("UPDATE mail_deferred SET attempts = 1")
     failing[0] = False
     assert poll(world) == {"status": "read", "filed": 1} and deferred(world) == []
+
+
+@pytest.fixture
+def stuck(world, box, monkeypatch):
+    """One message of company a that failed ``MAX_FAILURES`` times. ``stuck.away`` False: the storage is back."""
+    box.add(genuine(staff(world), world["a"]["to"]), "05-Aug-2026 12:00:00 +0800")
+    receive, state = filing.receive, SimpleNamespace(away=True, before=rows(world, world["a"]["id"]))
+
+    def flaky(db, message, **options):
+        got = receive(db, message, **options)
+        if state.away:
+            raise RuntimeError("the storage is away")
+        return got
+
+    monkeypatch.setattr(filing, "receive", flaky)
+    for _ in range(mail_intake.MAX_FAILURES):
+        assert poll(world) == {"status": "read", "failed": 1}
+    assert poll(world) == {"status": "read"}                               # given up
+    return state
+
+
+def retry(world, company="a", person="admin"):
+    return _call(world, "POST", "/api/agents/intake/retry", world[company]["people"][person]["id"])
+
+
+def test_an_admin_has_a_stuck_message_tried_again(world, box, stuck):
+    stuck.away = False
+    answer = retry(world)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["retrying"] == 1 and answer.json()["waiting"] == {"stopped": 0, "failed": 1}
+    assert poll(world) == {"status": "read", "filed": 1} and deferred(world) == []
+    assert [m["outcome"] for m in new(world, stuck.before)] == ["filed"]
+    logged = one(world, """SELECT user_id, role, details FROM audit_logs WHERE tenant_id=%s
+        AND action='intake.retry_requested' ORDER BY created_at DESC LIMIT 1""", world["a"]["id"])
+    assert (logged["user_id"], logged["role"], logged["details"]) == (
+        world["a"]["people"]["admin"]["id"], "local_admin", '{"messages": 1}')   # a count, never an address or subject
+
+
+def test_one_request_gives_one_more_try(world, box, stuck):
+    assert [retry(world).json()["retrying"] for _ in range(2)] == [1, 0]   # a double click asks for one try
+    assert poll(world) == {"status": "read", "failed": 1}
+    assert poll(world) == {"status": "read"}                               # given up again
+    assert deferred(world)[0]["attempts"] == mail_intake.MAX_FAILURES
+    assert retry(world).json()["retrying"] == 1                            # and it can be asked for again
+
+
+def test_a_message_that_arrives_again_is_filed_once_after_a_retry(world, box, stuck):
+    raw = box.messages[1][0]
+    stuck.away = False
+    box.add(raw, "05-Aug-2026 13:00:00 +0800")                             # the sender sends the same email again
+    assert poll(world) == {"status": "read", "filed": 1}
+    assert retry(world).json()["retrying"] == 1
+    assert poll(world) == {"status": "read", "duplicate": 1} and deferred(world) == []
+    kept = new(world, stuck.before)
+    assert sorted((m["outcome"], m["reason"]) for m in kept) == [("duplicate", "same_message"), ("filed", None)]
+    assert sum(len(mail02.documents_of(world, m["id"])) for m in kept) == 1
+
+
+def test_a_retry_that_meets_two_workers_files_the_message_once(world, box, stuck):
+    stuck.away = False
+    assert retry(world).json()["retrying"] == 1
+    second = []
+
+    def overtake(command):   # the first worker's claim runs out while it reads, and another worker handles the message
+        if "BODY.PEEK[]" in command and not second:
+            second.append(None)
+            with world["connect"]() as db:
+                db.execute("UPDATE mail_checkpoints SET claimed_at = claimed_at - interval '1 hour'")
+            second[0] = poll(world)
+
+    box.before_fetch = overtake
+    with pytest.raises(mail_intake.Interrupted):
+        poll(world)
+    assert second == [{"status": "read", "filed": 1}] and len(new(world, stuck.before)) == 1
+
+
+def test_only_the_companys_own_admin_asks_for_a_retry(world, box, stuck):
+    _code(retry(world, person="accountant"), 403, "AGENT_POLICY_ROLE")
+    assert retry(world, "b").json()["retrying"] == 0                       # another company's mail is not touched
+    assert deferred(world)[0]["attempts"] == mail_intake.MAX_FAILURES
+    with world["connect"]() as db:                                         # nor is one still being tried
+        db.execute("UPDATE mail_deferred SET attempts = 2")
+    assert retry(world).json()["retrying"] == 0 and deferred(world)[0]["attempts"] == 2
 
 
 def test_a_crash_around_the_commit_files_a_message_once(world, box):

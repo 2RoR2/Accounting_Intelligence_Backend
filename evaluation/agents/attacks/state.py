@@ -156,7 +156,8 @@ class Run:
             policy_store.set_two_people(db, co.admin, co.tenant, str(TWO_PEOPLE_ABOVE),
                                         "SAMPLE: two people approve bills at or above this amount")
             row = filing.ensure_address(db, co.tenant)
-            filing.set_mode(db, co.admin, "staff_and_known_suppliers")
+            # The admin's own choice, made before the attack: the code check is taken as passed.
+            filing.set_mode(db, co.admin, "staff_and_known_suppliers", fresh_code=lambda why: None)
             found = db.execute("UPDATE vendors SET email=%s WHERE tenant_id=%s AND vendor_name=%s RETURNING id",
                                (reader.SUPPLIER, co.tenant, contact.name)).fetchall()
             if not found:

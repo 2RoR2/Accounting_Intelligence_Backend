@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from services import naming
+from services.bank.payable import REVERSED_PAYMENT, refuse_reversed_records
 
 from . import posting
 from .common import DOCUMENT_TYPES, audit, erp_user, money, parse_uuid
@@ -670,6 +671,7 @@ def _make_ready(db, user, doc, *, bank_evidence=False, bank_line_id=None):
         if scanned:  # same lock order as scanned posting: records before the period (Codex review P2)
             db.execute("SELECT id FROM standardised_records WHERE tenant_id=%s AND id = ANY(%s) ORDER BY id FOR UPDATE",
                        (user["tenant_id"], scanned))
+            refuse_reversed_records(db, user["tenant_id"], scanned, REVERSED_PAYMENT)  # before anything is posted
         plan = posting.plan_for_document(db, user["tenant_id"], doc)
         result = posting.post_plan(db, user, plan, key=f"erp:{doc['id']}", source_type="erp_document", source_id=doc["id"],
                                    journal_date=doc["document_date"],

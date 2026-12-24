@@ -170,8 +170,9 @@ def reconciliation_done(db, tenant, period: Period) -> dict:
 
 def _ledger_balances(db, tenant, end: date, name_pattern: str, *, bank_accounts: bool) -> list[dict]:
     """Ledger balance (debit minus credit) at `end` of accounts whose name matches, plus (for bank) the accounts the
-    company set as its bank posting or bank-account catalog accounts and the default bank code 1010. A reversed journal
-    and its reversal both count, each on its own date, as in the balance sheet (financial._account_balances)."""
+    company set as its bank posting or bank-account catalog accounts and the default bank code 1010. The balances are
+    the balance sheet's (financial._account_balances): ringgit only, and a reversed journal and its reversal both
+    count, each on its own date. An account with no entries is listed at zero."""
     if not table_exists(db, 'journal_headers'):
         return []
     extra = ''
@@ -183,33 +184,51 @@ def _ledger_balances(db, tenant, end: date, name_pattern: str, *, bank_accounts:
         if not (table_exists(db, 'erp_posting_accounts') and table_exists(db, 'erp_catalog_entries')):
             extra = " OR a.code='1010'"
     kinds = "('asset')" if bank_accounts else "('asset','liability')"
-    return db.execute(f"""SELECT a.id, a.code, a.name, COALESCE(SUM(l.debit - l.credit)
-                FILTER (WHERE j.status IN ('posted','reversed') AND j.journal_date<=%(end)s), 0) AS balance
-        FROM ledger_accounts a
-        LEFT JOIN journal_lines l ON l.account_id=a.id AND l.tenant_id=a.tenant_id
-        LEFT JOIN journal_headers j ON j.id=l.journal_id AND j.tenant_id=l.tenant_id
+    accounts = db.execute(f"""SELECT a.id, a.code, a.name FROM ledger_accounts a
         WHERE a.tenant_id=%(tenant)s AND a.account_type IN {kinds}
           AND ((a.name ~* %(pattern)s AND a.name !~* 'accumulated|depreciation'){extra})
-        GROUP BY a.id, a.code, a.name ORDER BY a.code""",
-                      {'tenant': tenant, 'end': end, 'pattern': name_pattern}).fetchall()
+        ORDER BY a.code""", {'tenant': tenant, 'pattern': name_pattern}).fetchall()
+    if not accounts:
+        return []
+    from services.routes.reporting import financial
+
+    posted = {row['account_id']: row['debit'] - row['credit'] for row in financial._account_balances(db, tenant, end)}
+    return [{**account, 'balance': posted.get(account['id'], ZERO)} for account in accounts]
+
+
+def _left_out_note(db, tenant, end: date, rows: list[dict]) -> str:
+    """The sentence that says how many entries on these accounts are not in ringgit, so not in the balances."""
+    from services.close import books_balance
+
+    note = books_balance.left_out(db, tenant, end, [row['id'] for row in rows]) if rows else None
+    return f' {note}: these balances are in ringgit.' if note else ''
 
 
 def bank_cash_positive(db, tenant, period: Period) -> dict:
     rows = _ledger_balances(db, tenant, period.ends_on, BANK_OR_CASH, bank_accounts=True)
     negative = [row for row in rows if row['balance'] < 0]
     evidence = [ev(f'{row["code"]} {row["name"]}', rm(row['balance']), 'ledger') for row in (negative or rows)]
+    note = _left_out_note(db, tenant, period.ends_on, rows)
     return check('bank_cash_positive', 'No negative bank or cash balance', not negative, blocking=True,
-                 detail=(f'{plural(len(negative), "bank or cash account")} below zero on {day_label(period.ends_on)}. '
+                 detail=((f'{plural(len(negative), "bank or cash account")} below zero on {day_label(period.ends_on)}. '
                          'A bank account cannot go below zero without an overdraft; a cash box never can. A payment '
                          'is probably posted to the wrong account or a deposit is missing.') if negative
-                 else f'Bank and cash accounts are at or above zero on {day_label(period.ends_on)}.',
+                 else f'Bank and cash accounts are at or above zero on {day_label(period.ends_on)}.') + note,
                  count=len(negative), fix=link('Open the ledger', 'ledger'), evidence=evidence[:MAX_EVIDENCE])
 
 
 def suspense_empty(db, tenant, period: Period) -> dict:
+    """An account is empty when its ringgit balance is zero and so is what it holds in each other currency. Those are
+    left out of the balance, so without the second rule a foreign entry could sit here unseen. Never added together."""
+    from services.close import books_balance
+
     rows = _ledger_balances(db, tenant, period.ends_on, SUSPENSE, bank_accounts=False)
-    open_rows = [row for row in rows if row['balance'] != 0]
-    evidence = [ev(f'{row["code"]} {row["name"]}', rm(row['balance']), 'ledger') for row in open_rows]
+    held = defaultdict(list)
+    for row in books_balance.left_out_balances(db, tenant, period.ends_on, [row['id'] for row in rows]) if rows else ():
+        held[row['account_id']].append((row['balance'], row['currency']))
+    open_rows = [row for row in rows if row['balance'] != 0 or held[row['id']]]
+    evidence = [ev(f'{row["code"]} {row["name"]}', rm(amount, currency), 'ledger') for row in open_rows
+                for amount, currency in ([(row['balance'], 'MYR')] if row['balance'] else []) + held[row['id']]]
     if not rows:
         detail = 'The chart of accounts has no suspense or clearing account.'
     elif open_rows:
@@ -217,6 +236,7 @@ def suspense_empty(db, tenant, period: Period) -> dict:
                   f'{day_label(period.ends_on)}. Move each amount to the account it belongs to.')
     else:
         detail = f'Suspense and clearing accounts are at zero on {day_label(period.ends_on)}.'
+    detail += _left_out_note(db, tenant, period.ends_on, rows)
     return check('suspense_empty', 'Suspense and clearing accounts empty', not open_rows, blocking=True, detail=detail,
                  count=len(open_rows), fix=link('Open the ledger', 'ledger'), evidence=evidence[:MAX_EVIDENCE])
 
