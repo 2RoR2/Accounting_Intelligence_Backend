@@ -18,7 +18,12 @@ from tests.integration.test_agent_bank_match_postgres import (  # noqa: F401  (a
     agents_on,
 )
 from tests.integration.test_bank_shadow_postgres import _line
-from tests.integration.test_reversed_bill_match_postgres import EVERYWHERE, NOWHERE, NUMBER, offered
+from tests.integration.test_reversed_bill_match_postgres import (
+    EVERYWHERE,
+    NOWHERE,
+    NUMBER,
+    offered,
+)
 from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest fixtures)
     BANK,
     DAY,

@@ -152,7 +152,8 @@ def test_the_plan_counts_what_the_load_will_write(demo):
         received = sum(doc.kind in world_seed.RECEIVED for doc in books.documents)
         kept = world_seed.held_back(book, books)
         assert row['Inbox documents (already read)'] == received - len(kept)
-        assert row['journals'] == len(books.entries) - len(kept) and row['logins'] == len(books.logins)
+        unpaid = row['supplier payments not recorded yet']
+        assert row['journals'] == len(books.entries) - len(kept) - unpaid and row['logins'] == len(books.logins)
 
 
 def test_held_back_bills_are_unpaid_untouched_and_out_of_the_label(demo):
@@ -168,8 +169,61 @@ def test_held_back_bills_are_unpaid_untouched_and_out_of_the_label(demo):
         label = world_seed.trial_balance_label(book, books)
         full = {code: amount for code, amount in books.balances().items() if amount}
         payable = sum((doc.total for _entry, doc in kept), Decimal(0))
+        payable += sum((line.amount for _entry, line in world_seed.held_back_payments(book, books)), Decimal(0))
         assert full.get('2000', 0) - label.get('2000', 0) == -payable   # the bills' payables are not in the ledger
         assert sum(label.values()) == 0
+
+
+def test_the_payments_nobody_recorded_are_the_open_months_exact_bank_lines():
+    """The rule, not a list: a payment of one whole bill whose bank line prints the bill's number, in the open month. It is
+    the line the evaluation's cases confirm, and the scenario evaluation holds back every month's."""
+    from evaluation.agents.cases import exact_reference
+
+    _world, book, chosen = world_seed.build('uat')
+    counts = {}
+    for books in chosen:
+        documents = {doc.item_id: doc for doc in books.documents}
+        exact = [(line, bill) for statement in world_seed.history_statements(book, books) for line in statement.lines
+                 if (bill := exact_reference(line, documents))]
+        every_month = world_seed.held_back_payments(book, books, lines_open=True)
+        assert [(line.item_id, entry.documents) for entry, line in every_month] == [
+            (line.item_id, (bill,)) for line, bill in exact]
+        kept = world_seed.held_back_payments(book, books)
+        assert kept == [(entry, line) for entry, line in every_month if line.posted_date[:7] == books.months[-1]]
+        counts[books.code] = (len(kept), len(every_month))
+        loaded = {entry.entry_id for entry in world_seed.loaded_entries(book, books)}
+        for entry, _line in kept:
+            bill = next(e for e in books.entries if e.kind == 'supplier_bill' and e.documents == entry.documents)
+            assert entry.entry_id not in loaded and bill.entry_id in loaded   # the bill is in the books and is owed
+    assert counts == {'co1': (0, 0), 'co2': (6, 8), 'co3': (0, 6), 'co4': (2, 5), 'co5': (4, 7), 'co10': (2, 6)}
+
+
+def test_the_opening_entry_is_written_as_the_import_reads_it(demo, tmp_path):
+    import csv
+
+    from services.imports.opening import COLUMNS
+
+    _world, _book, chosen = demo
+    for books in chosen:
+        opening, = [entry for entry in books.entries if entry.kind == 'opening']
+        accounts = {posting.account: {'name': f'Account {posting.account}'} for posting in opening.postings}
+        with world_seed.opening_csv(opening, accounts, tmp_path).open(encoding='utf-8', newline='') as handle:
+            rows = list(csv.DictReader(handle))
+        assert list(rows[0]) == list(COLUMNS) and {row['as_at'] for row in rows} == {opening.date}
+        assert [(row['account_code'], Decimal(row['debit'] or 0), Decimal(row['credit'] or 0)) for row in rows] == [
+            (posting.account, posting.debit, posting.credit) for posting in opening.postings]
+
+
+def test_a_payment_settles_its_documents_in_order_and_never_more_than_they_owe():
+    from types import SimpleNamespace
+
+    entry, owed = SimpleNamespace(entry_id='x'), {'a': Decimal('70.00'), 'b': Decimal('50.00')}
+    targets = [('a', {'targetId': '1'}), ('b', {'targetId': '2'})]
+    assert world_seed._share(entry, Decimal('100.00'), targets, owed) == [
+        {'targetId': '1', 'amount': '70.00'}, {'targetId': '2', 'amount': '30.00'}]
+    assert owed == {'a': Decimal('0.00'), 'b': Decimal('20.00')}
+    with pytest.raises(SeedError, match='10.00 more than its documents owe'):
+        world_seed._share(entry, Decimal('30.00'), targets, owed)
 
 
 def test_a_company_outside_the_size_is_refused():
