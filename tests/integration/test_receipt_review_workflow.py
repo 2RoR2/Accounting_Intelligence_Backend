@@ -56,6 +56,9 @@ def workspace():
               CREATE TABLE standardised_records(id uuid DEFAULT gen_random_uuid(),document_id uuid,tenant_id uuid,category text,vendor_id uuid,vendor_match_confidence numeric,supplier_name text,invoice_number text,reference_number text,buyer_name text,invoice_date date,due_date date,currency text,total_amount numeric,subtotal numeric,tax_amount numeric,discount numeric,validation_status text,snapshot jsonb,created_by uuid,created_at timestamptz DEFAULT now(),is_current bool DEFAULT true);
               -- Columns the duplicate-reference read uses (validation/documents/references.py invoice_references).
               ALTER TABLE documents ADD COLUMN uploaded_at timestamptz DEFAULT now();
+              -- FIXES-18E: an approval stores the bill's bank account and reads those of earlier bills.
+              CREATE TABLE payee_accounts(seq bigint GENERATED ALWAYS AS IDENTITY,tenant_id uuid,document_id uuid,content_revision int,supplier_key text,account_key text,account_last4 text,source text,recorded_by uuid);
+              CREATE TABLE journal_headers(id uuid,tenant_id uuid,source_type text,source_id uuid,reversed_journal_id uuid);
               ALTER TABLE standardised_records ADD COLUMN record_code text, ADD COLUMN revision_number int DEFAULT 1;
             ''')
             db.execute("INSERT INTO documents VALUES (%s,%s,%s,NULL,'receipt','accounts_payable','extracted',3,1,'PUBLIC-TEST',now())", (document,tenant,accountant))

@@ -174,8 +174,8 @@ def model_reword(key: str, subject: str, body: str, *, complete=None) -> tuple[s
 
 def supplier_draft(doc: Doc, found: dict, ctx: fraud.Context, company: str, email: str | None, *,
                    use_model: bool = False, complete=None) -> dict:
-    peers = [peer for peer in ctx.peers(doc) if peer.approved and fraud.digits_only(peer.payment_account)]
-    old = max(peers, key=lambda p: p.when).payment_account if peers else None
+    on_file = fraud.accounts_on_file(doc, ctx)
+    old = max(on_file, key=lambda item: item.when).last4 if on_file else None
     facts = {'supplier': doc.counterparty or 'Supplier', 'number': doc.number or doc.code,
              'date': doc.when.isoformat(), 'amount': money(doc.total, doc.currency),
              'new_account': fraud.last4(doc.payment_account).lstrip('…'),

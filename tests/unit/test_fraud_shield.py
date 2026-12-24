@@ -3,6 +3,8 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from services.insights import fraud
 from services.insights.fraud import Context, Doc
 
@@ -185,3 +187,21 @@ def test_check_orders_by_severity_and_helpers_behave():
     assert fraud.number_shape('inv 0001001') == fraud.number_shape('INV-1001') != fraud.number_shape('INV-1002')
     assert fraud.percentile([Decimal(n) for n in range(1, 11)], 90) == Decimal(9)
     assert fraud.last4('5140 9900 2093') == '…2093' and fraud.last4(None) == '-'
+
+
+# FIXES-18E: the payment box of the synthetic world's bills, row by row as the reader returns it
+@pytest.mark.parametrize('rows', [
+    ['BUTIRAN BAYARAN / PAYMENT DETAILS', 'Bank', 'Bank Contoh Berhad', 'Nama Akaun', 'Kedai Sampel Sdn. Bhd.',
+     'No. Akaun', '99027746142'],
+    ['Bank', 'Bank Contoh Berhad', 'Account Name', 'Syarikat Sampel Yang Panjang', 'Namanya Sdn. Bhd.', 'Account No.',
+     '99027746142'],
+])
+def test_the_account_is_found_when_the_account_name_is_printed_between_the_bank_and_the_number(rows):
+    assert fraud.find_payment_account(rows) == '99027746142'
+
+
+def test_a_bank_named_further_up_does_not_make_another_account_number_the_payees():
+    assert fraud.find_payment_account(['Bank Contoh Berhad', 'Terima kasih', 'Jalan Sampel', '93000 Kuching',
+                                       'Account No.', '99027746142']) is None
+    assert fraud.find_payment_account(['Bank', 'Bank Contoh Berhad', 'Nama Akaun', 'Kedai Sampel', 'Customer Account No.',
+                                       '99027746142']) is None

@@ -12,11 +12,13 @@ decides what follows from it:
   arrived. No caller can hand in a number as text.
 - ``set_hold`` is the company's switch. No row means the hold is on. A bill approved while it is off leaves an audit row.
 
+FIXES-18E: a bill whose account could not be compared is "not known", never "same". A person reads a plain line and may
+approve; ``require_clear`` returns what was read, and the approval stores it (``store_reading``).
+
 The account is stored as a one-way key and its last four digits. No model is used, and ``AI_ASSIST`` is not read.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from collections.abc import Mapping
@@ -24,6 +26,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from services.agents.config import AGENT_ROLE
+from services.controls import payee_accounts
+from services.controls.payee_accounts import account_key as _account_key
 from services.insights import fraud
 
 HELD = "PAYEE_ACCOUNT_HELD"
@@ -66,10 +70,6 @@ class Finding:
 
 # ------------------------------------------------------------------------------------------------ the check
 
-def _account_key(tenant_id, party_key: str, digits: str) -> str:
-    return hashlib.sha256(f"payee:v1:{tenant_id}:{party_key}:{digits}".encode()).hexdigest()
-
-
 def _context(db, tenant_id) -> fraud.Context:
     # Read as a local admin reads it: every document of the company that is not set aside.
     return fraud.load_documents(db, {"tenant_id": tenant_id, "role": "local_admin", "id": None})
@@ -83,13 +83,23 @@ def _finding(tenant_id, doc: fraud.Doc, ctx: fraud.Context) -> Finding | None:
     return Finding(flags[0], doc.counterparty or "", _account_key(tenant_id, doc.party_key, digits), digits[-4:])
 
 
-def find_change(db, tenant_id, document_id) -> Finding | None:
-    """The changed account on this document, or None. Raises ``NotChecked`` when the check could not include it."""
+def _included(db, tenant_id, document_id) -> tuple[fraud.Doc, fraud.Context]:
+    """The document among its company's. Raises ``NotChecked`` when Fraud Shield did not include it."""
     ctx = _context(db, tenant_id)
-    doc = next((item for item in ctx.docs if item.id == str(document_id)), None)
+    doc = ctx.by_id.get(str(document_id))
     if doc is None:
         raise NotChecked(str(document_id))
-    return _finding(tenant_id, doc, ctx)
+    return doc, ctx
+
+
+def find_change(db, tenant_id, document_id) -> Finding | None:
+    """The changed account on this document, or None. Raises ``NotChecked`` when the check could not include it."""
+    return _finding(tenant_id, *_included(db, tenant_id, document_id))
+
+
+def compare(db, tenant_id, document_id) -> fraud.Comparison:
+    """Same, changed or not known (FIXES-18E). Raises ``NotChecked`` when the check could not include the document."""
+    return fraud.compare_account(*_included(db, tenant_id, document_id))
 
 
 def _latest(db, tenant_id, document_id, account_key: str) -> Mapping | None:
@@ -103,20 +113,23 @@ def _refuse(code: str, message: str, why: str):
     return refuse(main.current_request(), 409, code, message, why=why)
 
 
-def require_clear(db, actor: Mapping, document: Mapping) -> None:
+def require_clear(db, actor: Mapping, document: Mapping) -> payee_accounts.Reading | None:
     """Refuse the approval of a bill with a changed account. The caller holds the document's row lock, as recording a
-    call-back does, so the two never overlap."""
+    call-back does, so the two never overlap. Returns the account that was read, for ``store_reading``; None for a
+    document that is not a supplier's."""
     if document["category"] != "accounts_payable":
-        return
+        return None
     tenant_id = actor["tenant_id"]
     # One payee check at a time per company, held until the approval commits. Without it, two first bills of one
     # supplier with different accounts, approved at the same moment, would each see no earlier bill.
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"payee_check:{tenant_id}",))
-    finding, code = None, NOT_CHECKED
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{payee_accounts.LOCK}{tenant_id}",))
+    finding, code, read = None, NOT_CHECKED, payee_accounts.Reading("")
     try:
-        finding = find_change(db, tenant_id, document["id"])
+        doc, ctx = _included(db, tenant_id, document["id"])
+        read = fraud.reading(doc, ctx)
+        finding = _finding(tenant_id, doc, ctx)
         if finding is None:
-            return
+            return read
         code = HELD
     except NotChecked:
         pass
@@ -124,13 +137,19 @@ def require_clear(db, actor: Mapping, document: Mapping) -> None:
     if actor.get("role") != AGENT_ROLE:
         if not hold_state(db, tenant_id)["enabled"]:
             _audit(db, actor, NOT_HELD, document["id"], detail)
-            return
+            return read
         call = _latest(db, tenant_id, document["id"], finding.account_key) if finding else None
         if call and call["result"] == CONFIRMED:
             _audit(db, actor, LIFTED, document["id"], {**detail, "callBackId": str(call["id"])})
-            return
+            return read
     message = HELD_MESSAGE.format(last4=finding.account_last4) if finding else NOT_CHECKED_MESSAGE
     raise _refuse(code, message, why=f"payee_check document={document['id']} actor_role={actor.get('role')}")
+
+
+def store_reading(db, actor: Mapping, document: Mapping, read: payee_accounts.Reading | None) -> None:
+    """Store what ``require_clear`` read, in the approval's transaction: both are saved or neither."""
+    if read is not None:
+        payee_accounts.store(db, actor, document["id"], document["content_revision"], read)
 
 
 # ------------------------------------------------------------------------------------------------ the call-back
@@ -210,10 +229,13 @@ def call_back_json(row: Mapping) -> dict:
 
 def document_state(db, tenant_id, document: Mapping) -> dict:
     """What a person needs before calling: the finding, the numbers they may call and the calls made so far."""
+    finding, included, answer, notice = None, True, payee_accounts.NOT_KNOWN, None
     try:
-        finding, checked = find_change(db, tenant_id, document["id"]), True
+        doc, ctx = _included(db, tenant_id, document["id"])
+        finding = _finding(tenant_id, doc, ctx)
+        answer, notice = fraud.compare_account(doc, ctx).answer, fraud.account_notice(doc, ctx)
     except NotChecked:
-        finding, checked = None, False
+        included = False
     calls = db.execute("""SELECT c.*, u.name AS caller_name FROM payee_call_backs c
         JOIN users u ON u.id=c.called_by AND u.tenant_id=c.tenant_id
         WHERE c.tenant_id=%s AND c.document_id=%s ORDER BY c.seq DESC""", (tenant_id, document["id"])).fetchall()
@@ -223,10 +245,11 @@ def document_state(db, tenant_id, document: Mapping) -> dict:
     open_ = document["status"] not in fraud.APPROVED_STATUSES
     numbers = (numbers_on_file(db, tenant_id, finding.supplier, received_at(db, tenant_id, document["id"]))
                if finding and open_ else [])
-    return {"documentId": str(document["id"]), "contentRevision": document["content_revision"], "checked": checked,
+    return {"documentId": str(document["id"]), "contentRevision": document["content_revision"], "accountCheck": answer,
+            "checked": answer != payee_accounts.NOT_KNOWN, "notice": notice,
             "accountChanged": finding is not None, "accountLast4": finding.account_last4 if finding else None,
             "flag": finding.flag if finding else None, "holdEnabled": enabled,
-            "held": open_ and enabled and not lifted and (finding is not None or not checked),
+            "held": open_ and enabled and not lifted and (finding is not None or not included),
             "numbers": [{"id": str(row["id"]), "name": row["contact_name"], "phone": row["phone"],
                          "onFileSince": row["valid_from"].isoformat()} for row in numbers],
             "callBacks": [call_back_json(row) for row in calls]}
@@ -250,7 +273,7 @@ def set_hold(db, person: Mapping, enabled: bool, reason: str, request: str | Non
         raise PayeeRefusal(403, "AGENT_POLICY_ROLE", "Only a local administrator switches the hold.", why="switch_role")
     if not reason:
         raise PayeeRefusal(422, "PAYEE_INVALID", "Give a reason.", why="reason_missing")
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"payee_check:{tenant_id}",))
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{payee_accounts.LOCK}{tenant_id}",))
     if hold_state(db, tenant_id)["enabled"] == enabled:
         raise PayeeRefusal(409, "PAYEE_HOLD_UNCHANGED", f"The hold is already {'on' if enabled else 'off'}.",
                            why="no_change")

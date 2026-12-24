@@ -92,7 +92,7 @@ def test_the_lane_posts_and_covers_the_submission_and_the_approval():
     found = lane_registry.discover()[NAME]
     assert (found.action, found.tier, found.limit, found.start_sample) == (POST, "tier2", "amount", "new_lane")
     assert found.facts == ("supplier_known", "fields_verified", "no_flags", "period_open", "not_sampled",
-                           "model_unchanged", "supplier_level")
+                           "model_unchanged", "supplier_level", "payee_account_same")
     assert found.covers == COVERS
     assert set(found.facts) <= set(default_registry().facts)  # each one is computed by a registered fact
 

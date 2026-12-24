@@ -39,7 +39,7 @@ from services.agents.lanes import Lane, bank_payment, bill_known_supplier, bill_
 from services.agents.playbooks import bank_payments, bills
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Registry, default_registry
-from services.controls import payee_check
+from services.controls import payee_accounts, payee_check
 from services.insights import fraud
 from services.routes.agents import batches as batches_route
 from services.routes.agents import platform_hold
@@ -58,6 +58,7 @@ from tests.integration.test_agent_bill_prepare_postgres import (  # noqa: F401  
 )
 from tests.integration.test_uat_d5_d7_postgres import (
     insert_bank_line,
+    insert_document,
     insert_record,
     ok,
 )
@@ -100,6 +101,15 @@ def _trust(books, name=SUPPLIER, *, account="5000", count=3, agreed=True, days_a
         return levels.current(db, books["tenant"], vendor)
 
 
+def _account_on_file(books, name=SUPPLIER, account=prepared_bills.ACCOUNT):
+    """An earlier approved bill of the supplier, with the account that its approval stored (FIXES-18E)."""
+    with books["connect"]() as db:
+        document = insert_document(db, books["accountant"], status="validated")
+        payee_accounts.store(db, books["admin_user"], document, 1, payee_accounts.Reading(
+            payee_accounts.supplier_key(name), fraud.digits_only(account), payee_accounts.FIELD))
+    return str(document)
+
+
 def _go_live(books, *names, **settings):
     """The lanes live, confirmed by the local admin at the current figures and with the readers in use."""
     with books["connect"]() as db, proven():
@@ -113,8 +123,9 @@ def _go_live(books, *names, **settings):
 
 @pytest.fixture
 def trusted(books):
-    """A supplier at level 1, one reader in use, no lane live yet."""
+    """A supplier at level 1 with its bank account on file, one reader in use, no lane live yet."""
     _bill(books)
+    _account_on_file(books)
     assert _trust(books)["level"] == levels.QUALIFIED
     return books
 
@@ -576,6 +587,7 @@ def two_trusted(trusted, company):
     with trusted["connect"]() as db:
         db.execute("INSERT INTO vendors(tenant_id,vendor_name) VALUES (%s,%s)", (trusted["tenant"], OTHER))
     assert _trust(trusted, OTHER)["level"] == levels.QUALIFIED
+    _account_on_file(trusted, OTHER)
     return trusted
 
 
@@ -791,6 +803,7 @@ def test_a_crash_after_any_step_leaves_the_bill_untouched_and_the_next_run_posts
 def _spoil(books, monkeypatch, case):
     """A clean bill of the trusted supplier with one thing wrong. Returns (document, revision, its status)."""
     options = {"unknown_supplier": {"supplier": "Nobody Listed Trading"}, "unverified": {"evidence": False},
+               "bank_account_not_read": {"account": None},
                "picked": {"picked": True}}.get(case, {})
     with monkeypatch.context() as patch:
         if case == "new_reader":
@@ -808,6 +821,9 @@ def _spoil(books, monkeypatch, case):
         elif case == "level":
             db.execute("UPDATE agent_supplier_levels SET level=0, reason='synthetic' WHERE tenant_id=%s",
                        (books["tenant"],))
+        elif case == "no_bank_account_on_file":  # as before the fill-in: earlier bills, nothing stored for them
+            db.execute("UPDATE documents SET excluded_at=now(),excluded_reason='SAMPLE' WHERE tenant_id=%s AND id<>%s",
+                       (books["tenant"], document))
         elif case == "account":  # the supplier's default moved, so the agent proposes another account than the 3 bills
             other = db.execute("""INSERT INTO ledger_accounts(tenant_id,code,name,account_type)
                 VALUES (%s,'5100','Synthetic utilities','expense') RETURNING id""", (books["tenant"],)).fetchone()["id"]
@@ -815,10 +831,11 @@ def _spoil(books, monkeypatch, case):
     return document, revision, _status(books, document)
 
 
-FOR_AN_ACCOUNTANT = {"unknown_supplier": {"supplier_known", "fields_verified", "supplier_level"},
+FOR_AN_ACCOUNTANT = {"unknown_supplier": {"supplier_known", "fields_verified", "supplier_level", "payee_account_same"},
                      "unverified": {"fields_verified"}, "exception": {"fields_verified"}, "flagged": {"no_flags"},
                      "picked": {"not_sampled"}, "closed_period": {"period_open"}, "new_reader": {"model_unchanged"}}
-FOR_ONE_APPROVER = {"level": {"supplier_level"}, "account": {"supplier_level"}}
+FOR_ONE_APPROVER = {"level": {"supplier_level"}, "account": {"supplier_level"},
+                    "bank_account_not_read": {"payee_account_same"}, "no_bank_account_on_file": {"payee_account_same"}}
 
 
 @pytest.mark.parametrize("case", FOR_AN_ACCOUNTANT)
@@ -1005,7 +1022,7 @@ def test_a_journal_that_changes_before_the_posting_is_not_posted(both, monkeypat
 def test_a_changed_bank_account_found_at_the_approval_is_not_posted(both, monkeypatch):
     document, revision = _bill(both)
     found = payee_check.Finding({"code": "FS-BANK-CHANGE"}, SUPPLIER, "a" * 64, "4417")
-    monkeypatch.setattr(payee_check, "find_change", lambda db, tenant_id, document_id: found)
+    monkeypatch.setattr(payee_check, "_finding", lambda tenant_id, doc, ctx: found)  # the lane's facts still pass
     assert "submitted" not in _propose(both, document, revision)
     evidence = _untouched(both, document)["evidence"]  # the request to one approver is held for the same reason
     assert evidence["notPosted"].startswith(f"{APPROVE}:failed:")

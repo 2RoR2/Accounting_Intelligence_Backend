@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from main import *
-from services.controls.payee_check import CODES as PAYEE_CODES, require_clear
+from services.controls.payee_check import CODES as PAYEE_CODES, require_clear, store_reading
 from services.set_aside import record_not_set_aside, refuse_set_aside
 
 review_logger = logging.getLogger(__name__)
@@ -1591,12 +1591,14 @@ def _decide_document_review(db, user, document_id, data):
         raise HTTPException(422, "The document has not been submitted for approval.")
     if submission["submitted_by"] == user["id"]:
         raise _SameReviewer()
+    account = None
     if data.decision == 'approved':
         _require_approvable_document(db, document, user)
-        require_clear(db, user, document)  # SEC-06: a changed bank account waits for a call-back, on every path here
+        account = require_clear(db, user, document)  # SEC-06: a changed bank account waits for a call-back, on every path here
     db.execute("SELECT set_config('app.user_id',%s,true), set_config('app.status_reason',%s,true)", (str(user['id']), 'Independent review: ' + data.decision))
     db.execute("""INSERT INTO review_decisions(submission_id,document_id,tenant_id,reviewed_by,decision,note,approved_content_revision)
         SELECT %s,%s,%s,%s,%s,%s,content_revision FROM documents WHERE id=%s AND tenant_id=%s""", (submission["id"], document_id, user["tenant_id"], user["id"], data.decision, data.note, document_id, user["tenant_id"]))
+    store_reading(db, user, document, account)  # FIXES-18E: the account later bills are compared with
     next_status = "validated" if data.decision == "approved" else "exception"
     db.execute("UPDATE documents SET status=%s,updated_at=now() WHERE id=%s", (next_status, document_id))
     _document_action(db, user, document_id, 'document.' + data.decision, {'content_revision': document['content_revision'], 'submission_id': str(submission['id']), 'note': data.note})
