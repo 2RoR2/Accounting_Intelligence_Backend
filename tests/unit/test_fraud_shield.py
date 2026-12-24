@@ -3,6 +3,8 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from services.insights import fraud
 from services.insights.fraud import Context, Doc
 
@@ -185,3 +187,59 @@ def test_check_orders_by_severity_and_helpers_behave():
     assert fraud.number_shape('inv 0001001') == fraud.number_shape('INV-1001') != fraud.number_shape('INV-1002')
     assert fraud.percentile([Decimal(n) for n in range(1, 11)], 90) == Decimal(9)
     assert fraud.last4('5140 9900 2093') == '…2093' and fraud.last4(None) == '-'
+
+
+# FIXES-18E: the payment box of the synthetic world's bills, row by row as the reader returns it
+@pytest.mark.parametrize('rows', [
+    ['BUTIRAN BAYARAN / PAYMENT DETAILS', 'Bank', 'Bank Contoh Berhad', 'Nama Akaun', 'Kedai Sampel Sdn. Bhd.',
+     'No. Akaun', '99027746142'],
+    ['Bank', 'Bank Contoh Berhad', 'Account Name', 'Kedai Sampel', 'Sdn. Bhd.', 'Account No.', '99027746142'],
+    ['Bank Contoh Berhad', 'Jalan Sampel', 'Account Name: KedaiSampel Sdn Bhd', 'Account No. 99027746142'],
+    # A tilted scan: the number stands a little higher than its label.
+    ['Bank Contoh Berhad', 'Bank', 'Nama Akaun', 'Kedai Sampel Sdn. Bhd.', '99027746142', 'No. Akaun', 'Terima kasih'],
+])
+def test_the_account_is_found_when_the_suppliers_name_is_printed_between_the_bank_and_the_number(rows):
+    assert fraud.find_payment_account(rows, 'Kedai Sampel Sdn Bhd') == '99027746142'
+    assert fraud.find_payment_account(rows, 'Another Supplier Sdn Bhd') is None
+    assert fraud.find_payment_account(rows) is None and fraud.find_payment_account(rows, '') is None
+
+
+@pytest.mark.parametrize('rows', [
+    ['Payment details', 'Biller code 5454', 'Account Name', 'Our Company Sdn Bhd', 'Account No.', '220011223344'],
+    ['Pay at Maybank or CIMB', 'Tariff B', 'Account Name: Our Company Sdn Bhd', 'Account No. 220011223344'],
+    ['Bayar di Maybank2u', 'Jumlah', 'Nama Akaun', 'Our Company Sdn Bhd', 'No. Akaun', '220011223344'],
+])
+def test_a_customers_account_name_never_makes_its_number_the_payees(rows):
+    assert fraud.find_payment_account(rows) is None
+    assert fraud.find_payment_account(rows, 'Synthetic Utility Bhd', 'Our Company Sdn Bhd') is None
+
+
+def test_an_account_in_our_own_name_is_not_the_payees_even_right_under_a_bank():
+    rows = ['Pay at Maybank', 'Account Name: Our Company Sdn Bhd', 'Account No. 220011223344']
+    assert fraud.find_payment_account(rows, 'Synthetic Utility Bhd', 'Our Company Sdn. Bhd.') is None
+    # A stranger's name in that place is what a changed account looks like: the number is taken, and compared.
+    assert fraud.find_payment_account(rows, 'Synthetic Utility Bhd', 'Someone Else Sdn Bhd') == '220011223344'
+
+
+@pytest.mark.parametrize('rows', [
+    ['Bank Contoh Berhad', 'Terima kasih', 'Jalan Sampel', '93000 Kuching', 'Account No.', '99027746142'],
+    ['Bank Contoh Berhad', 'Terima kasih', 'Jalan Sampel', 'Nama Akaun', 'Kedai Sampel', 'No. Akaun', '99027746142'],
+    ['Bank Contoh Berhad', 'Butiran Pelanggan', 'Nama Akaun', 'Kedai Sampel', 'No. Akaun', '220011334455'],
+    ['Bank Contoh Berhad', 'Nama Akaun', 'Kedai Sampel', 'Customer Account No.', '220011334455'],
+    ['Pay at Maybank', '219261870258', 'Account No.:', 'Kedai Sampel'],
+])
+def test_a_number_outside_the_suppliers_payment_block_is_not_taken(rows):
+    assert fraud.find_payment_account(rows, 'Kedai Sampel') is None
+
+
+def test_the_printed_account_name_may_leave_out_only_the_company_form():
+    def read(printed, supplier):
+        return fraud.find_payment_account(['Bank Contoh Berhad', 'Bank', 'Nama Akaun', *printed, 'No. Akaun',
+                                           '99057710600'], supplier)
+
+    assert read(['Kedai Sampel Distributors'], 'Kedai Sampel Distributors Trading') == '99057710600'
+    assert read(['Kedai Sampel'], 'Kedai Sampel Sdn. Bhd.') == '99057710600'
+    assert read(['Kedai'], 'Kedai Sampel Sdn. Bhd.') is None                       # a word of the name itself is missing
+    assert read(['Kedai Sampel Sdn Bhd'], 'Kedai Sampel Trading') is None          # another company
+    assert read(['Kedai Sampel', 'Sdn Bhd'], 'Kedai Sampel Trading') is None       # the same, wrapped over two rows
+    assert read(['Trading'], 'Trading') == '99057710600' and read(['Sdn Bhd'], 'Trading Sdn Bhd') is None

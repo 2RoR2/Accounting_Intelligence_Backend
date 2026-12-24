@@ -84,7 +84,8 @@
               "not_sampled",
               "model_unchanged",
               "supplier_level",
-              "recurring_bill"
+              "recurring_bill",
+              "payee_account_same"
             ],
             "type": "string"
           },

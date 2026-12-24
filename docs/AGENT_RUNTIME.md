@@ -109,6 +109,7 @@ or anything but `True` counts as not passed.
 | `lane_on`, `under_limit` (worked out by the engine), `period_open` | `services/agents/facts/policy.py` | AG-05 |
 | `fields_verified`, `no_flags`, `not_sampled`, `model_unchanged` | `services/agents/facts/controls.py` | AG-09 |
 | `supplier_known` (a near match never passes it) | `services/agents/facts/suppliers.py` | AG-10 |
+| `payee_account_same` (the printed bank account is one stored at an earlier approval; "not known" fails) | `services/agents/facts/payee.py` | FIXES-18E |
 | `bank_reference_match`, `bank_unique_match` | `services/agents/facts/bank.py` | AG-11 |
 
 ### The dispatcher, playbooks and jobs (AG-08)
