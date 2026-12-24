@@ -359,15 +359,16 @@ DECIDED_SQL = "CASE a.action " + " ".join(f"WHEN '{action}' THEN ({sql})" for ac
 
 # ------------------------------------------------------------------------------------------------ the run
 
-def _waiting(db, tenant_id, limit: int) -> list[Mapping]:
+def _waiting(db, tenant_id, limit: int, since=None) -> list[Mapping]:
     """The proposals with no outcome, the decided ones first (``DECIDED``), then in the order they were written."""
     return db.execute(f"""SELECT a.id, a.action, a.subject_type, a.subject_id, a.tier, a.lane, a.reasons, a.proposal,
             a.created_at
         FROM agent_actions a
         WHERE a.tenant_id=%s AND a.mode='shadow' AND a.action = ANY(%s)
+          AND (%s::timestamptz IS NULL OR a.created_at>=%s::timestamptz)
           AND NOT EXISTS (SELECT 1 FROM agent_action_events e WHERE e.tenant_id=a.tenant_id AND e.action_id=a.id
               AND e.event_type=%s)
-        ORDER BY {DECIDED_SQL} DESC, a.seq LIMIT %s""", (tenant_id, list(RULES), EVENT, limit)).fetchall()
+        ORDER BY {DECIDED_SQL} DESC, a.seq LIMIT %s""", (tenant_id, list(RULES), since, since, EVENT, limit)).fetchall()
 
 
 def _evidence(db, tenant_id, row: Mapping, company: str) -> str:
@@ -381,19 +382,32 @@ def _evidence(db, tenant_id, row: Mapping, company: str) -> str:
     return levels.LIVE
 
 
+def _detail(db, tenant_id, row: Mapping, company: str) -> dict | None:
+    """The outcome event of one proposal, or None while nobody has decided it."""
+    outcome = RULES[row["action"]](db, tenant_id, row)
+    return outcome and {**outcome, "evidence": _evidence(db, tenant_id, row, company), "proposalTier": row["tier"],
+                        "wouldBeAutomatic": would_be_automatic(row), "lanes": lanes_of(row)}
+
+
+def unrecorded(db, tenant_id, *, since=None, limit: int = LIMIT) -> list[tuple[Mapping, dict]]:
+    """What the next run would record, for proposals written since then. Writes nothing (``evidence.read``)."""
+    from services.agents import levels
+    company = levels.evidence_kind(db, tenant_id)
+    found = ((row, _detail(db, tenant_id, row, company)) for row in _waiting(db, tenant_id, limit, since))
+    return [(row, detail) for row, detail in found if detail is not None]
+
+
 def record(db, tenant_id, *, limit: int = LIMIT) -> dict:
     """Append one outcome event to each decided shadow proposal that has none. Returns the counts."""
-    from services.agents import ledger, levels
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"agent_outcomes:{tenant_id}",))
+    from services.agents import evidence, ledger, levels
+    evidence.lock(db, tenant_id)
     company = levels.evidence_kind(db, tenant_id)
     recorded = waiting = 0
     for row in _waiting(db, tenant_id, limit):
-        outcome = RULES[row["action"]](db, tenant_id, row)
-        if outcome is None:
+        detail = _detail(db, tenant_id, row, company)
+        if detail is None:
             waiting += 1
             continue
-        detail = {**outcome, "evidence": _evidence(db, tenant_id, row, company), "proposalTier": row["tier"],
-                  "wouldBeAutomatic": would_be_automatic(row), "lanes": lanes_of(row)}
         ledger.append_event(db, ledger.system_actor(tenant_id), action_id=row["id"], event_type=EVENT,
                             reason=detail["decision"], detail=detail)
         recorded += 1

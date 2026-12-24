@@ -44,6 +44,7 @@ from services.insights import fraud
 from services.routes.agents import batches as batches_route
 from services.routes.agents import platform_hold
 from tests.integration import test_agent_bill_prepare_postgres as prepared_bills
+from tests.integration.lane_evidence import proven
 from tests.integration.test_agent_bill_prepare_postgres import (  # noqa: F401  (pytest fixtures)
     SUPPLIER,
     _bill,
@@ -101,7 +102,7 @@ def _trust(books, name=SUPPLIER, *, account="5000", count=3, agreed=True, days_a
 
 def _go_live(books, *names, **settings):
     """The lanes live, confirmed by the local admin at the current figures and with the readers in use."""
-    with books["connect"]() as db:
+    with books["connect"]() as db, proven():
         if settings:
             policy_store.save_settings(db, books["admin_user"], books["tenant"], settings, note="test")
         now = policy_store.snapshot(db, books["tenant"])["settings"]

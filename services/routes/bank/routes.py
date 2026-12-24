@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from psycopg.errors import RaiseException, UniqueViolation
 from pydantic import BaseModel, Field, ValidationError
 from services.bank.match_lock import lock_confirm_lines
-from services.bank.payable import record_payable
+from services.bank.payable import record_payable, refuse_reversed_records
 from services.bank.statement_parser import inspect_statement, parse_bank_statement
 from services.routes.erp.common import money
 from validation.matching.bank_reconciliation import find_bank_match_candidates, direction_matches
@@ -986,6 +986,16 @@ def decide_match(db, user, data: BankMatchDecisionInput):
         settlement = _existing_bank_settlement(db, bank, lock=True)
         if settlement and 0 < settlement_allocated(db, user["tenant_id"], settlement["id"]) < settlement["amount"]:
             raise HTTPException(409, "Finish the partial match by allocating the remaining bank amount.")
+    if data.decision == "confirmed":
+        # From a page opened before the bill was reversed. A retry of a match already confirmed is not refused.
+        current = db.execute("SELECT status FROM reconciliation_candidates WHERE id=%s AND tenant_id=%s",
+                             (candidate_id, user["tenant_id"])).fetchone()
+        if current["status"] != "confirmed":
+            settled = _existing_bank_settlement(db, {"id": candidate["bank_transaction_id"],
+                                                     "tenant_id": user["tenant_id"]}, lock=True)
+            if settled:
+                lock_payment_journals(db, user["tenant_id"], settled["id"])
+            refuse_reversed_records(db, user["tenant_id"], [candidate["record_id"]])
     try:
         row = db.execute("""INSERT INTO reconciliation_decisions
             (tenant_id,candidate_id,decision,reviewer_id,reason,expected_revision)

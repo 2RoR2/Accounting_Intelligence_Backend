@@ -42,6 +42,7 @@ from services.agents.lanes import Lane
 from services.agents.policy import PLACEHOLDER_REASON
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Action, Registry
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -414,7 +415,7 @@ def test_an_agent_runs_only_on_a_stored_tier_1_or_2_decision(world, monkeypatch)
     test_lanes = lane_registry.build([Lane("test.lane", "test.note", "tier1", description="AG-04 test lane")],
                                      {"test.note": "draft"})
     monkeypatch.setattr(lane_registry, "_registry", test_lanes)
-    with world["connect"]() as db:
+    with world["connect"]() as db, proven():
         settings = policy_store.snapshot(db, a["id"])["settings"]
         policy_store.set_lane(db, a["people"]["admin"], a["id"], "test.lane", "live",
                               confirm=policy.lane_figures(test_lanes["test.lane"], settings))

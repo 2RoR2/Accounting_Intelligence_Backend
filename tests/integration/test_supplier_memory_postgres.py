@@ -14,6 +14,7 @@ from services.agents import lanes as lane_registry
 from services.agents import policy, policy_store, runner
 from services.agents.actions import documents as actions
 from services.agents.jobs import outcomes
+from tests.integration.lane_evidence import proven
 from tests.integration.test_agent_outcomes_postgres import _levels, _propose_bill, _run
 from tests.integration.test_document_actions_postgres import (  # noqa: F401  (pytest fixtures)
     agent,
@@ -52,7 +53,7 @@ def _posting_lane(books, monkeypatch):
     only inside such a lane (AG-42), and no shipped lane is switched on."""
     lane = lane_registry.Lane("bill.memory_test", "document.post_bill", "tier2", description="AG-18 test lane")
     monkeypatch.setattr(lane_registry, "_registry", lane_registry.build([lane], {"document.post_bill": "ledger"}))
-    with books[0]() as db:
+    with books[0]() as db, proven():
         figures = policy.lane_figures(lane, policy_store.snapshot(db, books[1])["settings"])
         policy_store.set_lane(db, books[2]["admin"], books[1], lane.name, "live", confirm=figures)
 

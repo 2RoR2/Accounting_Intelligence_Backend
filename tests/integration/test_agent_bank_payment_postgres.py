@@ -34,6 +34,7 @@ from services.routes.agents import policy as policy_routes
 from services.routes.bank import routes as bank
 from services.routes.bank.routes import BankMatchDecisionInput
 from services.routes.erp import posting
+from tests.integration.lane_evidence import proven
 from tests.integration.test_agent_bank_match_postgres import admin_url  # noqa: F401  (a pytest fixture)
 from tests.integration.test_agent_batches_postgres import clock  # noqa: F401  (a pytest fixture)
 from tests.integration.test_agent_stop_races_postgres import _beside
@@ -82,7 +83,7 @@ def books(company, monkeypatch):
 
 
 def switch(books, lane=LANE, mode="live"):
-    with books.connect() as db:
+    with books.connect() as db, proven():
         figures = policy.lane_figures(lane_registry.registry()[lane], policy_store.snapshot(db, books.tenant)["settings"])
         policy_store.set_lane(db, books.owner, books.tenant, lane, mode, confirm=figures if mode == "live" else None)
 

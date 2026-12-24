@@ -112,8 +112,8 @@ answer the policy now.
   [the AG-05 settings gap spec](../specs/AG-05-settings-gap.md);
 - `platform`: the platform ceilings in force (`version`, `amountCeiling`, `smallItemsCeiling`, `sampleFloorOneIn`);
 - `lanes`: each registered lane with `name`, `action`, `tier`, `facts`, `limit`, `description`, `mode`, `owner`,
-  `ownerActive`, `confirmed`, `confirmedAt`, `figures` (what switching it live must confirm), `on`, `why` and
-  `paused`. The list is empty on `features` today;
+  `ownerActive`, `confirmed`, `confirmedAt`, `figures` (what switching it live must confirm), `on`, `why`, `paused` and
+  `evidence` (below). The list is empty on `features` today;
 - `stops`: `company` (true while the company's stop switch or a platform hold is in force), `platformHold` (true while
   a platform hold is in force), `lanes`, `agents` and `details` (each pause's `key`, `reason`, `pausedBy`, `pausedAt`);
 - `batch` (the daily review batch: `missing`, `overdue`, `today`, `unreviewedDays`), `twoPeopleAbove` and `usage`
@@ -123,6 +123,17 @@ answer the policy now.
 becomes the lane's owner. Switching it off or to shadow clears the owner. A tier 2 lane cannot go live while the
 daily review batch is missing or overdue.
 
+**A lane goes live on evidence** (`services/agents/evidence.py`). People must have decided `needed` of the lane's own
+shadow proposals (50, or 100 for `receipt.small`), all as the lane would have. A lane that no outcome rule judges cannot
+go live. A real company counts live outcomes only; a demo company counts its replay outcomes, and `kind` says which.
+Each lane's `evidence` holds `kind`, `checked`, `needed`, `missing`, `disagreements`, `ready`, `why` (`too_few_checked`,
+`disagreement`, `new_reader`, `no_outcome_rule` or `null`), `message` (plain words for the screen), `since` (when the count began),
+`earlierDisagreements`, `restarted` (such as "Restarted on 2026-12-24, 1 earlier disagreement") and `restartNote`.
+From `off` to `shadow` starts a new count; after a disagreement that needs a `note`. From `live` to `shadow` does not.
+For `bill.prepare` and `bill.known_supplier` a count belongs to the readers in use when it began: with another reader in
+use, going live or confirming again is refused (`new_reader`) until a new count. A reader no longer in use is no reason to
+refuse.
+
 | Status and code | When |
 |---|---|
 | `403 SUPER_ADMIN_NOT_ALLOWED` | The caller is a Super Admin |
@@ -130,7 +141,7 @@ daily review batch is missing or overdue.
 | `422 AGENT_POLICY_INVALID` | The body is not valid (an unknown setting, a malformed lane name or agent key, a bad amount) |
 | `422 AGENT_POLICY_REASON_REQUIRED` | A stop, pause or lift without a reason |
 | `422 AGENT_POLICY_OUTSIDE_CEILING` | A figure outside the platform ceilings or the fixed caps |
-| `422 AGENT_POLICY_NOTE_REQUIRED` | Removing a default excluded receipt type, or clearing the two-person limit, without a note |
+| `422 AGENT_POLICY_NOTE_REQUIRED` | Removing a default excluded receipt type, or clearing the two-person limit, without a note; or switching a lane from off to shadow after a disagreement without one |
 | `422 AGENT_POLICY_CONTACT_UNKNOWN` | An excluded supplier or customer that is not this company's |
 | `422 AGENT_POLICY_ACCOUNT_INVALID` | An account receipts cannot be paid from; the message says why |
 | `422 AGENT_POLICY_VERSION_REQUIRED` | A list of excluded contacts without `expectedPolicyId` |
@@ -139,6 +150,7 @@ daily review batch is missing or overdue.
 | `409 AGENT_POLICY_NEVER` | The lane's action can never run without a person |
 | `409 AGENT_POLICY_CONFIRM_MISMATCH` | `confirm` differs from the lane's figures now |
 | `409 AGENT_POLICY_BATCH_OVERDUE` | A tier 2 lane while the review batch is missing or overdue |
+| `409 AGENT_POLICY_EVIDENCE` | Switching a lane live without its evidence; the message says what is missing |
 | `409 AGENT_POLICY_NOT_PAUSED` | Lifting something that is not paused |
 | `409 AGENT_POLICY_NO_CHANGE` | The change is what is already saved |
 | `503 AGENT_POLICY_UNAVAILABLE` | The policy, or the platform holds, cannot be read, so nothing runs automatically |

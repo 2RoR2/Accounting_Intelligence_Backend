@@ -26,6 +26,7 @@ from services.agents import lanes as lane_registry
 from services.agents.lanes import Lane
 from services.agents.playbooks import bank as playbook
 from services.agents.principals import ensure_agent_users
+from tests.integration.lane_evidence import proven
 from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest fixtures)
     DAY,
     company,
@@ -313,7 +314,7 @@ def test_the_stored_tier_is_what_decide_gives_with_a_live_lane(company, agents_o
     connect, tenant, users, _, _ = company
     monkeypatch.setattr(lane_registry, "_registry", TEST_LANES)
     _rec, lines = _seed(company)
-    with connect() as db:
+    with connect() as db, proven():
         settings = policy_store.snapshot(db, tenant)["settings"]
         policy_store.set_lane(db, users["admin"], tenant, UNIQUE_LANE, "live",
                               confirm=policy.lane_figures(TEST_LANES[UNIQUE_LANE], settings))

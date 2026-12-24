@@ -33,6 +33,7 @@ from services.routes.accounting import routes as accounting
 from services.routes.agents import platform_hold
 from services.routes.bank import routes as bank
 from services.routes.erp import documents as erp
+from tests.integration.lane_evidence import proven
 from tests.integration.test_bank_match_post_postgres import confirm, proposed_match
 from tests.integration.test_document_actions_postgres import approved
 from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest fixtures)
@@ -82,7 +83,7 @@ def books(company, monkeypatch):
 
 
 def switch_live(books, lane, person=None):
-    with books.connect() as db:
+    with books.connect() as db, proven():
         settings = policy_store.snapshot(db, books.tenant)["settings"]
         policy_store.set_lane(db, person or books.owner, books.tenant, lane, "live",
                               confirm=policy.lane_figures(LANES[lane], settings))
@@ -762,7 +763,7 @@ def test_the_run_posts_first_and_the_demotion_waits_for_it(books, action):
 def test_a_lane_confirmed_by_another_admin_waits_for_a_tier_2_run(books):
     """A save of the lanes or the settings commits before the run reads them or after the run has committed."""
     row = propose(books, CHARGE, a_charge(books))
-    with books.connect() as running, books.connect() as confirming:
+    with books.connect() as running, books.connect() as confirming, proven():
         assert runner.execute_as_agent(_still_open(running), books.agents["bank"], row["id"]).status == "executed"
         settings = policy_store.snapshot(confirming, books.tenant)["settings"]
         figures = policy.lane_figures(LANES[LANE[CHARGE]], settings)

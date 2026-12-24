@@ -44,6 +44,7 @@ from services.agents.lanes import Lane
 from services.agents.principals import ensure_agent_users
 from services.notifications import mailer
 from services.routes.security import routes as signin_routes
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -247,7 +248,8 @@ def _platform_disable(root, company, target, reason="Asked for by the company"):
 def _go_live(person):
     view = person.call("GET", "/api/agents/policy").json()
     figures = next(lane for lane in view["lanes"] if lane["name"] == LANE)["figures"]
-    return person.call("PUT", LANE_PATH, {"mode": "live", "confirm": figures})
+    with proven():
+        return person.call("PUT", LANE_PATH, {"mode": "live", "confirm": figures})
 
 
 def _evaluate(world, company):

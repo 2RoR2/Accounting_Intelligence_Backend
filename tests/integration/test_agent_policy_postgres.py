@@ -40,6 +40,7 @@ from services.agents import lanes as lane_registry
 from services.agents import ledger, policy, policy_store
 from services.agents.lanes import Lane
 from services.agents.principals import ensure_agent_users
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -169,8 +170,9 @@ def _confirm(world, company, key):
     view = _call(world, "GET", "/api/agents/policy", _person(world, company, key))
     assert view.status_code == 200, view.text
     figures = next(lane for lane in view.json()["lanes"] if lane["name"] == LANE)["figures"]
-    return _call(world, "PUT", f"/api/agents/policy/lanes/{LANE}", _person(world, company, key),
-                 json={"mode": "live", "confirm": figures})
+    with proven():
+        return _call(world, "PUT", f"/api/agents/policy/lanes/{LANE}", _person(world, company, key),
+                     json={"mode": "live", "confirm": figures})
 
 
 def _audit(world, company, action):

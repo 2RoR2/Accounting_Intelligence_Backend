@@ -41,6 +41,7 @@ from services.agents.playbooks import bills
 from services.agents.principals import ensure_agent_users
 from services.alerts import rules
 from services.routes.agents import platform_hold
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -130,7 +131,7 @@ def world(tmp_path_factory):
                 support = db.execute("""INSERT INTO support_sessions(admin_id,tenant_id,reason,expires_at)
                     VALUES (%s,%s,'RBAC-03 hold test',now()+interval '1 hour') RETURNING id""",
                     (super_admin["id"], a["id"])).fetchone()["id"]
-            with connect() as db:  # company A's lane goes live, confirmed by its local admin at today's figures
+            with connect() as db, proven():  # company A's lane goes live, confirmed by its local admin at today's figures
                 settings = policy_store.snapshot(db, a["id"])["settings"]
                 policy_store.set_lane(db, a["people"]["admin"], a["id"], LANE, "live",
                                       confirm=policy.lane_figures(TEST_LANES[LANE], settings))

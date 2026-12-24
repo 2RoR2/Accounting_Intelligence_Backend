@@ -5,12 +5,30 @@ no lane confirms one. A record never posted stays a match (it may be posted afte
 """
 from __future__ import annotations
 
+from fastapi import HTTPException
+
+REVERSED_DETAIL = ("This bill or invoice was reversed in the ledger, so there is nothing to match the payment to. "
+                   "Post it again first, or match the bank line to another record.")
+
 
 def record_payable(alias: str = "r") -> str:
     """SQL predicate: the record ``alias`` has a posted journal, or none of its journals was reversed."""
     journal = (f"SELECT 1 FROM journal_headers bill WHERE bill.tenant_id={alias}.tenant_id "
                f"AND bill.source_type IN ('document','adjustment') AND bill.source_id={alias}.document_id")
     return f"(EXISTS ({journal} AND bill.status='posted') OR NOT EXISTS ({journal} AND bill.status='reversed'))"
+
+
+def refuse_reversed_records(db, tenant_id, record_ids) -> None:
+    """Raise 409 when a person matches money to a record that is not payable, for example from a page opened before the
+    reversal. The journals are locked first, so a reversal about to commit is waited for and then seen. Take the bank
+    line, the settlement and the records first."""
+    ids = [str(record_id) for record_id in record_ids]
+    db.execute("""SELECT j.id FROM journal_headers j JOIN standardised_records r
+            ON r.tenant_id=j.tenant_id AND r.document_id=j.source_id
+        WHERE j.tenant_id=%s AND j.source_type IN ('document','adjustment') AND r.id=ANY(%s::uuid[])
+        ORDER BY j.id FOR SHARE OF j""", (tenant_id, ids)).fetchall()
+    if not_payable(db, tenant_id, ids):
+        raise HTTPException(409, REVERSED_DETAIL)
 
 
 def not_payable(db, tenant_id, record_ids) -> set[str]:

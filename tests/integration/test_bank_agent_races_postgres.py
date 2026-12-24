@@ -159,6 +159,94 @@ def test_a_confirmed_match_counts_its_bank_amount(company, agents_on):
         assert policy_store.usage(db, tenant)[LANE] == {"items": 2, "value": Decimal("800.00")}
 
 
+# --------------------------------------------------------------------------------- a run and a person (FIXES-17A2)
+
+def _pause_at(monkeypatch, call):
+    """The Bank run stops in its ``call``-th line, before it changes that line. Returns (reached, go)."""
+    reached, go, real, calls = threading.Event(), threading.Event(), playbook._decide, []
+
+    def decide(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == call:
+            reached.set()
+            assert go.wait(20)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(playbook, "_decide", decide)
+    return reached, go
+
+
+def test_a_run_of_several_lines_does_not_deadlock_with_a_person(company, agents_on, monkeypatch):
+    """The run confirmed line A and goes on to line B. A person confirms B's match, which also changes A (a suggestion
+    for the same record), so they lock both, B first. The run kept A's lock until its end: a deadlock."""
+    connect, tenant, users, _, request = company
+    exact = _two_exact_lines(company)
+    late, early = sorted(exact)
+    with connect() as db:  # the run takes the line with the larger id first; a confirmation locks in id order
+        db.execute("SET LOCAL session_replication_role=replica")  # a bank row cannot be edited otherwise
+        db.execute("UPDATE bank_transactions SET posted_date=posted_date - 1 WHERE id=%s", (early,))
+    candidate, = ok(request("GET", f"{BANK}/{late}"))["candidates"]
+    with connect() as db:
+        db.execute("""INSERT INTO reconciliation_candidates(tenant_id,bank_transaction_id,record_id,reason_codes,
+                proposed_by) SELECT tenant_id,%s,record_id,reason_codes,proposed_by FROM reconciliation_candidates
+            WHERE id=%s""", (early, candidate["id"]))
+    reached, go = _pause_at(monkeypatch, 2)
+    run, run_out = _start(lambda: playbook.process(tenant, connect=connect))
+    assert reached.wait(20), run_out
+    with connect() as db:
+        person, person_out = _start(
+            lambda: bank.decide_match(db, users["accountant"], _decision(candidate, "confirmed"))["decision"])
+        waited = _waits(connect, db.info.backend_pid, person_out)
+        go.set()
+        person.join(20)
+        if "error" in person_out:
+            db.rollback()
+    run.join(20)
+    assert not waited, "the person waited for a line the run had finished"
+    assert person_out == {"result": "confirmed"}
+    assert "error" not in run_out and run_out["result"]["confirmed"] == 1, run_out
+
+
+def test_a_stop_in_the_middle_of_a_run_holds_from_the_next_line(company, agents_on, monkeypatch):
+    connect, tenant, users, _, _ = company
+    _two_exact_lines(company)
+    reached, go = _pause_at(monkeypatch, 1)
+    run, run_out = _start(lambda: playbook.process(tenant, connect=connect))
+    assert reached.wait(20), run_out
+    with connect() as db:
+        stop, stop_out = _start(lambda: policy_store.pause(db, users["admin"], tenant, "*", "SAMPLE stop"))
+        assert _waits(connect, db.info.backend_pid, stop_out)  # the line being worked on is finished first
+        go.set()
+        stop.join(20)
+        assert "error" not in stop_out, stop_out
+        db.commit()
+    run.join(20)
+    assert run_out["result"]["confirmed"] == 1, run_out
+    shadow, = _rows(connect, tenant, "shadow")
+    assert shadow["tier"] == "tier3"
+
+
+def test_a_run_that_breaks_keeps_its_finished_lines_and_the_next_run_goes_on(company, agents_on, monkeypatch):
+    connect, tenant, _, _, _ = company
+    _two_exact_lines(company)
+    real, calls = playbook._decide, []
+
+    def breaks(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("SAMPLE failure")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(playbook, "_decide", breaks)
+    with pytest.raises(RuntimeError, match="SAMPLE failure"):
+        playbook.process(tenant, connect=connect)
+    monkeypatch.setattr(playbook, "_decide", real)
+    again = playbook.process(tenant, connect=connect)
+    assert (again["proposed"], again["confirmed"]) == (0, 1)  # only the line that was left
+    with connect() as db:
+        runs = db.execute("SELECT status, error_code, mode FROM agent_runs WHERE tenant_id=%s ORDER BY started_at",
+                          (tenant,)).fetchall()
+    assert [tuple(row.values()) for row in runs] == [("failed", "RuntimeError", "live"), ("succeeded", None, "live")]
+
+
 # ------------------------------------------------------------------------------------------------ 5. a reversed payment
 
 def test_a_payment_reversed_while_its_posting_is_approved_is_not_posted_again(company, monkeypatch):
