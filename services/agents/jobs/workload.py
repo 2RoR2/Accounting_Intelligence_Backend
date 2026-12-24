@@ -214,9 +214,12 @@ def collect_items(db, tenant_id) -> list[dict]:
     _corrections(db, tenant_id, items)
 
     made: defaultdict[tuple, tuple[list, list]] = defaultdict(lambda: ([], []))  # (item, person) -> audit, log
-    for row in db.execute("""SELECT user_id, user_name, resource, action, details, created_at FROM audit_logs
-            WHERE tenant_id=%s AND role = ANY(%s) AND NOT (action = ANY(%s))""",
-                          (tenant_id, list(HUMAN_ROLES), list(NOT_DECISIONS))).fetchall():
+    # Only rows that can name an item (``_named_item``): sign-ins and settings stay in the database.
+    for row in db.execute("""SELECT user_id, user_name, resource, details, created_at FROM audit_logs
+            WHERE tenant_id=%s AND role = ANY(%s) AND NOT (action = ANY(%s))
+              AND (resource = ANY(%s) OR (%s AND details ~ %s))""",
+                          (tenant_id, list(HUMAN_ROLES), list(NOT_DECISIONS), list(names),
+                           any(kind == "line" for kind, _ in items), UUID_RE.pattern)).fetchall():
         key = _named_item(items, names, row["resource"], row["details"])
         if key is not None:
             made[(key, str(row["user_id"] or row["user_name"]))][0].append(row["created_at"])
