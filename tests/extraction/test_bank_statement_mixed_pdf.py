@@ -63,3 +63,22 @@ def test_scanned_page_after_a_text_page_is_read_by_ocr(monkeypatch):
     assert _FakeOCR.calls == 1  # only the page without a text layer goes to OCR
     assert _FakeOCR.opened == _FakeOCR.closed == 1
     assert text.index(SCANNED_LINE) > 0  # the text page comes first, in page order
+
+
+def test_a_scan_is_read_once_for_the_columns_and_the_preview(monkeypatch):
+    """The statement screen sends the file twice (column names, then preview): one OCR run is enough."""
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new('RGB', (401, 201), 'white').save(buffer, 'PDF', resolution=100)
+    _FakeOCR.calls = _FakeOCR.opened = _FakeOCR.closed = 0
+    monkeypatch.setattr(statement_parser, 'OcrSession', _FakeOCR)
+    monkeypatch.setitem(sys.modules, 'rapidocr', None)
+
+    monkeypatch.setattr(sys.modules[__name__], 'SCANNED_LINE', '15/09/2026 SCANNED PAGE TRANSFER 250.00 0.00')
+
+    found = statement_parser.inspect_statement(buffer.getvalue(), 'scan.pdf')
+    mapping = {'posted_date': 'Date', 'description': 'Description', 'debit': 'Debit', 'credit': 'Credit'}
+    rows, _version = statement_parser.parse_bank_statement(buffer.getvalue(), 'scan.pdf', mapping, 'dmy', 'tenant', 'account')
+
+    assert found['headers'] == ['Date', 'Description', 'Debit', 'Credit', 'Currency']
+    assert len(rows) == 1 and _FakeOCR.opened == 1
