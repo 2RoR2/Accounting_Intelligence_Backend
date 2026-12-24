@@ -17,7 +17,7 @@ from evidence_sample import (
 from openpyxl import load_workbook
 
 from services.evidence import PackError, PackRefusal
-from services.evidence.figures import read_figures
+from services.evidence.figures import read_difference, read_figures
 from services.evidence.templates import bank_reconciliation as template
 from services.evidence.workbook import render_workbook
 
@@ -143,6 +143,18 @@ def test_a_workbook_whose_rows_do_not_add_up_or_whose_layout_is_unknown_is_refus
         book.save(out)
         with pytest.raises(PackError):
             read_figures(out.getvalue(), IDS, None, 100, 0)
+
+
+def test_the_difference_is_read_alone_and_an_unknown_one_is_not_nothing():
+    assert read_difference(render_workbook(snapshot(), [], "0" * 64)) == snapshot()["report"]["summary"]["difference"]
+    assert read_difference(render_workbook(no_statement_balance(), [], "0" * 64)) is None
+    with pytest.raises(PackError):
+        read_difference(b"not a workbook")
+
+
+@pytest.mark.parametrize("amount, words", [("18000", "RM 18,000.00"), ("-0.01", "RM -0.01"), ("0.001", "RM 0.001")])
+def test_a_difference_is_never_rounded_to_nothing_in_words(amount, words):
+    assert template.ringgit(D(amount)) == words
 
 
 def test_a_file_that_is_no_workbook_is_refused():

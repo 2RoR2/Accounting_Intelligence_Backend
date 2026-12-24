@@ -6,6 +6,7 @@ line unmatched, two documents not approved and the bank reconciliation open.
 - the board, its owners and due days; which periods get one; closed and calendar-only periods
 - a person signs and reopens: roles, reasons, the log, the period's end, a stale screen, two people at once
 - the agent ticks only with its lane live, a passing check and a current pack of the same company and period
+- a pack that shows a difference proves nothing, and a person who signs over it says why
 - one successor job per completion; stops and closed periods between the claim and the run
 - the package's measure: a past period replayed day by day
 
@@ -16,6 +17,7 @@ from __future__ import annotations
 import threading
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 
 import psycopg
 import pytest
@@ -23,6 +25,7 @@ from test_evidence_packs_postgres import (  # noqa: F401 (world is a fixture)
     END,
     HEADERS,
     MIGRATIONS,
+    REF,
     SCHEMA,
     Company,
     world,
@@ -34,6 +37,8 @@ from services.agents import lanes as lane_registry
 from services.agents.jobs import close_board as job
 from services.agents.principals import agent_actor
 from services.close import board, service, templates
+from services.evidence import PackError, figures
+from services.evidence.templates import bank_reconciliation
 from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
@@ -419,6 +424,126 @@ def test_the_agent_does_not_tick_when(books, clock, monkeypatch, problem):
     result = books.run()
     assert books.log("close.complete_step") == [], result
     assert books.steps().get("reconciliation_done", {}).get("status") != "done"
+
+
+def _statement(books, balance):
+    """The closing balance a person typed. The base books agree at 1,464.70."""
+    books.fix("UPDATE bank_reconciliation_periods SET closing_balance=%s WHERE id=%s", balance, books.period)
+
+
+def _build_as_before(books, monkeypatch):
+    """A pack stored before a difference mattered: signed off, so "reviewed", whatever its figures say."""
+    now = bank_reconciliation._review
+
+    def before(period, report):
+        return now(period, {**report, "summary": {**report["summary"], "difference": Decimal("0.00")}})
+
+    with monkeypatch.context() as patch:
+        patch.setattr(bank_reconciliation, "_review", before)
+        made = books.build()
+    assert made["review"]["status"] == "reviewed"
+    return made
+
+
+@pytest.mark.parametrize("balance", ["19464.70", "1464.71", "1464.69"])
+@pytest.mark.parametrize("stored_before", [False, True])
+def test_the_agent_does_not_tick_on_a_pack_with_a_difference(books, monkeypatch, balance, stored_before):
+    books.finish()
+    _statement(books, balance)
+    if stored_before:
+        _build_as_before(books, monkeypatch)
+    else:
+        assert books.build()["review"]["status"] == "pending"
+    books.lane()
+    assert books.daily()["ticked"] == [] and books.log("close.complete_step") == []
+    step = books.steps()["reconciliation_done"]
+    assert step["status"] == "ready"
+    with books.connect() as db:
+        assert board.provable(db, books.id, step["id"]) is False
+        with pytest.raises(board.BoardRefusal) as refused:  # nor when a person approves the agent's proposal
+            board.complete(db, books.people["local_admin"], step["id"], step["revision"])
+        db.rollback()
+    assert refused.value.code == "CLOSE_STEP_NO_PROOF"
+
+
+def test_a_tick_that_rested_on_a_pack_with_a_difference_reopens_and_the_pack_is_not_edited(books, monkeypatch):
+    books.finish()
+    _statement(books, "1465.70")
+    books.lane()
+    now = bank_reconciliation._review
+    monkeypatch.setattr(bank_reconciliation, "_review", lambda period, report: now(
+        period, {**report, "summary": {**report["summary"], "difference": Decimal("0.00")}}))
+    books.build()
+    assert books.daily()["ticked"] == ["reconciliation_done"]
+    kept = books.rows("SELECT * FROM evidence_packs WHERE tenant_id=%s", books.id)
+    monkeypatch.setattr(bank_reconciliation, "_review", now)
+    shown = books.shown()["reconciliation_done"]
+    assert (shown["status"], shown["noteRequired"]) == ("ready", True)
+    assert books.daily()["ticked"] == [] and books.steps()["reconciliation_done"]["status"] == "ready"
+    assert books.rows("SELECT * FROM evidence_packs WHERE tenant_id=%s", books.id) == kept
+
+
+@pytest.mark.parametrize("stored_before", [False, True])
+def test_a_person_signs_over_a_difference_only_with_a_note(books, monkeypatch, stored_before):
+    books.finish()
+    _statement(books, "19464.70")
+    _build_as_before(books, monkeypatch) if stored_before else books.build()
+    reason = f"The newest evidence pack for {REF} shows a difference of RM 18,000.00."
+    shown = books.shown()
+    assert (shown["reconciliation_done"]["noteRequired"], shown["reconciliation_done"]["noteReason"]) == (True, reason)
+    assert [key for key, step in shown.items() if step["noteRequired"]] == ["reconciliation_done"]
+    for body in ({}, {"note": None}, {"note": ""}, {"note": " \t\n\u00a0 "}):
+        response = books.post("reconciliation_done", **body)
+        detail = response.json()["detail"]
+        assert (response.status_code, detail["code"]) == (409, "CLOSE_NOTE_REQUIRED"), body
+        assert reason in detail["message"] and "note" in detail["message"]
+    assert books.log("close.sign_step") == []
+    assert books.steps().get("reconciliation_done", {}).get("status") != "done"
+    response = books.post("reconciliation_done", label="accountant", note="  Opening typed as a plain journal  ")
+    assert response.status_code == 200, response.text
+    (entry,) = books.log("close.sign_step")
+    assert (entry["reason"], entry["detail"]["noteReason"]) == ("Opening typed as a plain journal", reason)
+    row = books.steps()["reconciliation_done"]
+    assert (row["status"], row["pack_ids"]) == ("done", [])
+    done = books.shown()["reconciliation_done"]
+    assert (done["noteRequired"], done["noteReason"]) == (False, None)
+
+
+def test_a_pack_that_does_not_know_the_statement_balance_needs_a_note_too(books):
+    held = books.rows("SELECT * FROM bank_reconciliation_periods WHERE id=%s", books.period)[0]
+    books.fix("UPDATE bank_reconciliation_periods SET bank_account_ref='elsewhere' WHERE id=%s", books.period)
+    books.build()
+    books.fix("UPDATE bank_reconciliation_periods SET bank_account_ref=%s WHERE id=%s", held["bank_account_ref"], books.period)
+    books.finish()
+    shown = books.shown()["reconciliation_done"]
+    assert shown["noteReason"] == f"The newest evidence pack for {REF} does not know the statement balance."
+    assert books.refusal("reconciliation_done") == (409, "CLOSE_NOTE_REQUIRED")
+
+
+def test_a_stored_pack_that_cannot_be_read_needs_a_note(books, monkeypatch):
+    books.finish()
+    books.build()
+
+    def broken(content):
+        raise PackError("The stored file is not a workbook.")
+
+    monkeypatch.setattr(figures, "read_difference", broken)
+    shown = books.shown()["reconciliation_done"]
+    assert shown["noteReason"] == f"The newest evidence pack for {REF} cannot be read."
+    assert books.refusal("reconciliation_done") == (409, "CLOSE_NOTE_REQUIRED")
+
+
+def test_a_newer_pack_that_agrees_needs_no_note_and_neither_does_a_step_without_a_pack(books):
+    books.finish()
+    assert books.shown()["reconciliation_done"]["noteRequired"] is False  # no pack at all, as before
+    _statement(books, "1465.70")
+    books.build()
+    assert books.shown()["reconciliation_done"]["noteRequired"] is True
+    _statement(books, "1464.70")
+    made = books.build()
+    assert books.shown()["reconciliation_done"]["noteRequired"] is False
+    books.signed("reconciliation_done")
+    assert [str(i) for i in books.steps()["reconciliation_done"]["pack_ids"]] == [made["id"]]
 
 
 def test_the_agent_never_signs_a_persons_step_or_a_step_a_person_reopened(books):
