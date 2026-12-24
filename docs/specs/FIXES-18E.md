@@ -162,7 +162,7 @@ this only when they are next reset.
   with that supplier's and is "changed".
 - **Frontend:** show `notes` (or `notice`) on the review screen (FIXES F2).
 - **The ten misses** of section 6.
-- **A stranger's name as the account's name**, with the bank further than two rows away, gives "not found": a person sees
+- **A stranger's name as the account's name** (closed by FIXES-18E2), with the bank further than two rows away, gives "not found": a person sees
   "No bank account was read", and the bill is not held. It was not found on `features` either. With the bank within two
   rows the number is taken and held as "changed". A line that says "the account is in another name" would be better.
 - A person who approves a bill with a wrong account teaches it as "same". The hold covers a change; the line covers the

@@ -87,7 +87,7 @@ The shields on one document. Returns 404 if the document is not visible to the u
 - `flags` is ordered by severity (high first), then code. If there are no flags, it is `[]`.
 - `notes` holds plain lines that are no warning (FIXES-18E): `{"code": "PAYEE-NOT-KNOWN", "title": "Bank account not
   compared", "text": "..."}` on a supplier bill that waits, when its bank account could not be compared with earlier
-  approved bills. A note needs no acknowledgement and stops no approval. A document has a note or `FS-BANK-CHANGE`,
+  approved bills or is printed in another name than the supplier's (FIXES-18E2). A note needs no acknowledgement and stops no approval. A document has a note or `FS-BANK-CHANGE`,
   never both.
 - `acknowledgedCodes` lists the codes on this document that someone has acknowledged with a reason, at any time.
 

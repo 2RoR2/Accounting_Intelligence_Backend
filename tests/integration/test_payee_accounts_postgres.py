@@ -285,6 +285,56 @@ def test_the_second_bill_after_a_caught_fraud_is_held(company, stored):
     assert answer(company, OLD, 5)["accountCheck"] == ("same" if stored else "not_known")
 
 
+def in_the_name(patch, name, number):
+    """The page prints this account in this name. It counts for the documents whose account is this number."""
+    patch.setattr(fraud, "ocr_rows", lambda *_args: [
+        "Bank", "Bank Teladan Berhad", "Nama Akaun", name, "No. Akaun", fraud.digits_only(number)])
+
+
+def test_a_strangers_account_is_held_when_the_supplier_has_another(company, monkeypatch):
+    supplier(company)
+    approved(company, OLD, 1)
+    in_the_name(monkeypatch, "Someone Else", NEW)
+    document, revision = submitted(company, None, 2)  # the number is only on the page
+    shown = hold_of(company, document)
+    assert (shown["accountCheck"], shown["held"], shown["notice"]) == ("changed", True, None)
+    assert "Someone Else" in {row["value"] for row in shown["flag"]["evidence"]}
+    coded(approve(company, document, revision), 409, "PAYEE_ACCOUNT_HELD")
+
+
+def test_the_suppliers_own_account_in_a_misread_name_costs_a_look_and_no_hold(company, monkeypatch):
+    supplier(company)
+    approved(company, OLD, 1)
+    assert answer(company, OLD, 2)["accountCheck"] == "same"
+    in_the_name(monkeypatch, SUPPLIER.replace("i", "l", 1), OLD)
+    document, revision = submitted(company, OLD, 3)
+    shown = hold_of(company, document)
+    assert (shown["accountCheck"], shown["checked"], shown["held"]) == ("not_known", False, False)
+    assert "does not match this supplier's name" in shown["notice"]["text"]
+    ok(approve(company, document, revision))
+
+
+def test_one_approval_of_an_account_in_another_name_never_makes_a_later_bill_the_same(company, monkeypatch):
+    supplier(company)
+    with monkeypatch.context() as patch:
+        in_the_name(patch, "Someone Else", NEW)
+        document, revision = submitted(company, NEW, 1)
+        shown = hold_of(company, document)
+        assert (shown["accountCheck"], shown["held"]) == ("not_known", False)
+        assert 'in the name "Someone Else"' in shown["notice"]["text"] and "ending 4417" in shown["notice"]["text"]
+        ok(approve(company, document, revision))
+        [row] = rows(company, document)
+        assert (row["account_last4"], row["source"]) == ("4417", "person")
+        again = answer(company, NEW, 2)  # the same name again
+        assert (again["accountCheck"], again["held"]) == ("not_known", False)
+    later = answer(company, NEW, 3)  # and with no name on the page, or the OCR files gone
+    assert (later["accountCheck"], later["held"]) == ("not_known", False)
+    assert "on record only from a bill" in later["notice"]["text"]
+    assert answer(company, OLD, 4)["accountCheck"] == "changed"
+    approved(company, NEW, 5)  # a person approves it on a bill that gives no other name
+    assert answer(company, NEW, 6)["accountCheck"] == "same"
+
+
 def test_a_bill_set_aside_does_not_count(company):
     supplier(company)
     document = approved(company, OLD, 1)

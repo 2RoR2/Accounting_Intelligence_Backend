@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from services.controls import payee_accounts
 from services.controls.payee_accounts import (
@@ -82,6 +84,7 @@ class Doc:
     payment_account: str | None = None
     # 'field', 'person' (entered or checked by one), 'ocr', or 'none' once looked for and not found
     payment_account_source: str | None = None
+    payment_account_name: str | None = None  # printed as the account's name, when it is not the supplier's
     self_approved_by: str | None = None
     approved_at: datetime | None = None
     edited_after_approval: list[dict] = field(default_factory=list)
@@ -106,7 +109,7 @@ class Context:
     docs: list[Doc]
     vendor_created: dict[str, datetime] = field(default_factory=dict)  # normalised list name -> when it was added
     today: date | None = None
-    account_reader: Callable[[Doc], str | None] | None = None
+    account_reader: Callable[[Doc], PrintedAccount | str | None] | None = None
     tenant_id: str = ''
     on_file: dict[str, list[OnFile]] = field(default_factory=dict)  # accounts stored at approval, by party key
     reversed: frozenset[str] = frozenset()  # documents whose posting was reversed
@@ -118,6 +121,7 @@ class Context:
             if doc.party_key:
                 self.by_party.setdefault((doc.category, doc.party_key), []).append(doc)
         self._p90: dict[str, Decimal | None] = {}
+        self._looked_up: set[str] = set()
 
     def peers(self, doc: Doc) -> list[Doc]:
         """Other documents from the same counterparty, any status."""
@@ -127,10 +131,26 @@ class Context:
         """The printed payee account: an extracted field, else (once, lazily) the narrow OCR read."""
         if doc.payment_account is None and doc.payment_account_source is None:
             doc.payment_account_source = 'none'
-            found = self.account_reader(doc) if self.account_reader else None
+            found = self._read(doc)
             if found:
-                doc.payment_account, doc.payment_account_source = found, 'ocr'
+                doc.payment_account, doc.payment_account_source = found.digits, 'ocr'
+                doc.payment_account_name = found.other_name
         return doc.payment_account
+
+    def _read(self, doc: Doc) -> PrintedAccount | None:
+        self._looked_up.add(doc.id)
+        found = self.account_reader(doc) if self.account_reader else None
+        return PrintedAccount(found) if isinstance(found, str) else found
+
+    def other_name(self, doc: Doc) -> str | None:
+        """The name the page gives the account, when it is not the supplier's. A saved field holds only the number, so
+        the page is looked at for whose it is, once."""
+        digits = digits_only(self.account(doc))
+        if digits and doc.id not in self._looked_up:
+            found = self._read(doc)
+            if found and found.digits == digits:
+                doc.payment_account_name = found.other_name
+        return doc.payment_account_name
 
     def p90(self, category: str) -> Decimal | None:
         if category not in self._p90:
@@ -226,6 +246,8 @@ BANK_WORD = re.compile(r'\bbank\b|maybank|\bcimb\b|\brhb\b|hong\s*leong|ambank|a
 NOT_PAYEE = re.compile(r'customer|your\s+account|contract|pelanggan|akaun\s+anda|member|policy|meter', re.IGNORECASE)
 COMPANY_FORMS = frozenset({'sdn', 'bhd', 'berhad', 'plt', 'llp', 'ltd', 'limited', 'enterprise', 'trading'})
 ONLY_DIGITS = re.compile(r'\d[\d -]*\d')
+OWN_NAME = 0.8  # how alike a printed name and our own must be: one letter in five (docs/specs/FIXES-18E2.md)
+NAME_SHOWN = 60
 ACCOUNT_HOLDER = re.compile(r'(?:nama\s+akaun|account\s+name|a/c\s+name|name\s+of\s+account)', re.IGNORECASE)
 ACCOUNT_DIGITS = re.compile(r'(?<!\d)(\d[\d -]{6,22}\d)(?!\d)')
 
@@ -238,7 +260,33 @@ def _printed_names(rows: list[str]) -> list[str]:
     """The name printed from an "Account name" label down, as its first row, its first two rows, and so on."""
     rows = [rows[0][max(match.end() for match in ACCOUNT_HOLDER.finditer(rows[0])):].lstrip(' :.'), *rows[1:]]
     rows = [row for row in rows if not ONLY_DIGITS.fullmatch(row.strip())]
-    return [_squashed(' '.join(rows[:count])) for count in range(1, len(rows) + 1)]
+    return [' '.join(rows[:count]).strip() for count in range(1, len(rows) + 1)]
+
+
+def _is_form(word: str) -> bool:
+    """A company form, also with one letter of a short one misread ("8hd") or the space lost ("SdnBhd")."""
+    return word in COMPANY_FORMS or word == 'sdnbhd' or any(
+        len(word) == len(form) == 3 and sum(one != two for one, two in zip(word, form, strict=True)) == 1
+        for form in COMPANY_FORMS)
+
+
+def _core(name: str) -> str:
+    """The name without spaces and company form. Two names that share only "Sdn Bhd" are not alike."""
+    words = normalize_vendor_name(name).split()
+    while len(words) > 1 and _is_form(words[-1]):
+        words.pop()
+    return ''.join(words)
+
+
+def _likeness(name: str, wanted: str | None) -> float:
+    return SequenceMatcher(None, _core(name), _core(wanted or ''), autojunk=False).ratio() if wanted else 0.0
+
+
+def _shown(name: str) -> str:
+    """A name from the page as short plain text: one line, no control or direction marks, quotes or angle brackets."""
+    text = ''.join(' ' if char in '<>"' or unicodedata.category(char)[0] == 'C' else char for char in name)
+    text = ' '.join(text.split())
+    return text if len(text) <= NAME_SHOWN else text[:NAME_SHOWN - 1].rstrip() + '…'
 
 
 def _supplier_names(name: str | None) -> set[str]:
@@ -252,27 +300,42 @@ def _supplier_names(name: str | None) -> set[str]:
     return names
 
 
-def find_payment_account(rows: Iterable[str], supplier: str | None = None, customer: str | None = None) -> str | None:
-    """The payee bank account printed after an "Account / A/C / Acct / Akaun" label, on the same row or the next one,
-    with a bank word within two rows. Returns 8 to 17 digits, or None. Rows that name a customer, contract, member,
-    policy or meter account are skipped, so a utility bill's own "Account No." is not taken for the payee's.
+class PrintedAccount(NamedTuple):
+    """``other_name``: the name the page gives the account, when it is not the supplier's. Text from the document."""
+    digits: str
+    other_name: str | None = None
 
-    A payment block may print the account's name between the bank and the number. When that name is the supplier's, the
-    bank may stand up to two rows above it, and a tilted scan may put the number one row above its label. When it is the
-    customer's (the company that received the bill), the account is not the payee's, however near a bank is named."""
+
+def find_payment_account(rows: Iterable[str], supplier: str | None = None, customer: str | None = None) -> str | None:
+    """The number ``read_payment_account`` finds, whatever name it stands in."""
+    found = read_payment_account(rows, supplier, customer)
+    return found.digits if found else None
+
+
+def read_payment_account(rows: Iterable[str], supplier: str | None = None,
+                         customer: str | None = None) -> PrintedAccount | None:
+    """The payee bank account printed after an "Account / A/C / Acct / Akaun" label, on the same row or the next one,
+    with a bank word within two rows: 8 to 17 digits, or None. Rows that name a customer, contract, member, policy or
+    meter account are skipped, so a utility bill's own "Account No." is not taken for the payee's.
+
+    A payment block may print the account's name between the bank and the number. The bank may then stand up to two rows
+    above that name, and a tilted scan may put the number one row above its label. The name decides what the number is:
+    the supplier's own account; our own company's (``customer``), which is not the payee's however near a bank is named;
+    or an account in another name, which is taken and marked. Without a supplier's name the block is not used."""
     texts = [str(row or '') for row in list(rows)[:MAX_OCR_ROWS]]
     for index, text in enumerate(texts):
         label = ACCOUNT_LABEL.search(text)
         if not label or NOT_PAYEE.search(text):
             continue
         holder = next((row for row in range(index - 1, max(-1, index - 4), -1) if ACCOUNT_HOLDER.search(texts[row])), None)
-        in_block = False
+        in_block, other = False, None
         if holder is not None:
             names, block = _printed_names(texts[holder:index]), ' '.join(texts[max(0, holder - 2):index])
-            if customer and _squashed(customer) in names:
-                continue
-            in_block = (names[-1] in _supplier_names(supplier) and bool(BANK_WORD.search(block))
-                        and not NOT_PAYEE.search(block))
+            if _squashed(names[-1]) not in _supplier_names(supplier):
+                if any(_likeness(name, customer) >= max(OWN_NAME, _likeness(name, supplier)) for name in names):
+                    continue
+                other = _shown(names[-1]) or None
+            in_block = bool(supplier and names[-1] and BANK_WORD.search(block)) and not NOT_PAYEE.search(block)
         if not in_block and not BANK_WORD.search(' '.join(texts[max(0, index - 2):index + 3])):
             continue
         # The row after an "Account name" label is a name or the number's own label, which is looked at in its turn.
@@ -282,7 +345,7 @@ def find_payment_account(rows: Iterable[str], supplier: str | None = None, custo
             match = ACCOUNT_DIGITS.search(candidate)
             digits = digits_only(match.group(1)) if match else ''
             if 8 <= len(digits) <= 17:
-                return digits
+                return PrintedAccount(digits, other)
     return None
 
 
@@ -310,6 +373,7 @@ def ocr_rows(service_run_id: str | None, root: Path = ROOT) -> list[str]:
 
 NO_SUPPLIER, NOT_READ, NONE_ON_FILE = 'no_supplier_name', 'no_account_read', 'no_account_on_file'
 NOT_STORED, ONLY_REVERSED = 'account_not_stored', 'account_only_on_a_reversed_bill'
+OTHER_NAME, STORED_IN_OTHER_NAME = 'account_in_another_name', 'account_stored_in_another_name'
 
 
 @dataclass(frozen=True)
@@ -324,7 +388,8 @@ class Comparison:
 def reading(doc: Doc, ctx: Context) -> Reading:
     """The account printed on the document, as an approval stores it."""
     digits = digits_only(ctx.account(doc))
-    return Reading(doc.party_key, digits or None, (doc.payment_account_source or 'none') if digits else 'none')
+    return Reading(doc.party_key, digits or None, (doc.payment_account_source or 'none') if digits else 'none',
+                   other_name=bool(ctx.other_name(doc)))
 
 
 def accounts_on_file(doc: Doc, ctx: Context) -> list[OnFile]:
@@ -338,25 +403,34 @@ def accounts_on_file(doc: Doc, ctx: Context) -> list[OnFile]:
         digits = digits_only(ctx.account(peer)) if peer.approved else ''
         if digits:
             key = account_key(ctx.tenant_id, doc.party_key, digits)
-            if (peer.id, key) not in stored:
+            if not stored & {(peer.id, key), (peer.id, account_key(ctx.tenant_id, doc.party_key, digits, other_name=True))}:
                 found.append(OnFile(peer.id, key, digits[-4:], peer.when, stored=False, reversed=peer.id in ctx.reversed))
     return found
 
 
 def compare_account(doc: Doc, ctx: Context) -> Comparison:
+    """An account in another name is never "same", whatever is on file."""
+    found = _compare_number(doc, ctx)
+    return Comparison(NOT_KNOWN, OTHER_NAME) if found.answer == SAME and ctx.other_name(doc) else found
+
+
+def _compare_number(doc: Doc, ctx: Context) -> Comparison:
     if not doc.party_key:
         return Comparison(NOT_KNOWN, NO_SUPPLIER)
     printed = digits_only(ctx.account(doc))
     if not printed:
         return Comparison(NOT_KNOWN, NOT_READ)
     key, history = account_key(ctx.tenant_id, doc.party_key, printed), accounts_on_file(doc, ctx)
-    this = [item for item in history if item.key == key]
+    in_other_name = account_key(ctx.tenant_id, doc.party_key, printed, other_name=True)
+    this = [item for item in history if item.key in (key, in_other_name)]
     good = [item for item in this if not item.reversed]
     if good:
-        return Comparison(SAME) if any(item.stored for item in good) else Comparison(NOT_KNOWN, NOT_STORED)
+        if any(item.stored and item.key == key for item in good):
+            return Comparison(SAME)
+        return Comparison(NOT_KNOWN, STORED_IN_OTHER_NAME if any(item.stored for item in good) else NOT_STORED)
     # On no bill that stands. Another account on one that does makes this a change, even when a reversed bill had it:
     # that is the next bill after a caught fraud.
-    others = [item for item in history if item.key != key]
+    others = [item for item in history if item not in this]
     standing = [item for item in others if not item.reversed]
     if standing or (others and not this):
         return Comparison(CHANGED, history=tuple(standing or others))
@@ -371,7 +445,9 @@ def account_notice(doc: Doc, ctx: Context) -> dict | None:
     found = compare_account(doc, ctx)
     if found.answer != NOT_KNOWN:
         return None
-    asks = f'This bill asks for payment to an account ending {digits_only(ctx.account(doc))[-4:]}.'
+    asks = f'This bill asks for payment to an account ending {digits_only(ctx.account(doc))[-4:]}'
+    name = ctx.other_name(doc)
+    asks += f' in the name "{name}", which does not match this supplier\'s name.' if name else '.'
     text = {
         NO_SUPPLIER: "The supplier's name was not read on this bill, so its bank account could not be compared with "
                      'earlier bills. Check both before you approve.',
@@ -383,6 +459,10 @@ def account_notice(doc: Doc, ctx: Context) -> dict | None:
                     'record when that bill was approved. Compare the two bills before you approve.',
         ONLY_REVERSED: f"{asks} This supplier's only earlier bills with that account were reversed. Find out why, and "
                        'check the account before you approve.',
+        OTHER_NAME: f'{asks} The number is on record for this supplier, but the name is not theirs as printed. Check it '
+                    'before you approve.',
+        STORED_IN_OTHER_NAME: f"{asks} It is on record only from a bill that gave the account in another name, so it "
+                              'does not count as checked. Check it before you approve.',
     }[found.why or NOT_READ]
     return {'title': 'Bank account not compared', 'text': text}
 
@@ -390,9 +470,10 @@ def account_notice(doc: Doc, ctx: Context) -> dict | None:
 def detect_bank_change(doc: Doc, ctx: Context) -> list[dict]:
     if doc.category != 'accounts_payable':
         return []
-    compared = compare_account(doc, ctx)
+    compared = _compare_number(doc, ctx)  # the name never makes or unmakes a change
     if compared.answer != CHANGED:
         return []
+    name = ctx.other_name(doc)
     printed = ctx.account(doc)
     usual, count = Counter(item.key for item in compared.history).most_common(1)[0]
     latest = max((item for item in compared.history if item.key == usual), key=lambda item: item.when)
@@ -404,7 +485,7 @@ def detect_bank_change(doc: Doc, ctx: Context) -> list[dict]:
                  [ev('Printed on this document', last4(printed)),
                   ev('On approved documents', f'{last4(latest.last4)} ({plural(count, "document")}, '
                                              f'latest {latest.when.isoformat()})', f'documents/{latest.document_id}'),
-                  ev('Read from', source)],
+                  ev('Read from', source), *([ev('Account name on this document', name)] if name else [])],
                  'Call the supplier on a phone number you already have (not one printed on this document) and '
                  'confirm the new account before paying.')]
 
@@ -583,7 +664,7 @@ def load_documents(db, user, *, root: Path = ROOT) -> Context:
         WHERE tenant_id=%s LIMIT 1), 'Asia/Kuala_Lumpur'))::date AS today""", (tenant,)).fetchone()['today']
     return Context(docs=docs, vendor_created=vendors, today=today, tenant_id=str(tenant),
                    on_file=payee_accounts.load(db, tenant, reversed_bills), reversed=reversed_bills,
-                   account_reader=lambda doc: find_payment_account(ocr_rows(run_ids.get(doc.id), root), doc.counterparty,
+                   account_reader=lambda doc: read_payment_account(ocr_rows(run_ids.get(doc.id), root), doc.counterparty,
                                                                    company['name'] if company else None))
 
 
