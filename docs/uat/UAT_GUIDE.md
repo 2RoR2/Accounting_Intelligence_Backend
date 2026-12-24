@@ -121,10 +121,10 @@ running the command needs Jonathan's approval each time (`--allow-remote --datab
 
    The answer shows `"mode": "staff_and_known_suppliers"`, and the change is in the agent log under that admin's name.
 
-   > **To be checked after the change that asks for a fresh authenticator code here is merged.** It is expected that
-   > accepting mail from more senders will need a code from the last five minutes where `FRESH_CODE_REQUIRED` is on
-   > (it is off by default). The admin would first confirm one, with the code from their app (not the one used to
-   > sign in):
+   > **Where `FRESH_CODE_REQUIRED` is on** (it is off by default), accepting mail from more senders needs a code from
+   > the last five minutes. Going back to staff only never does. Without it the change is refused with
+   > `STEP_UP_REQUIRED`. First confirm a code from your authenticator app (not the one you just signed in with), then
+   > run the command above:
    >
    > ```javascript
    > await (await fetch("/api/auth/step-up", { method: "POST", credentials: "include",
@@ -132,7 +132,8 @@ running the command needs Jonathan's approval each time (`--allow-remote --datab
    >   body: JSON.stringify({ code: "<6 digits>" }) })).json()
    > ```
    >
-   > Without it the change would be refused with `STEP_UP_REQUIRED`. This has not been tried.
+   > The other admins of the company are told of the change. Checked through the server's API: the refusal. The change
+   > after confirming a code has not been tried with this kit.
 4. **Email** stays off unless Jonathan decides otherwise: `MAIL_INTAKE` is not set and no mailbox exists. The five
    email scenarios are run by the team on a **local copy**, from files, as
    [scenarios/email.md](scenarios/email.md) describes. Setting up a real mailbox is in
@@ -166,5 +167,6 @@ One command returns one company to its starting state, so a scenario can be run 
 It removes that company's documents, books, agent rows and received email, then loads it again. Change `co3` to the
 company you need. Without `--apply` it only says what it would do.
 
-After a reset, do the set-up again for that company: its **intake mode goes back to staff only** and its lane
-settings are removed. Sign-in accounts and their passwords are kept.
+After a reset the company's **lane settings are removed**, so set again any that a scenario needs. Sign-in accounts,
+passwords, the **intake mode** and the intake address are kept, and so is the audit trail. To return a company to
+staff only, use the command in section 5.

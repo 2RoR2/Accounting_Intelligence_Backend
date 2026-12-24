@@ -36,17 +36,21 @@ over scenarios tried) has no value yet.
 | `co5` is switched to staff and known suppliers; `co2` stays staff only | Recommended default, for the owner to confirm |
 | The test window is 4 to 15 January 2027 in `docs/UAT_PLAN.md`, "proposed, to be confirmed"; times left open | Our estimate. SAIC has not confirmed it |
 | Scenarios that depend on FIXES E or FIXES F1 state the result after the fix and are marked "check again" | Asked for by the coordinator |
-| The fresh authenticator code for changing the intake mode is written up and marked "to be checked after it merges" | It was not tried |
+| The fresh authenticator code for widening the intake mode is written up as merged in FIXES C | The refusal was tried; the change after confirming a code was not |
 | The pack counts bank lines the data cannot match and says so | 22 of 44: the loaded history keeps sales invoices as journals only |
 | Replay compares answers as well as whole proposals | A replayed bill has no page, so two bill checks cannot pass |
 
 ## How it was checked
 
 - `pytest tests/unit/uat tests/unit/docs`: 40 passed. `ruff check scripts/uat tests/unit/uat`: clean.
-  `mypy scripts/uat/replay_pack.py`: clean.
+  `mypy` on the two scripts with `--follow-imports=silent`: clean.
 - The evidence pack was generated from a fresh UAT world on a private local PostgreSQL.
 - Scenarios were run through the API on a loaded copy, not in a browser. Each says so in its **Kit check** line.
 - For D2 the text model was replaced by a stand-in that returns the labelled values. No model was called.
+- Scenarios and the evidence pack were run on `c180a55`. FIXES C merged afterwards and was merged into this branch;
+  on that code the intake refusal, the reset and the Books balance states were run again, not every scenario.
+- One company was reset and compared before and after: documents reloaded, lane setting and received email removed,
+  accounts, password, intake mode and address kept.
 
 ## Not tested
 
@@ -67,4 +71,4 @@ over scenarios tried) has no value yet.
 
 `GET /api/close/<month>/books-balance` on a loaded UAT world, after some of the kit's own postings. Every one of
 `co1`, `co2`, `co3`, `co4`, `co5` and `co10` shows **differs** for payables and for receivables in each of June, July,
-August and September 2026. Debits equal credits in all of them.
+August and September 2026, both before and after FIXES C. Debits equal credits in all of them.
