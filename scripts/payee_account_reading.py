@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FIELD = 'payment_account_number'
+SUPPLIER_LABELS = ('supplier_name', 'provider_name', 'merchant_name')
 
 
 def field_value(node) -> str | None:
@@ -40,8 +41,9 @@ def field_value(node) -> str | None:
     return None
 
 
-def look_up(path: Path, scratch: str) -> tuple[str, str, int]:
-    """Read one file without a model. The account Fraud Shield would use ('' for none), where from, and the rows read."""
+def look_up(path: Path, scratch: str, supplier: str | None) -> tuple[str, str, list[str]]:
+    """Read one file without a model. The account Fraud Shield would use ('' for none), where from, and the rows read.
+    ``supplier`` comes from the label: in use, the text model or a person gives it, and no bill is approved without."""
     from services.extraction.lite.pipeline import execute_lite_extraction
     from services.insights import fraud
 
@@ -50,19 +52,38 @@ def look_up(path: Path, scratch: str) -> tuple[str, str, int]:
     rows = fraud.ocr_rows(result.get('service_run_id'), Path(scratch))
     public = result.get('public_result_path')
     field = fraud.digits_only(field_value(json.loads(Path(public).read_text(encoding='utf-8'))) if public else None)
-    return field or fraud.digits_only(fraud.find_payment_account(rows)), 'field' if field else 'ocr', len(rows)
+    return field or fraud.digits_only(fraud.find_payment_account(rows, supplier)), 'field' if field else 'ocr', rows
+
+
+# How a utility bill may print the customer's own account under a word for a bank. Added to the rows that were read,
+# because no document of the set has such a block.
+OWN_ACCOUNT = (
+    ['Payment details', 'Biller code 5454', 'Account Name', 'Our Company Sdn Bhd', 'Account No.', '220011223344'],
+    ['Pay at Maybank or CIMB', 'Tariff B', 'Account Name: Our Company Sdn Bhd', 'Account No. 220011223344'],
+    ['Bayar di Maybank2u', 'Jumlah', 'Nama Akaun', 'Our Company Sdn Bhd', 'No. Akaun', '220011223344'],
+)
 
 
 def generated(folder: Path, read: bool) -> None:
-    for name in ('invoices.json', 'bills.json'):
-        text = (folder / name).read_text(encoding='utf-8')
-        samples = json.loads(text)['samples']
-        print(f'{name}: {len(samples)} documents, {sum(FIELD in json.dumps(item) for item in samples)} label a payee account')
-    if read:
-        files = sorted(path for path in (folder / 'files').iterdir() if path.is_file())
-        with tempfile.TemporaryDirectory(prefix='payee-account-') as scratch:
-            taken = [path.name for path in files if look_up(path, scratch)[0]]
-        print(f'{len(files)} files read, a number taken as a payee account on {len(taken)}: {taken}')
+    from services.insights.fraud import find_payment_account
+
+    samples = []
+    for name in ('invoices.json', 'bills.json', 'receipts.json'):
+        found = json.loads((folder / name).read_text(encoding='utf-8'))['samples']
+        samples += found
+        print(f'{name}: {len(found)} documents, {sum(FIELD in json.dumps(item) for item in found)} label a payee account')
+    if not read:
+        return
+    taken, own = [], 0
+    with tempfile.TemporaryDirectory(prefix='payee-account-') as scratch:
+        for item in samples:
+            supplier = next((label['value'] for label in item['fields'] if label['field_key'] in SUPPLIER_LABELS), None)
+            number, _how, rows = look_up(folder / item['source']['relative_path'], scratch, supplier)
+            if number:
+                taken.append(item['sample_id'])
+            own += sum(bool(find_payment_account(rows + block, supplier)) for block in OWN_ACCOUNT)
+    print(f'{len(samples)} files read, a number taken as a payee account on {len(taken)}: {taken}')
+    print(f"with a block for the customer's own account added, {own} of {len(samples) * len(OWN_ACCOUNT)} taken")
 
 
 def world(companies: list[str], per_company: int) -> None:
@@ -73,18 +94,19 @@ def world(companies: list[str], per_company: int) -> None:
     total, started = Counter(), time.monotonic()
     with tempfile.TemporaryDirectory(prefix='payee-account-') as scratch:
         for books in chosen:
+            suppliers = {contact.slot: contact.name for contact in books.contacts}
             bills = [doc for doc in books.documents if doc.kind == 'supplier_bill' and doc.pay_to]
             step = max(1, len(bills) // per_company)
             for number, doc in enumerate(bills[::step][:per_company]):
                 extension, data = rendered_file(doc, books, seed=number)
                 path = Path(scratch) / f'{doc.item_id}.{extension}'
                 path.write_bytes(data)
-                read, how, rows = look_up(path, scratch)
+                read, how, rows = look_up(path, scratch, suppliers[doc.contact])
                 truth = fraud.digits_only(doc.pay_to.number)
                 outcome = 'none found' if not read else f'right, from {how}' if read == truth else f'WRONG, from {how}'
                 total[outcome] += 1
                 if not outcome.startswith('right'):
-                    print(f'{doc.item_id}.{extension}: {outcome} ({rows} rows read)')
+                    print(f'{doc.item_id}.{extension}: {outcome} ({len(rows)} rows read)')
     print(f'{" ".join(companies)}: {sum(total.values())} bills that print an account: {dict(total)} '
           f'in {time.monotonic() - started:.0f} s')
 

@@ -16,6 +16,7 @@ import psycopg
 import pytest
 
 from services.agents.actions import documents as actions
+from services.controls import payee_check
 from services.insights import fraud
 from tests.integration import test_document_actions_postgres as ag06
 from tests.integration.test_document_actions_postgres import (
@@ -205,7 +206,10 @@ def test_an_earlier_bill_with_no_stored_account_still_holds_a_change_but_never_a
     approved(company, OLD, 1)
     forget(company)
     assert answer(company, NEW, 2)["accountCheck"] == "changed"
-    assert answer(company, OLD, 3)["accountCheck"] == "not_known"
+    shown = answer(company, OLD, 3)
+    assert shown["accountCheck"] == "not_known"
+    assert "also printed on an earlier approved bill" in shown["notice"]["text"]
+    assert "No bank account is on record" not in shown["notice"]["text"]
 
 
 def forget(books):
@@ -234,16 +238,51 @@ def test_a_withdrawn_approval_does_not_count_and_a_second_approval_does(company)
     assert answer(company, OLD, 5)["accountCheck"] == "changed"
 
 
-def test_a_bill_whose_posting_was_reversed_never_answers_same(company):
-    _connect, _tenant, users, _accounts, request = company
-    supplier(company)
-    document, revision = submitted(company, OLD, 1)
-    posted = decide(company, users["admin"], propose(company, users["accountant"], "document.approve_and_post", {
+def posted(books, number, n):
+    users = books[2]
+    document, revision = submitted(books, number, n)
+    done = decide(books, users["admin"], propose(books, users["accountant"], "document.approve_and_post", {
         "documentId": document, "expectedContentRevision": revision}))
-    assert answer(company, OLD, 2)["accountCheck"] == "same"
-    ok(request("POST", f"/api/ledger/journals/{posted.result['journalId']}/reverse", json={"reason": "wrong account"}), 201)
-    assert answer(company, OLD, 3)["accountCheck"] == "not_known"
-    assert answer(company, NEW, 4)["accountCheck"] == "changed"  # the hold for a person is as it was
+    return document, done.result["journalId"]
+
+
+def reversed_bill(books, number, n):
+    """Approved, posted, and its posting reversed."""
+    document, journal = posted(books, number, n)
+    ok(books[4]("POST", f"/api/ledger/journals/{journal}/reverse", json={"reason": "wrong account"}), 201)
+    return document
+
+
+def test_an_account_only_on_a_reversed_bill_is_not_known_and_the_line_says_so(company):
+    supplier(company)
+    reversed_bill(company, OLD, 1)
+    shown = answer(company, OLD, 2)
+    assert (shown["accountCheck"], shown["checked"], shown["held"]) == ("not_known", False, False)
+    assert "ending 2093" in shown["notice"]["text"] and "reversed" in shown["notice"]["text"]
+    assert "No bank account is on record" not in shown["notice"]["text"]
+    assert answer(company, NEW, 3)["accountCheck"] == "changed"  # the hold for a person is as it was
+
+
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "before_the_fill_in"])
+def test_the_second_bill_after_a_caught_fraud_is_held(company, stored):
+    """Two good bills carry one account and a reversed one another: a new bill with that other account is changed."""
+    supplier(company)
+    approved(company, OLD, 1)
+    posted(company, OLD, 2)
+    with company[0]() as db:  # the false bill came in while the hold was off
+        payee_check.set_hold(db, company[2]["admin"], False, "synthetic: hold off")
+    reversed_bill(company, NEW, 3)
+    with company[0]() as db:
+        payee_check.set_hold(db, company[2]["admin"], True, "synthetic: hold on")
+    if not stored:
+        forget(company)
+    document, revision = submitted(company, NEW, 4)
+    shown = hold_of(company, document)
+    assert (shown["accountCheck"], shown["accountChanged"], shown["held"], shown["notice"]) == \
+        ("changed", True, True, None)
+    assert "2093" in shown["flag"]["message"] and "last 2 approved documents" in shown["flag"]["message"]
+    coded(approve(company, document, revision), 409, "PAYEE_ACCOUNT_HELD")
+    assert answer(company, OLD, 5)["accountCheck"] == ("same" if stored else "not_known")
 
 
 def test_a_bill_set_aside_does_not_count(company):

@@ -5,7 +5,7 @@ Fraud Shield compares a new bill with these rows, so the comparison no longer ne
 a restart of the hosted server may lose. The full number is never stored.
 
 Which row counts: the newest of a document, and only while the document is approved and not set aside. A bill whose
-posting was reversed keeps its row but cannot vouch for an account (``vouches``): it never makes a later bill "same".
+posting was reversed keeps its row, but it never makes a later bill "same" and never excuses a different account.
 """
 from __future__ import annotations
 
@@ -33,12 +33,14 @@ class Reading:
 
 @dataclass(frozen=True)
 class OnFile:
-    """The account of one approved bill. ``vouches``: it can make a later bill's account "same"."""
+    """The account of one approved bill. ``stored``: at its approval or by the fill-in, not only readable today.
+    ``reversed``: its posting was reversed. Only a stored one that stands can make a later bill's account "same"."""
     document_id: str
     key: str
     last4: str
     when: date
-    vouches: bool
+    stored: bool = True
+    reversed: bool = False
 
 
 def supplier_key(name: str | None) -> str:
@@ -60,18 +62,21 @@ def store(db, user: Mapping | None, document_id, content_revision: int, reading:
                 digits[-LAST:] if digits else None, reading.source if digits else NONE, user["id"] if user else None))
 
 
-def load(db, tenant_id) -> dict[str, list[OnFile]]:
-    """The accounts on file for one company, by supplier key."""
+def reversed_bills(db, tenant_id) -> frozenset[str]:
+    """The company's documents that were posted and whose every posting was reversed."""
+    return frozenset(str(row["source_id"]) for row in db.execute("""
+        SELECT j.source_id FROM journal_headers j
+        LEFT JOIN journal_headers b ON b.tenant_id=j.tenant_id AND b.reversed_journal_id=j.id
+        WHERE j.tenant_id=%s AND j.source_type='document' AND j.source_id IS NOT NULL
+        GROUP BY j.source_id HAVING bool_and(b.id IS NOT NULL)""", (tenant_id,)).fetchall())
+
+
+def load(db, tenant_id, reversed_ids: frozenset[str] = frozenset()) -> dict[str, list[OnFile]]:
+    """The accounts on file for one company, by supplier key. ``reversed_ids``: its ``reversed_bills``."""
     found: dict[str, list[OnFile]] = {}
     for row in db.execute("""
             SELECT a.document_id, a.supplier_key, a.account_key, a.account_last4,
-                COALESCE(r.invoice_date, d.uploaded_at::date) AS on_date,
-                EXISTS (SELECT 1 FROM journal_headers j WHERE j.tenant_id=d.tenant_id AND j.source_type='document'
-                    AND j.source_id=d.id AND EXISTS (SELECT 1 FROM journal_headers b WHERE b.tenant_id=j.tenant_id
-                        AND b.reversed_journal_id=j.id)) AS reversed,
-                EXISTS (SELECT 1 FROM journal_headers j WHERE j.tenant_id=d.tenant_id AND j.source_type='document'
-                    AND j.source_id=d.id AND NOT EXISTS (SELECT 1 FROM journal_headers b WHERE b.tenant_id=j.tenant_id
-                        AND b.reversed_journal_id=j.id)) AS standing
+                COALESCE(r.invoice_date, d.uploaded_at::date) AS on_date
             FROM (SELECT DISTINCT ON (document_id) * FROM payee_accounts WHERE tenant_id=%(tenant)s
                 ORDER BY document_id, seq DESC) a
             JOIN documents d ON d.id=a.document_id AND d.tenant_id=a.tenant_id AND d.excluded_at IS NULL
@@ -82,5 +87,5 @@ def load(db, tenant_id) -> dict[str, list[OnFile]]:
                 OR r.id IS NOT NULL)""", {"tenant": tenant_id}).fetchall():
         found.setdefault(row["supplier_key"], []).append(OnFile(
             str(row["document_id"]), row["account_key"], row["account_last4"], row["on_date"],
-            vouches=row["standing"] or not row["reversed"]))
+            reversed=str(row["document_id"]) in reversed_ids))
     return found

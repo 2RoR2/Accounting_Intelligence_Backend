@@ -59,6 +59,7 @@ def workspace():
               -- FIXES-18E: an approval stores the bill's bank account and reads those of earlier bills.
               CREATE TABLE payee_accounts(seq bigint GENERATED ALWAYS AS IDENTITY,tenant_id uuid,document_id uuid,content_revision int,supplier_key text,account_key text,account_last4 text,source text,recorded_by uuid);
               CREATE TABLE journal_headers(id uuid,tenant_id uuid,source_type text,source_id uuid,reversed_journal_id uuid);
+              CREATE TABLE tenants(id uuid,name text);
               ALTER TABLE standardised_records ADD COLUMN record_code text, ADD COLUMN revision_number int DEFAULT 1;
             ''')
             db.execute("INSERT INTO documents VALUES (%s,%s,%s,NULL,'receipt','accounts_payable','extracted',3,1,'PUBLIC-TEST',now())", (document,tenant,accountant))

@@ -37,14 +37,17 @@ nothing.
 | Its approval is withdrawn | It stops counting; the row stays as a record |
 | It is corrected and approved again | A new row; the older one no longer counts |
 | It is set aside | It stops counting |
-| Its posting is reversed | It can still show that an account *changed*, but it never makes a later bill "same" |
+| Its posting is reversed | It never makes a later bill "same". Its account is "changed" when another account stands on a good bill |
 
 ## 3. Three answers
 
 - **Changed** keeps its finding, hold and call-back rule. It now also works when the earlier bills' OCR files are gone,
   because it compares with the stored keys. An earlier bill with no row still counts here if its account can be read.
-- **Same** needs a stored row. An account that is only readable today gives "not known" until the fill-in has run.
-- **Not known** is everything else: no account read, none on record, a first bill, or no supplier name read.
+  **An account that is only on a reversed bill is changed, and held, when a bill that stands has another one:** that is
+  the next bill after a caught fraud.
+- **Same** needs a stored row of a bill that was not reversed. An account that is only readable today gives "not known" until the fill-in has run.
+- **Not known** is everything else: no account read, none on record, a first bill, an account that is only on reversed
+  bills when no other account stands, or no supplier name read.
 
 `GET /api/agents/payee/documents/{id}` (`payee_check.document_state`) gains `accountCheck` (`same`, `changed`, `not_known`) and
 `notice`. **`checked` is now false whenever nothing was compared.** `held` follows the old rule: a changed account, or a
@@ -60,9 +63,12 @@ approving past a flag, and `no_flags` would then stop `bill.prepare` for every s
 |---|---|
 | No account read | No bank account was read on this bill, so it could not be compared with this supplier's earlier bills. Look for it on the page before you approve. |
 | None on record | This bill asks for payment to an account ending 4417. No bank account is on record from this supplier's approved bills, so there is nothing to compare it with. Check it before you approve. |
+| Only on reversed bills | This bill asks for payment to an account ending 4417. This supplier's only earlier bills with that account were reversed. Find out why, and check the account before you approve. |
+| Readable on an earlier bill, but not stored | This bill asks for payment to an account ending 4417. It is also printed on an earlier approved bill of this supplier, but it was not put on record when that bill was approved. Compare the two bills before you approve. |
 | No supplier name read | The supplier's name was not read on this bill, so its bank account could not be compared with earlier bills. Check both before you approve. |
 
-The coordinator approved the wording and the `notes` list. **The frontend does not show the line yet**; it is planned in
+The coordinator approved the title, the three texts for no account read, none on record and no supplier name, and the
+`notes` list. The two texts about earlier bills are new since the review, for the coordinator to confirm. **The frontend does not show the line yet**; it is planned in
 FIXES F2.
 
 ## 5. For the agents
@@ -82,36 +88,47 @@ the bill to a person. The other lanes:
 ## 6. The search for the account, and how often it finds none
 
 **The change.** The bank's name had to stand within two rows of the account's label. With one cell to a row, "Account
-name" and the name itself push it further up. Now, when an "Account name" row stands within three rows above the label,
-the bank may stand up to two rows above *that* row. In such a block a scan may also put the number one row above its
-label. `NOT_PAYEE` is unchanged, and one customer, contract, member, policy or meter row inside the block switches the
-wider search off.
+name" and the name itself push it further up. Now, when an "Account name" row stands within three rows above the label:
 
-**The measure.** Without a model; the same OCR rows were given to the old and the new search.
+- **the name is the supplier's:** the bank may stand up to two rows above the "Account name" row, and a scan may put the
+  number one row above its label. The name must be the supplier's full name as Fraud Shield compares names, wrapped or
+  with its spaces lost, or the same without the company form at its end ("Trading", "Sdn Bhd"), which the synthetic
+  bills cut off. No supplier name, or any other name, means the wider search is not used;
+- **the name is our own company's:** the account is the customer's. It is never taken, however near a bank is named;
+- **any other name:** the old rule, two rows, as on `features`.
+
+An "Account name" row is no longer taken for the number's label itself. `NOT_PAYEE` is unchanged.
+
+The first version of this pull request (`4208f19`) did not look at the name. It took a utility customer's own account
+in three layouts the coordinator tried; `features` takes it in one of them. Such a number never changes, so the check
+would have answered "same" and an agent could have posted the bill.
+
+**The measure.** Without a model. The old and the new search were given the same OCR rows.
 
 | Documents | | Right | None found | Wrong |
 |---|---|---|---|---|
 | Hold-out: 40 bills of world companies co7 to co10 | `features` | 1 | **39** | 0 |
-| | This change | 35 | **5** | 0 |
-| All 22 bills of the UAT upload set | `features` | 0 | **22** | 0 |
-| | This change | 22 | **0** | 0 |
-| Generated hold-out set: 60 documents that label no payee account | both | - | 60 | **0 numbers taken** |
+| | This change | 30 | **10** | 0 |
+| All 22 bills of the UAT upload set (used for the design) | `features` | 0 | **22** | 0 |
+| | This change | 18 | **4** | 0 |
+| Generated hold-out set: 60 documents that label no payee account | `features` | - | 60 | 0 taken |
+| | This change | - | 60 | **0 taken** |
+| The same 60, each with 3 constructed blocks for the customer's own account | `features` | - | 120 | 60 taken |
+| | This change | - | 180 | **0 taken** |
 
-
-- The generated hold-out set shows wrong numbers only: none of its 42 invoices and bills labels a payee account, but all
-  42 print an account label with the customer's own number. Its other 18 documents are receipts.
-- The 40 bills are 10 spread over each company's year, of 215, drawn with their scan finish. Their rows were not looked
-  at. The change was made from the two staged bills, `co5-bill-0024` and one bill of co6, so **the UAT row is not a
-  hold-out number**.
-- The digits are in the reader's rows on all 40, so the five misses are also lost by the search. Each costs a person's
-  look. They were left alone, so that the number stays a hold-out number.
+- **The supplier's name came from the label.** In use the text model or a person gives it, and no bill is approved
+  without it. A name that is read wrongly makes the account "not found", so the live share can be lower than this.
+- The generated set shows wrong numbers only: none of its documents labels a payee account, and its 42 invoices and
+  bills all print an account label with the customer's own number. None has the layout of the fault, so the three blocks
+  were added to the rows that were read. They are constructed, not printed documents.
+- The 40 bills are 10 spread over each company's year, of 215, drawn with their scan finish. The rows of the ones that
+  were missed were not looked at, so that the number stays a hold-out number. Each miss costs a person's look.
+- The 4 UAT misses are scans whose account name was read with errors, or in the wrong order.
 - These are synthetic layouts from one generator. This says nothing about real suppliers' bills.
-- **A risk that stays:** a bill that prints the *customer's* account name and number right under a bank's name, with no
-  word such as "customer" or "your account", looks the same as a payment block. Its number would be taken.
 
-The commands:
+The commands (each takes some minutes):
 
-    python scripts/payee_account_reading.py --generated ai/synthetic/output/holdout --read    # about 9 minutes
+    python scripts/payee_account_reading.py --generated ai/synthetic/output/holdout --read
     python scripts/payee_account_reading.py --companies co7 co8 co9 co10 --per-company 10
 
 ## 7. Earlier bills and the demo companies
@@ -130,13 +147,13 @@ this only when they are next reset.
 ## 8. Tests
 
 - `tests/integration/test_payee_accounts_postgres.py`: storing on every path and in one transaction, the three answers,
-  lost OCR files, which row counts, another company, append-only, the migration twice, the fill-in.
+  lost OCR files, which row counts, the second bill after a caught fraud, another company, append-only, the migration twice, the fill-in.
 - `tests/integration/test_payee_accounts_world_postgres.py`: the two staged bills. The printed number is given as a field;
   that the reader finds it on the two files of the upload set was checked by hand.
 - `tests/integration/test_agent_bill_known_supplier_postgres.py`: an unread account, and a supplier with none stored,
   go to a person. Both were posted by the agents on `features`.
-- `tests/unit/test_fraud_shield.py`: the account's name between the bank and the number, a number above its
-  label, and the customer's own number refused in both layouts.
+- `tests/unit/test_fraud_shield.py`: the supplier's name between the bank and the number, a number above its label, the
+  three customer layouts of the review, our own name right under a bank, and which shortened names count.
 
 ## 9. Left open
 
@@ -144,6 +161,9 @@ this only when they are next reset.
   not matched to the right supplier. If the misread name happens to be another known supplier, its account is compared
   with that supplier's and is "changed".
 - **Frontend:** show `notes` (or `notice`) on the review screen (FIXES F2).
-- **The five misses** of section 6.
+- **The ten misses** of section 6.
+- **A stranger's name as the account's name**, with the bank further than two rows away, gives "not found": a person sees
+  "No bank account was read", and the bill is not held. It was not found on `features` either. With the bank within two
+  rows the number is taken and held as "changed". A line that says "the account is in another name" would be better.
 - A person who approves a bill with a wrong account teaches it as "same". The hold covers a change; the line covers the
   first bill. Nothing here checks an account with the bank.
