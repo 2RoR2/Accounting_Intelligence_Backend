@@ -71,14 +71,16 @@ The rule agreed with the coordinator:
 - **Off, shadow, stops and changed figures always save.** A lane whose figure was changed is out of use (`unconfirmed`)
   until it is confirmed again, which needs the evidence again.
 - **A new count** starts when a lane goes from off to shadow. After a disagreement it needs a note. The old number stays
-  in the log, the report, the lane's entry and the view. Going from live to shadow keeps the count. *This way of
-  restarting is a default for Jonathan to confirm.*
+  in the log, the report, the lane's entry and the view. Going from live to shadow keeps the count. Jonathan confirmed
+  this on 24 December 2026: after a disagreement a lane goes off, then to shadow, and its count starts from zero with a
+  note.
 - **Locks.** The evidence is read under the policy lock and the nightly job's own lock (`agent_outcomes:`, now in
   `LOCK_ORDER`), so a disagreement being recorded is waited for and then seen. A person's undo that commits after the
   check is not waited for: the lane is live, and the undo then shows as a disagreement in the view.
 
 Limits: a disagreement about work from before a restart does not count in the new count. A disagreement found while a
-lane is live does not switch it off; it shows in the view and refuses the next confirmation.
+lane is live does not switch it off; it shows in the view and refuses the next confirmation. A live lane pauses itself
+after two reversals in 30 days (AG-17), not after one; Jonathan confirmed this on 24 December 2026 too.
 
 Tests about other things that need a live lane use `tests/integration/lane_evidence.py` (`proven()`), which answers the
 check for them. `evaluation/agents/bank_match_replay.py` does the same in its throwaway local database, because it makes

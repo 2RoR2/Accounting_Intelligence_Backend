@@ -2,7 +2,9 @@
 
 What to do when something goes wrong with the hosted system, and the routine checks that make the bad days
 shorter: backups, the weekly copy and the restore drill. OPS-03 (`docs/specs/OPS-03.md`). Deploying is in
-[DEPLOY_UAT.md](DEPLOY_UAT.md); this page points there rather than repeating it.
+[DEPLOY_UAT.md](DEPLOY_UAT.md); this page points there rather than repeating it. The staging server, its container
+stack and its backups are in [DEPLOY_STAGING.md](DEPLOY_STAGING.md) ([OPS-01](specs/OPS-01-staging.md),
+[OPS-05](specs/OPS-05.md)).
 
 The hosted system holds synthetic data only (`docs/adr/0005-synthetic-data-only.md`). Every procedure here is
 still followed as if it did not: the habits are the point.

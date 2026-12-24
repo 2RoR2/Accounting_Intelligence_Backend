@@ -203,7 +203,7 @@ class OcrDocumentTests(unittest.TestCase):
         self.assertFalse(result['accounting_approval_performed'])
 
     def test_pure_mapping_has_no_database_or_network_writes(self):
-        with patch('psycopg.connect',side_effect=AssertionError('DB forbidden')), patch('socket.socket.connect',side_effect=AssertionError('Network forbidden')):
+        with patch('psycopg.connect',side_effect=AssertionError('DB forbidden')), patch('psycopg.Connection.connect',side_effect=AssertionError('DB forbidden')), patch('socket.socket.connect',side_effect=AssertionError('Network forbidden')):
             result=run()
         self.assertEqual(result['document_type']['value'],'invoice')
 

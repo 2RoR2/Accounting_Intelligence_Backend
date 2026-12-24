@@ -4,3 +4,6 @@ demo_upload/**/*.pdf binary
 deploy/**/*.sh text eol=lf
 scripts/ops/*.sh text eol=lf
 tests/acceptance/staging_stack/*.sh text eol=lf
+# Their bytes are hashed and compared, so they are the same on every computer (FIXES-18C).
+ai/manifests/** text eol=lf
+ai/annotations/** text eol=lf

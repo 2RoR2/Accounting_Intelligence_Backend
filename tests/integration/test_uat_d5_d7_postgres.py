@@ -336,7 +336,7 @@ def test_supplier_suggestions_drop_unscoped_saved_matches(company):
 
 
 def insert_record(db, users, *, day=DAY, category="accounts_payable", total="100.00", amount_due=None,
-                  reference=None, vendor_id=None, supplier_name="Supplier"):
+                  reference=None, vendor_id=None, supplier_name="Supplier", buyer_name=None):
     user = users["accountant"]
     tenant = user["tenant_id"]
     kind = "bill" if category == "accounts_payable" else "invoice"
@@ -346,10 +346,10 @@ def insert_record(db, users, *, day=DAY, category="accounts_payable", total="100
     db.execute("""INSERT INTO review_decisions(submission_id,document_id,tenant_id,reviewed_by,decision,approved_content_revision)
         VALUES (%s,%s,%s,%s,'approved',1)""", (submission, document, tenant, users["admin"]["id"]))
     return str(db.execute("""INSERT INTO standardised_records(document_id,tenant_id,category,supplier_name,reference_number,
-        invoice_date,total_amount,amount_due,tax_amount,currency,validation_status,snapshot,vendor_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,'MYR','passed','{}',%s) RETURNING id""",
+        invoice_date,total_amount,amount_due,tax_amount,currency,validation_status,snapshot,vendor_id,buyer_name)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,'MYR','passed','{}',%s,%s) RETURNING id""",
         (document, tenant, category, supplier_name, reference or uuid4().hex, day, total, amount_due,
-         vendor_id)).fetchone()["id"])
+         vendor_id, buyer_name)).fetchone()["id"])
 
 
 def journal(connect, journal_id):

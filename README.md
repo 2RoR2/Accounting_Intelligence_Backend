@@ -87,6 +87,7 @@ AccordAI is a proof of concept built for user acceptance testing, not a producti
 | Topic | Document |
 |---|---|
 | Developer guide (architecture, extraction flow, validation rules, APIs) | [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) |
+| Staging server: the container stack and its restore drill | [`docs/DEPLOY_STAGING.md`](docs/DEPLOY_STAGING.md), specs [OPS-01](docs/specs/OPS-01-staging.md) and [OPS-05](docs/specs/OPS-05.md) |
 | Hosted deployment and CI | [`docs/DEPLOY_UAT.md`](docs/DEPLOY_UAT.md), [`docs/CI_CD.md`](docs/CI_CD.md) |
 | Accuracy, load and assistant evaluation | [`docs/ACCURACY_LOG.md`](docs/ACCURACY_LOG.md), [`docs/LOAD_TEST_2DEC.md`](docs/LOAD_TEST_2DEC.md), [`docs/ASSISTANT_EVAL.md`](docs/ASSISTANT_EVAL.md) |
 | Security | [`docs/AI_SECURITY.md`](docs/AI_SECURITY.md), [`docs/SECURITY_TEST_RESULTS.md`](docs/SECURITY_TEST_RESULTS.md) |

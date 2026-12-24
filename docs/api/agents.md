@@ -163,7 +163,8 @@ What the checks and modes mean is in [docs/MAIL_INTAKE.md](../MAIL_INTAKE.md).
 |---|---|---|---|
 | `GET /api/agents/intake` | local admin, accountant | | `on`, `address` (`null` until the mailbox is set up), `mode`, `waiting` (`stopped`, `failed`: messages passed over for now) |
 | `POST /api/agents/intake/code` | local admin | | Replace the address's code; the old address stops working. Answers the new view |
-| `PUT /api/agents/intake/mode` | local admin | `{"mode": "staff_only" \| "staff_and_known_suppliers"}` | Who may send documents. Answers the new view |
+| `POST /api/agents/intake/retry` | local admin | | Have the messages that failed five times tried once more, on the next hourly run. Answers the new view and `retrying`, how many. A second call before that run gives 0. Written to the audit log |
+| `PUT /api/agents/intake/mode` | local admin | `{"mode": "staff_only" \| "staff_and_known_suppliers"}` | Who may send documents. Accepting more senders needs a fresh authenticator code while `FRESH_CODE_REQUIRED` is on (`403 STEP_UP_REQUIRED` without one); narrowing never does. When the mode changes, the company's other active local admins get a notification in the app. Answers the new view |
 | `GET /api/agents/intake/messages?limit=50` | local admin, accountant | | The company's latest messages (`limit` 1 to 200): sender, subject, outcome, reason, attachments and `proposalId`. `bodyText` is plain text, and only on a message still held |
 
 A held message is released or rejected through its proposal, as any other (above). A message held as

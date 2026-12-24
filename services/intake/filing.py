@@ -17,7 +17,8 @@ The body is stored as shortened plain text for the person who reviews a held mes
 and never written to the agent log; neither are the sender's address, the subject or the file names.
 
 Each company's messages are read under one advisory lock (``pg_advisory_xact_lock``), so the caps and the repeat check
-see every earlier message of that company.
+see every earlier message of that company. The company's agent log lock comes before it (``receive``, and an approval
+that runs ``release``), so the two never wait for each other.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
+from psycopg import Rollback
 
 from services.intake import checks, enabled
 from services.intake.message import ParsedMessage
@@ -167,6 +169,24 @@ def replace_code(db, person: Mapping) -> str:
     return code
 
 
+def retry_failed(db, person: Mapping) -> int:
+    """Have the company's messages that failed too often tried once more, on the mailbox's next run (FIXES-18C).
+
+    Each gets one try, not a new set of them: its count goes to one below the limit, and a second request before that
+    run finds nothing at the limit. The run handles it as any other message, under the mailbox's claim, so it is still
+    filed once at most. Returns how many; the audit row holds that number and nothing of the messages."""
+    from services.agents.jobs.mail_intake import MAX_FAILURES
+
+    tenant_id = str(person["tenant_id"])
+    count = db.execute("UPDATE mail_deferred SET attempts=%s, updated_at=now() WHERE tenant_id=%s AND attempts >= %s",
+                       (MAX_FAILURES - 1, tenant_id, MAX_FAILURES)).rowcount
+    db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+        VALUES (%s,%s,%s,%s,'intake.retry_requested','mail_deferred',%s)""",
+               (tenant_id, person["id"], person.get("name") or "Workspace user", person["role"],
+                json.dumps({"messages": count})))
+    return count
+
+
 # ------------------------------------------------------------------------------------------------ recording
 
 def _insert_message(db, tenant_id, message: ParsedMessage, decision: checks.Decision, *, source: str,
@@ -220,6 +240,36 @@ def _owner(db, tenant_id, sender: dict | None) -> dict:
 
 # ------------------------------------------------------------------------------------------------ receiving
 
+def _check_locked(db, named: Mapping, tag: str | None, message: ParsedMessage, limits: checks.Limits, address: str,
+                  unread: bool) -> tuple[dict | None, checks.Decision | None]:
+    """The company the tag names and the checks' decision, with the company's lock held until the transaction ends.
+
+    A held message is also proposed in the company's agent log, whose lock comes first: an approval holds the log and
+    then takes the company's lock (``release``). Whether a message is held is known only once it is checked, so it is
+    checked under the company's lock, and when it is held that lock is given back (the savepoint is rolled back), both
+    are taken in order and it is checked again. A trusted message never waits for the agents, nor they for its files."""
+    from services.agents import ledger
+
+    def look() -> tuple[dict | None, checks.Decision | None]:
+        _lock_company(db, named["tenant_id"])
+        row = find_company(db, tag)   # again under the lock: a code replaced meanwhile names no company (MAIL-03)
+        if row is None:
+            return None, None
+        settle(db, str(row["tenant_id"]))
+        decision = checks.check(message, company_facts(db, row, message), limits, intake_address=address)
+        if unread:
+            decision = checks.Decision("held", "message_too_large", decision.mode, decision.sender_kind)
+        return row, decision
+
+    with db.transaction() as looking:
+        row, decision = look()
+        if decision is None or decision.outcome != "held":
+            return row, decision
+        raise Rollback(looking)
+    ledger.lock(db, named["tenant_id"])
+    return look()
+
+
 def receive(db, message: ParsedMessage, *, source: str = "folder", limits: checks.Limits | None = None,
             address: str | None = None, unread: bool = False) -> Received:
     """Check one message and record it, in the caller's transaction. The caller commits, then dispatches
@@ -231,18 +281,12 @@ def receive(db, message: ParsedMessage, *, source: str = "folder", limits: check
     limits = limits or checks.limits_from_env()
     address = address or intake_address()
     tag = checks.plus_tag(message.recipients, address)
-    row = find_company(db, tag)
-    if row is not None:
-        _lock_company(db, row["tenant_id"])
-        row = find_company(db, tag)   # again under the lock: a code replaced meanwhile names no company (MAIL-03)
-    if row is None:
+    named = find_company(db, tag)
+    row, decision = _check_locked(db, named, tag, message, limits, address, unread) if named else (None, None)
+    if row is None or decision is None:
         decision = checks.check(message, None, limits, intake_address=address)
         return Received(_insert_message(db, None, message, decision, source=source, sender=None), decision)
     tenant_id = str(row["tenant_id"])
-    settle(db, tenant_id)
-    decision = checks.check(message, company_facts(db, row, message), limits, intake_address=address)
-    if unread:
-        decision = checks.Decision("held", "message_too_large", decision.mode, decision.sender_kind)
     sender = sender_user(db, tenant_id, message.from_address) if decision.sender_kind == "staff" else None
     by_position = {a.position: a for a in message.attachments}
     result = Received(None, decision, tenant_id)
@@ -410,10 +454,11 @@ def settle(db, tenant_id) -> int:
 
 # ------------------------------------------------------------------------------------------------ a person's own action
 
-def act(db, person: Mapping, name: str, arguments: Mapping) -> dict:
+def act(db, person: Mapping, name: str, arguments: Mapping, *, fresh_code=None) -> dict:
     """A person's own intake action (``intake.set_mode``, ``intake.reject``), done at once and written to the agent
     log under their name: the action, with the person as its actor, and its ``executed`` event, in one transaction.
-    It is not a proposal, so no one else approves it; only the action's roles may take it, in their own company."""
+    It is not a proposal, so no one else approves it; only the action's roles may take it, in their own company.
+    ``fresh_code(why)`` is the route's check of a fresh authenticator code, for ``set_mode``."""
     from pydantic import ValidationError
 
     from services.agents import ledger
@@ -434,9 +479,11 @@ def act(db, person: Mapping, name: str, arguments: Mapping) -> dict:
 
     try:
         with db.transaction():   # a refusal leaves nothing behind, the logged action included
+            # The mode asks for its code before the first write, so it is changed first and logged after.
+            changed = set_mode(db, person, args.mode, fresh_code=fresh_code) if name == "intake.set_mode" else None
             row = ledger.append_action(db, person, action=name, effect_class=action.effect_class, tier="tier3",
                                        subject=subject, arguments=stored, reasons=["taken by a person"])
-            result = action.run(db, person, args)
+            result = changed or action.run(db, person, args)
             ledger.append_event(db, person, action_id=row["id"], event_type="executed",
                                 detail={"result": ledger.mask_arguments(ledger.canonical(result))})
     except RunnerRefusal as exc:
@@ -444,12 +491,36 @@ def act(db, person: Mapping, name: str, arguments: Mapping) -> dict:
     return {**result, "actionId": str(row["id"])}
 
 
-def set_mode(db, actor: Mapping, mode: str) -> dict:
-    """``intake.set_mode``: the company's intake mode, for the actor's own company."""
+MODE_WORDS = {"staff_only": "staff only", "staff_and_known_suppliers": "staff and known suppliers"}
+
+
+def set_mode(db, actor: Mapping, mode: str, *, fresh_code=None) -> dict:
+    """``intake.set_mode``: the company's intake mode, for the actor's own company.
+
+    Accepting a kind of sender that the mode in force does not needs ``fresh_code(why)``, which refuses without a
+    fresh authenticator code. A caller that supplies no check is refused: an approved proposal has none. Narrowing
+    never asks. The mode is read under the company's lock, and the other admins are told only of a real change."""
     if mode not in checks.MODES:
         raise IntakeRefusal(422, "INTAKE_MODE_UNKNOWN", "Unknown intake mode.")
+    from services.agents import ledger
+
     tenant_id = str(actor["tenant_id"])
-    current = ensure_address(db, tenant_id)
-    db.execute("UPDATE intake_addresses SET mode=%s, updated_at=now(), updated_by=%s WHERE tenant_id=%s",
-               (mode, actor["id"], tenant_id))
-    return {"mode": mode, "previousMode": current["mode"]}
+    ledger.lock(db, tenant_id)  # the log's lock before the company's, as in ``receive`` and ``release``
+    _lock_company(db, tenant_id)
+    row = db.execute("SELECT mode FROM intake_addresses WHERE tenant_id=%s", (tenant_id,)).fetchone()
+    before = row["mode"] if row else checks.DEFAULT_MODE
+    if checks.widens(before, mode):
+        if fresh_code is None:
+            raise IntakeRefusal(403, "INTAKE_MODE_CODE_REQUIRED",
+                                "Change this in the email intake settings, with a code from your authenticator app.")
+        fresh_code("intake_mode_widened")
+    ensure_address(db, tenant_id)
+    if mode != before:
+        db.execute("UPDATE intake_addresses SET mode=%s, updated_at=now(), updated_by=%s WHERE tenant_id=%s",
+                   (mode, actor["id"], tenant_id))
+        db.execute("""INSERT INTO notifications (tenant_id, user_id, type, title, message, resource)
+            SELECT tenant_id, id, 'mail_intake', 'Who may send documents by email has changed', %s, NULL FROM users
+            WHERE tenant_id=%s AND role='local_admin' AND status='active' AND id<>%s""",
+                   (f"{actor.get('name') or 'An admin'} changed it from {MODE_WORDS[before]} to {MODE_WORDS[mode]}.",
+                    tenant_id, actor["id"]))
+    return {"mode": mode, "previousMode": before}
