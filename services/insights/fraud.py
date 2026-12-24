@@ -223,25 +223,31 @@ BANK_WORD = re.compile(r'\bbank\b|maybank|\bcimb\b|\brhb\b|hong\s*leong|ambank|a
                        r'standard\s*chartered|\bbsn\b|agrobank|muamalat|beneficiary|payee|pay\s*to|transfer\s*to|'
                        r'payment\s*details', re.IGNORECASE)
 NOT_PAYEE = re.compile(r'customer|your\s+account|contract|pelanggan|akaun\s+anda|member|policy|meter', re.IGNORECASE)
+ONLY_DIGITS = re.compile(r'\d[\d -]*\d')
 ACCOUNT_HOLDER = re.compile(r'(?:nama\s+akaun|account\s+name|a/c\s+name|name\s+of\s+account)', re.IGNORECASE)
 ACCOUNT_DIGITS = re.compile(r'(?<!\d)(\d[\d -]{6,22}\d)(?!\d)')
 
 
 def find_payment_account(rows: Iterable[str]) -> str | None:
     """The payee bank account printed after an "Account / A/C / Acct / Akaun" label, on the same row or the next one,
-    with a bank word within two rows, or up to five rows above when the account's name is printed in between. Returns 8
-    to 17 digits, or None. Rows that name a customer, contract, member,
-    policy or meter account are skipped, so a utility bill's own "Account No." is not taken for the payee's."""
+    with a bank word within two rows. Returns 8 to 17 digits, or None. Rows that name a customer, contract, member,
+    policy or meter account are skipped, so a utility bill's own "Account No." is not taken for the payee's.
+
+    A payment block may print the account's name between the bank and the number. The bank may then stand up to two rows
+    above that name, with no customer row in between, and a tilted scan may put the number one row above its label."""
     texts = [str(row or '') for row in list(rows)[:MAX_OCR_ROWS]]
     for index, text in enumerate(texts):
         label = ACCOUNT_LABEL.search(text)
         if not label or NOT_PAYEE.search(text):
             continue
-        above = 5 if any(ACCOUNT_HOLDER.search(row) for row in texts[max(0, index - 3):index]) else 2
-        if not BANK_WORD.search(' '.join(texts[max(0, index - above):index + 3])):
+        holder = next((row for row in range(index - 1, max(-1, index - 4), -1) if ACCOUNT_HOLDER.search(texts[row])), None)
+        block = texts[max(0, holder - 2):index] if holder is not None else []
+        in_block = bool(BANK_WORD.search(' '.join(block))) and not NOT_PAYEE.search(' '.join(block))
+        if not in_block and not BANK_WORD.search(' '.join(texts[max(0, index - 2):index + 3])):
             continue
         following = texts[index + 1] if index + 1 < len(texts) else ''
-        for candidate in (text[label.end():], '' if NOT_PAYEE.search(following) else following):
+        before = texts[index - 1] if in_block and ONLY_DIGITS.fullmatch(texts[index - 1].strip()) else ''
+        for candidate in (text[label.end():], '' if NOT_PAYEE.search(following) else following, before):
             match = ACCOUNT_DIGITS.search(candidate)
             digits = digits_only(match.group(1)) if match else ''
             if 8 <= len(digits) <= 17:

@@ -205,3 +205,21 @@ def test_a_bank_named_further_up_does_not_make_another_account_number_the_payees
                                        'Account No.', '99027746142']) is None
     assert fraud.find_payment_account(['Bank', 'Bank Contoh Berhad', 'Nama Akaun', 'Kedai Sampel', 'Customer Account No.',
                                        '99027746142']) is None
+
+
+def test_a_scan_may_put_the_number_one_row_above_its_label():
+    # The rows of a tilted scan of a synthetic bill: the number stands a little higher than its label.
+    rows = ['BUTIRAN BAYARAN', 'Bank Rekaan Islam Berhad', 'Bank', 'Nama Akaun', 'Kedai Sampel Trading', '99050004229',
+            'No. Akaun', 'Terima kasih']
+    assert fraud.find_payment_account(rows) == '99050004229'
+    assert fraud.find_payment_account(['Pay at Maybank', '219261870258', 'Account No.:', 'Kedai Sampel']) is None
+
+
+@pytest.mark.parametrize('rows', [
+    ['Bank Contoh Berhad', 'Terima kasih', 'Jalan Sampel', 'Nama Akaun', 'Kedai Sampel', 'No. Akaun', '99027746142'],
+    ['Pay at Maybank', 'Butiran Pelanggan', 'Nama Akaun', 'Kedai Sampel', 'No. Akaun', '220011334455'],
+    ['Pay at any bank', 'Account name', 'Kedai Sampel', 'Your account no.', '220011334455'],
+    ['Pay at any bank', 'Account name', 'Kedai Sampel', 'Contract account no.', '220011334455'],
+])
+def test_an_account_name_does_not_make_the_customers_own_number_the_payees(rows):
+    assert fraud.find_payment_account(rows) is None
