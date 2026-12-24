@@ -133,7 +133,7 @@ def load(db, tenant_id, lines: Sequence[Mapping], all_open: Sequence[Mapping] | 
     of the company (for "one line for the record"); it defaults to ``lines``."""
     inbox = _inbox()
     everyone = lines if all_open is None else all_open
-    by_amount = inbox.bank_records_by_amount(db, tenant_id)
+    by_amount = inbox.bank_records_by_amount(db, tenant_id, reversed_too=True)
     wanted = {inbox.bank_amount_key(line) for line in lines}
     return Book(tenant_id=tenant_id, by_amount=by_amount,
                 not_payable=payable.not_payable(db, tenant_id, [record["id"] for key in wanted

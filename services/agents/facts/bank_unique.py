@@ -249,7 +249,7 @@ class View:
     def open_records(self) -> Mapping[tuple, list]:
         """Approved invoices and bills with money still owed, by (amount, currency, direction)."""
         from services.insights.inbox import bank_records_by_amount
-        return bank_records_by_amount(self.db, self.tenant_id)
+        return bank_records_by_amount(self.db, self.tenant_id, reversed_too=True)
 
     @cached_property
     def waiting(self) -> list[dict]:

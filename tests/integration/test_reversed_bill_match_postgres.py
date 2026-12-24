@@ -1,5 +1,6 @@
 """FIXES-17A1 item 2: a bill whose journal was reversed is not offered as a match, and no lane confirms one, until the
-bill is posted again. One rule (``services/bank/payable.py``) for people's screens and for the lanes' facts.
+bill is posted again. One rule (``services/bank/payable.py``) for people's screens and for the lanes' facts. A sales
+invoice and the money that comes in for it follow the same rule, so every test runs in both directions.
 
 Runs against a disposable loopback PostgreSQL database (TEST_DATABASE_URL), with the D5-D7 fixtures. Synthetic data.
 """
@@ -13,12 +14,12 @@ from services.agents.principals import ensure_agent_users
 from services.insights import inbox
 from tests.integration.test_agent_bank_match_postgres import (  # noqa: F401  (agents_on is a pytest fixture)
     _import,
-    _line,
     _rows,
     _switch_on,
     agents_on,
 )
 from tests.integration.test_agent_bank_match_unique_postgres import journal, reverse
+from tests.integration.test_bank_shadow_postgres import _line
 from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest fixtures)
     BANK,
     company,
@@ -31,16 +32,19 @@ pytestmark = pytest.mark.runtime_defaults
 NUMBER = "INV-7001"
 
 
-@pytest.fixture
-def world(company):
-    """One line that prints the number of the one bill of its amount: an exact match."""
-    connect, tenant, users, accounts, request = company
+@pytest.fixture(params=["accounts_payable", "accounts_receivable"], ids=["bill", "sales invoice"])
+def world(company, request):
+    """One line that prints the number of the one bill (or sales invoice) of its amount: an exact match."""
+    category, direction = request.param, "money_out" if request.param == "accounts_payable" else "money_in"
+    connect, tenant, users, accounts, call = company
     with connect() as db:
         ensure_agent_users(db, tenant)
-        record = insert_record(db, users, total="500.00", reference=NUMBER, supplier_name="Alpha Timber")
+        record = insert_record(db, users, total="500.00", reference=NUMBER, supplier_name="Alpha Timber",
+                               category=category)
         batch = _import(db, tenant, users["admin"])
-        line = _line(db, tenant, batch, 1, "500.00", "IBG PAYMENT ALPHA TIMBER", NUMBER)
-    return SimpleNamespace(connect=connect, tenant=tenant, users=users, accounts=accounts, request=request,
+        line = _line(db, tenant, batch, 1, "500.00", "IBG PAYMENT ALPHA TIMBER", reference=NUMBER,
+                     direction=direction)
+    return SimpleNamespace(connect=connect, tenant=tenant, users=users, accounts=accounts, request=call, category=category,
                            record=record, line=line, company=company)
 
 
@@ -75,6 +79,10 @@ def test_a_reversed_bill_is_offered_only_when_it_is_posted_again(world, stored):
     assert offered(world) == EVERYWHERE
 
 
+def test_a_record_approved_but_never_posted_is_offered(world):
+    assert offered(world) == EVERYWHERE
+
+
 def test_the_reference_lane_does_not_confirm_a_reversed_bill(world, agents_on):
     posted = journal(world, world.record)
     ok(world.request("GET", f"{BANK}/{world.line}"))  # the rules' candidate is stored while the bill stands
@@ -96,7 +104,8 @@ def test_the_reference_lane_confirms_a_bill_posted_again(world, agents_on):
 def test_a_reversed_bill_of_the_same_amount_still_stops_the_lane(world, agents_on):
     """Not a match, but still a second explanation of the payment: a person decides."""
     with world.connect() as db:
-        other = insert_record(db, world.users, total="500.00", reference="ZZ-1", supplier_name="Beta")
+        other = insert_record(db, world.users, total="500.00", reference="ZZ-1", supplier_name="Beta",
+                              category=world.category)
     reverse(world, journal(world, other))
     ok(world.request("GET", f"{BANK}/{world.line}"))
     _switch_on(world.company)

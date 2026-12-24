@@ -340,16 +340,21 @@ def bank_amount_key(line: dict) -> tuple:
     return abs(line['signed_amount_decimal'] or Decimal(0)), (line['currency'] or '').strip(), line['direction']
 
 
-def bank_records_by_amount(db, tenant) -> dict[tuple, list[dict]]:
+def bank_records_by_amount(db, tenant, *, reversed_too: bool = False) -> dict[tuple, list[dict]]:
     """Approved invoices and bills with money still owed, by (outstanding amount, currency, direction). Read only;
-    the Bank agent's shadow proposals use the same records (services/agents/facts/bank.py, AG-11)."""
+    the Bank agent's shadow proposals use the same records (services/agents/facts/bank.py, AG-11).
+
+    A record whose journal was reversed and not posted again is left out (``services/bank/payable.py``, FIXES-17A1). The
+    match lanes ask for it with ``reversed_too``: they never match it, but it is still a second explanation of a payment."""
+    from services.bank.payable import record_payable
+    payable = '' if reversed_too else f"AND {record_payable('r')}"
     records = db.execute(f"""SELECT r.id, r.document_id, r.category, r.invoice_number, r.reference_number, r.invoice_date,
             r.due_date, r.currency, r.revision_number, d.document_code,
             CASE WHEN r.category='accounts_payable' THEN r.supplier_name ELSE r.buyer_name END AS party,
             {OUTSTANDING} AS outstanding
         FROM standardised_records r JOIN documents d ON d.id=r.document_id AND d.tenant_id=r.tenant_id
         WHERE r.tenant_id=%s AND {APPROVED_RECORD} AND d.excluded_at IS NULL AND d.kind IN ('invoice','bill')
-          AND {OUTSTANDING} > 0""", (tenant,)).fetchall()
+          AND {OUTSTANDING} > 0 {payable}""", (tenant,)).fetchall()
     by_amount: dict[tuple, list[dict]] = defaultdict(list)
     for record in records:
         direction = 'money_out' if record['category'] == 'accounts_payable' else 'money_in'
