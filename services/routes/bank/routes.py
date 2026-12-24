@@ -16,6 +16,7 @@ from main import *
 from main import _lock_upload_identity, _processing_error, _lock_workspace_document, _require_current_extraction, _authorised_document, _bank_row_values, _bank_transaction_dto, _uuid_or_422, _account_dto, _cost_centre_dto
 import hashlib
 import json
+from contextlib import contextmanager
 from pathlib import Path
 from fastapi.concurrency import run_in_threadpool
 from psycopg.errors import RaiseException, UniqueViolation
@@ -474,6 +475,16 @@ def _bank_audit(db, user, action, resource, details):
         action, str(resource), json.dumps(details, default=str)))
 
 
+@contextmanager
+def _period_lock_in_words():
+    """The database refuses a bank row whose date is in a completed bank period. Say so (409), once the transaction is
+    undone: put this outside ``connect()``."""
+    try:
+        yield
+    except RaiseException as error:
+        raise HTTPException(409, error.diag.message_primary or "This bank period is completed. Reopen it first.") from error
+
+
 def _preview_bank_statement(user, content, filename, account_ref, mapping, date_format, default_currency="MYR"):
     """Rows wait as ignored evidence, unseen on the Money pages, until a person confirms the import."""
     try:
@@ -484,7 +495,7 @@ def _preview_bank_statement(user, content, filename, account_ref, mapping, date_
     input_format = Path(filename).suffix.lower().lstrip(".")
     import_id = uuid.uuid4()
     samples, duplicates, needs_review = [], 0, 0
-    with connect() as db:
+    with _period_lock_in_words(), connect() as db:
         # An abandoned preview of the same file gives way to this one. A confirmed statement does not.
         stale = db.execute("SELECT id FROM bank_imports WHERE tenant_id=%s AND source_hash=%s AND status='previewed'",
                            (user["tenant_id"], source_hash)).fetchone()
@@ -570,7 +581,7 @@ def confirm_bank_import(import_id: str, request: Request):
 
     user = require_workspace_user(request, {"local_admin", "accountant"})
     import_id = _uuid_or_422(import_id, "import id")
-    with connect() as db:
+    with _period_lock_in_words(), connect() as db:
         _ensure_bank_anomaly_table(db)
         batch = db.execute("SELECT * FROM bank_imports WHERE id=%s AND tenant_id=%s FOR UPDATE", (import_id, user["tenant_id"])).fetchone()
         if not batch:
@@ -601,7 +612,7 @@ def discard_bank_import(import_id: str, request: Request):
     """Removes rows nobody confirmed. The discarded preview stays on record as reverted (the existing schema state), so the file can be previewed again."""
     user = require_workspace_user(request, {"local_admin", "accountant"})
     import_id = _uuid_or_422(import_id, "import id")
-    with connect() as db:
+    with _period_lock_in_words(), connect() as db:
         batch = db.execute("SELECT status FROM bank_imports WHERE id=%s AND tenant_id=%s FOR UPDATE", (import_id, user["tenant_id"])).fetchone()
         if not batch:
             raise HTTPException(404, "Bank import not found.")
@@ -623,7 +634,7 @@ def _import_bank_rows(data: BankImportInput, user):
     source_hash = hashlib.sha256(repr(canonical).encode("utf-8")).hexdigest()
     import_id = uuid.uuid4()
     candidates_proposed = 0
-    with connect() as db:
+    with _period_lock_in_words(), connect() as db:
         _ensure_bank_anomaly_table(db)
         try:
             db.execute("""INSERT INTO bank_imports

@@ -62,7 +62,8 @@ There is no screen for it yet; that is frontend work.
 ### Choices made while building
 
 - **Reviewed** means: the period ends on the pack's date, is completed, was signed by an accountant or local admin, and
-  the books still show the balance that was signed. If the books changed afterwards, a new pack says pending.
+  the books still show the balance that was signed. If the books changed afterwards, a new pack says pending. Since
+  FIXES-18F1 the pack's difference must also be exactly 0.00; otherwise it says pending, with the difference.
 - **An agent is named only for its own work.** The action must be the company's own, live, carried out, not undone, and
   about a line, import or period in this reconciliation.
 - **Document access is kept.** An accountant's pack leaves out documents they may not open, and says so. A workbook that

@@ -93,6 +93,16 @@ def read_figures(content: bytes, document_ids: dict[str, str], figure: str | Non
     return {"figures": figures, "entries": entries}
 
 
+def read_difference(content: bytes) -> Decimal | None:
+    """The difference a stored pack shows, exactly as it was written, or None when its statement balance is not known."""
+    with _reading, closing(_open(content)) as book:
+        shown = {row["Report key"]: row["Report figure"] for row in _rows(book, "Summary")}
+    if "difference" not in shown:
+        raise PackError("The stored workbook's Summary sheet lacks its difference.")
+    value = shown["difference"]
+    return None if value is None else Decimal(str(value))
+
+
 def _open(content: bytes):
     try:
         return load_workbook(BytesIO(content), read_only=True)
