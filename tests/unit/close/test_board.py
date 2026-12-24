@@ -1,6 +1,7 @@
 """AG-34: the close board's rules, template and sources, with no database (docs/specs/AG-34.md)."""
 from __future__ import annotations
 
+import importlib
 import sys
 from contextlib import nullcontext
 from datetime import date
@@ -170,8 +171,10 @@ def test_a_new_source_is_one_new_file(tmp_path, monkeypatch):
     (tmp_path / "statements.py").write_text(
         "from services.close.sources import Source\n"
         "SOURCE = Source('statements', 'Supplier statements', 'contact_balances', lambda *a: [])\n", encoding="utf-8")
+    importlib.invalidate_caches()  # the import system may have listed the folder before the file was there
     assert [source.key for source in sources.discover("ag34_sources")] == ["bank", "statements"]
     (tmp_path / "twice.py").write_text("from ag34_sources.statements import SOURCE\n", encoding="utf-8")
+    importlib.invalidate_caches()
     with pytest.raises(sources.SourceError):
         sources.discover("ag34_sources")
 

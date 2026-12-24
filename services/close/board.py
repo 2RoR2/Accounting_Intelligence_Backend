@@ -14,7 +14,8 @@ Rules this module keeps, whoever calls:
 - A coded step is done only while its check passes. ``refresh`` reopens it, with the reason, as soon as it does not.
 - The agent ticks only a coded step whose task has an evidence pack, through the runner and a lane that is off until a
   local admin switches it on. The pack must be of the same company, period and bank account, reviewed, and still equal
-  to the books (``proof`` works its input hash out again).
+  to the books (``proof`` works its input hash out again). A pack that shows a difference is not reviewed.
+- A person may sign over a pack that shows a difference, with a note that says why (``note_reason``).
 - Steps of kind ``person`` are signed by a person. So is a step a person reopened: the agent does not tick it again.
 - No step is done before the period has ended, and none changes once the period is closed.
 - Nothing here signs off or closes a period, or writes to the ledger. ``service.sign_off`` is unchanged.
@@ -173,17 +174,48 @@ def proof(db, tenant_id, period: Period, template: str | None) -> list[dict] | N
     the period's last day, reviewed, and equal to the books as they are now."""
     if template != "bank_reconciliation":
         return None
-    accounts = [row["ref"] for row in db.execute("""SELECT DISTINCT source_bank_account_ref AS ref FROM bank_imports
-        WHERE tenant_id=%s AND status='confirmed' ORDER BY 1""", (tenant_id,)).fetchall()]
     found = []
-    for ref in accounts:
-        row = db.execute(f"""SELECT {PACK_COLUMNS} FROM evidence_packs WHERE tenant_id=%s AND template=%s
-            AND bank_account_ref=%s AND period_end=%s ORDER BY created_at DESC, version DESC LIMIT 1""",
-                         (tenant_id, template, ref, period.ends_on)).fetchone()
+    for _ref, row in _newest_packs(db, tenant_id, period, template):
         if not row or row["review_status"] != "reviewed" or not _still_true(db, tenant_id, row):
             return None
         found.append(dict(row))
     return found or None
+
+
+def _newest_packs(db, tenant_id, period: Period, template: str):
+    """(bank account, its newest pack for the period's last day or None), for every account with a confirmed import."""
+    accounts = [row["ref"] for row in db.execute("""SELECT DISTINCT source_bank_account_ref AS ref FROM bank_imports
+        WHERE tenant_id=%s AND status='confirmed' ORDER BY 1""", (tenant_id,)).fetchall()]
+    for ref in accounts:
+        yield ref, db.execute(f"""SELECT {PACK_COLUMNS} FROM evidence_packs WHERE tenant_id=%s AND template=%s
+            AND bank_account_ref=%s AND period_end=%s ORDER BY created_at DESC, version DESC LIMIT 1""",
+                              (tenant_id, template, ref, period.ends_on)).fetchone()
+
+
+def note_reason(db, tenant_id, period: Period, template: str | None) -> str | None:
+    """Why a person who signs this task must write a note, or None: a bank account's newest pack for the period shows a
+    difference, or does not know it. Read from the stored pack, whatever its label says. No pack asks for no note."""
+    from services.evidence import PackError, figures
+    from services.evidence.templates.bank_reconciliation import ringgit
+    if template != "bank_reconciliation":
+        return None
+    reasons = []
+    for ref, row in _newest_packs(db, tenant_id, period, template):
+        if not row:
+            continue
+        stored = db.execute("SELECT workbook FROM evidence_packs WHERE tenant_id=%s AND id=%s", (tenant_id, row["id"]),
+                            binary=True).fetchone()  # as text a file takes twice the memory
+        try:
+            difference = figures.read_difference(stored["workbook"])
+        except PackError:
+            log.warning("The stored workbook of evidence pack %s cannot be read.", row["id"])
+            reasons.append(f"The newest evidence pack for {ref} cannot be read.")
+            continue
+        if difference is None:
+            reasons.append(f"The newest evidence pack for {ref} does not know the statement balance.")
+        elif difference != 0:
+            reasons.append(f"The newest evidence pack for {ref} shows a difference of {ringgit(difference)}.")
+    return " ".join(reasons) or None
 
 
 def _still_true(db, tenant_id, row: Mapping) -> bool:
@@ -518,7 +550,7 @@ def _person_step(db, user: Mapping, period_id, step_key: str, expected_revision:
 def sign(db, user: Mapping, period_id, step_key: str, *, expected_revision: int, note: str | None = None,
          environ=None) -> None:
     """A person signs a step, in their own name. A coded step's check must pass now; the final review needs every other
-    blocking step done. This never closes the period."""
+    blocking step done. Over a pack that shows a difference the person writes a note. This never closes the period."""
     period, today, rows, checks, row = _person_step(db, user, period_id, step_key, expected_revision, environ)
     if row["status"] == DONE:
         raise BoardRefusal(409, "CLOSE_STEP_ALREADY_DONE", "This step is already done.")
@@ -526,9 +558,14 @@ def sign(db, user: Mapping, period_id, step_key: str, *, expected_revision: int,
         _check_passes(checks.get(step_key))
     if row["status"] != READY:
         raise BoardRefusal(409, "CLOSE_STEP_NOT_READY", "Finish the other steps before the final review.", EARLIER_STEP)
-    packs = proof(db, user["tenant_id"], period, templates.step_for(step_key).pack) or []
+    template, words = templates.step_for(step_key).pack, _text(note)
+    why = note_reason(db, user["tenant_id"], period, template)
+    if why and not words:
+        raise BoardRefusal(409, "CLOSE_NOTE_REQUIRED", f"{why} Write a note that says why you sign this step.")
+    packs = proof(db, user["tenant_id"], period, template) or []
     _log(db, user, "close.sign_step", (SUBJECT, str(row["id"])),
-         _change(period, row, DONE, packIds=[str(item["id"]) for item in packs]), _text(note))
+         _change(period, row, DONE, packIds=[str(item["id"]) for item in packs], **({"noteReason": why} if why else {})),
+         words)
     _mark_done(db, user["tenant_id"], period, rows, row, user, today, packs)
     _settle_rows(db, user["tenant_id"], period, rows, checks, today)
 
@@ -568,6 +605,7 @@ def view(db, user: Mapping, period: Period, *, today: date | None = None, enviro
         rows += [_new_row(period, step) for step in _wanted(checks) if step.key not in have]
         rows.sort(key=lambda row: (row["position"], row["step_key"]))
     packs: dict[str, list[dict]] = {}
+    notes: dict[str, str | None] = {}
     changed: dict[str, str] = {}
     if checks:
         settled = settle(rows, checks, ended=today > period.ends_on,
@@ -584,12 +622,14 @@ def view(db, user: Mapping, period: Period, *, today: date | None = None, enviro
                                                 "AND id=ANY(%s) ORDER BY bank_account_ref",
                                                 (tenant_id, row["pack_ids"])).fetchall()
         elif live and row["status"] == READY:
-            packs[row["step_key"]] = proof(db, tenant_id, period, templates.step_for(row["step_key"]).pack) or []
+            template = templates.step_for(row["step_key"]).pack
+            packs[row["step_key"]] = proof(db, tenant_id, period, template) or []
+            notes[row["step_key"]] = note_reason(db, tenant_id, period, template)
     names = {str(item["id"]): item for item in db.execute(
         "SELECT id, name, agent_key FROM users WHERE tenant_id=%s AND id=ANY(%s)",
         (tenant_id, [row["done_by"] for row in rows if row["done_by"]])).fetchall()}
     steps = [_step(user, row, checks.get(row["step_key"]), packs.get(row["step_key"], []), names, period, today,
-                   changed.get(row["step_key"])) for row in rows]
+                   changed.get(row["step_key"]), notes.get(row["step_key"])) for row in rows]
     steps.sort(key=lambda step: (not step["exception"], step["position"], step["key"]))
     return {"asOf": today.isoformat(), "period": period.dto(), "live": live,
             "steps": steps, "exceptions": [step["key"] for step in steps if step["exception"]],
@@ -598,7 +638,7 @@ def view(db, user: Mapping, period: Period, *, today: date | None = None, enviro
 
 
 def _step(user: Mapping, row: Mapping, check: Mapping | None, packs: Sequence[Mapping], names: Mapping, period: Period,
-          today: date, changed: str | None) -> dict:
+          today: date, changed: str | None, note: str | None = None) -> dict:
     live = period.status == "open"
     overdue = live and row["status"] in (OPEN, READY) and row["due_on"] < today
     failing = check["status"] == "fail" if check else row["check_status"] == "fail"
@@ -635,4 +675,5 @@ def _step(user: Mapping, row: Mapping, check: Mapping | None, packs: Sequence[Ma
         "reopenReason": WORDS.get(changed) if changed else row["reopen_reason"],
         "changedSinceLastRun": changed, "personOnly": row["kind"] == "person" or row["needs_person"],
         "canSign": signer and row["status"] == READY, "canReopen": signer and row["status"] == DONE,
+        "noteRequired": note is not None, "noteReason": note,
     }

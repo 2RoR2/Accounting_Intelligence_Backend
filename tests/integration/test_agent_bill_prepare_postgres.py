@@ -35,6 +35,7 @@ SUPPLIER = "Synthetic Utility Sdn Bhd"
 BILL = ("Utility Bill", "Issuer: {supplier}", "Bill reference: SYN-Q-{n}", "Date: 2026-08-{day:02d}",
         "Currency: MYR", "Total: {total}", "Amount due: {total}", "Due date: 2026-08-31")
 READER = "ag28-reader/1"
+ACCOUNT = "5140 9900 2093"  # the supplier's bank account, as each bill prints it
 NUMBERS = count(7001)
 
 
@@ -50,7 +51,7 @@ def books(company, monkeypatch):
             "request": request}
 
 
-def _bill(books, *, picked=False, supplier=SUPPLIER, evidence=True):
+def _bill(books, *, picked=False, supplier=SUPPLIER, evidence=True, account=ACCOUNT):
     """A supplier bill as the reader leaves it, unedited. Returns (document id, revision)."""
     n, owner = next(NUMBERS), books["accountant"]
     total = f"{n % 89 + 40}.{n % 90 + 10}"
@@ -73,6 +74,11 @@ def _bill(books, *, picked=False, supplier=SUPPLIER, evidence=True):
                        (document, extraction, row["field_key"], row["field_label"],
                         row["current_value"] or row["normalized_value"], row["normalized_value"], row["raw_value"],
                         row["extraction_state"], row["resolution"], Jsonb(proof), Jsonb(row["candidates"]), READER))
+        if account:
+            db.execute("""INSERT INTO field_predictions(document_id,extraction_id,field_key,field_label,current_value,
+                    normalized_value,raw_value,extraction_state,resolution,evidence,candidates,model_version)
+                VALUES (%s,%s,'payment_account_number','Payment account',%s,%s,%s,'resolved','parser_preserved',%s,%s,%s)""",
+                       (document, extraction, account, account, account, Jsonb([]), Jsonb([]), READER))
         db.execute("""INSERT INTO line_items(extraction_id,document_id,line_number,description,quantity,unit_price,amount)
             VALUES (%s,%s,1,'Electricity July 2026',1,%s,%s)""", (extraction, document, total, total))
         validate_document(db, str(document), owner)

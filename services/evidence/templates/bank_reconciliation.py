@@ -110,8 +110,16 @@ def _period(db, tenant, report):
         WHERE p.tenant_id=%s AND p.id=%s""", (tenant, source["periodId"])).fetchone()
 
 
+def ringgit(amount: Decimal) -> str:
+    """RM with two places, or with more when the amount has them: a difference is never rounded to nothing."""
+    cents = amount.quantize(Decimal("0.01"))
+    return f"RM {cents if cents == amount else amount:,}"
+
+
 def _review(period, report):
-    """A review is a person's sign-off of this same period, and only while the books still say what was signed."""
+    """A review is a person's sign-off of this same period, only while the books still say what was signed, and only when
+    the pack agrees: its difference is known and is exactly nothing."""
+    difference = report["summary"]["difference"]
     reason = None
     if period is None:
         reason = "no reconciliation period is recorded"
@@ -121,6 +129,10 @@ def _review(period, report):
         reason = "nobody has signed off this period"
     elif period["book_balance"] != report["summary"]["bookBalance"]:
         reason = "the books now show a different balance from the one that was signed off"
+    elif difference is None:
+        reason = "the statement balance is not known"
+    elif difference != 0:
+        reason = f"the pack shows a difference of {ringgit(difference)}"
     if reason:
         return {"status": "pending", "reviewer": None, "reviewedOn": None, "reason": reason}
     return {"status": "reviewed", "reviewer": period["reviewer"], "reviewedOn": period["signed_off_on"],

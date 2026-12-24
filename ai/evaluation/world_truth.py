@@ -46,8 +46,8 @@ GROUND_TRUTH_ID = 'urn:cos40005:module2:ground_truth:1.0.0'
 # Plan 5.5, "Common document facts".
 COMMON_FACTS = ('lane_on', 'supplier_known', 'fields_verified', 'no_flags', 'under_limit', 'period_open',
                 'not_sampled', 'model_unchanged')
-# Plan 5.5, lane-specific facts that have a fixed name.
-FACTS = COMMON_FACTS + ('supplier_level', 'recurring_bill')
+# Plan 5.5, lane-specific facts that have a fixed name; payee_account_same is FIXES-18E's.
+FACTS = COMMON_FACTS + ('supplier_level', 'recurring_bill', 'payee_account_same')
 
 # Plan 5.5, "The lanes": the named facts each lane checks. Conditions the plan describes without a fact
 # name (an exact reference match, a payee name word, "3 days past due") cannot be listed; a label for an
@@ -59,7 +59,7 @@ LANE_FACTS: dict[str, tuple[str, ...]] = {
     'bank.charge': ('lane_on', 'period_open', 'under_limit'),
     'bill.prepare': ('lane_on', 'supplier_known', 'fields_verified', 'no_flags', 'period_open', 'not_sampled',
                      'model_unchanged'),
-    'bill.known_supplier': COMMON_FACTS + ('supplier_level',),
+    'bill.known_supplier': COMMON_FACTS + ('supplier_level', 'payee_account_same'),
     'bill.recurring': COMMON_FACTS + ('recurring_bill',),
     # 5.5 lists no under_limit for this lane but gives it the small-items limit, so the fact is allowed.
     'receipt.small': ('lane_on', 'fields_verified', 'no_flags', 'under_limit', 'period_open', 'not_sampled',

@@ -76,6 +76,7 @@ The shields on one document. Returns 404 if the document is not visible to the u
       "action": "Call the supplier on a phone number you already have (not one printed on this document) and confirm the new account before paying."
     }
   ],
+  "notes": [],
   "acknowledgedCodes": ["FS-ROUND"],
   "acknowledgements": [
     {"codes": ["FS-ROUND"], "reason": "Agreed fixed fee in the contract", "by": "Aina (local admin)", "at": "2026-11-27T15:22:03+00:00"}
@@ -84,6 +85,10 @@ The shields on one document. Returns 404 if the document is not visible to the u
 ```
 
 - `flags` is ordered by severity (high first), then code. If there are no flags, it is `[]`.
+- `notes` holds plain lines that are no warning (FIXES-18E): `{"code": "PAYEE-NOT-KNOWN", "title": "Bank account not
+  compared", "text": "..."}` on a supplier bill that waits, when its bank account could not be compared with earlier
+  approved bills. A note needs no acknowledgement and stops no approval. A document has a note or `FS-BANK-CHANGE`,
+  never both.
 - `acknowledgedCodes` lists the codes on this document that someone has acknowledged with a reason, at any time.
 
 ### `POST /api/insights/fraud/{documentId}/acknowledge`

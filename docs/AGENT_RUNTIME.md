@@ -83,6 +83,8 @@ transaction, so both are kept or neither is, and a second approval returns the s
 (the agent acts and a person reviews it in the daily batch), `tier3` (a person decides) or `never` (a person does it
 on their own screen). It checks, in order:
 
+0. **The `never` ceiling** (step 3), before anything that can answer tier 3, because a person can approve a tier 3
+   proposal. It holds with no policy at all, under a stop and with a batch missing or overdue (FIXES-18F1).
 1. **Deny by default.** A missing or malformed policy answers tier 3. `policy_store.evaluate` answers tier 3 with
    `stop:policy_unavailable` when the policy cannot be read.
 2. **Stops.** The company's stop switch, a platform hold, this agent paused, or the daily review batch missing or
@@ -109,6 +111,7 @@ or anything but `True` counts as not passed.
 | `lane_on`, `under_limit` (worked out by the engine), `period_open` | `services/agents/facts/policy.py` | AG-05 |
 | `fields_verified`, `no_flags`, `not_sampled`, `model_unchanged` | `services/agents/facts/controls.py` | AG-09 |
 | `supplier_known` (a near match never passes it) | `services/agents/facts/suppliers.py` | AG-10 |
+| `payee_account_same` (the printed bank account is one stored at an earlier approval; "not known" fails) | `services/agents/facts/payee.py` | FIXES-18E |
 | `bank_reference_match`, `bank_unique_match` | `services/agents/facts/bank.py` | AG-11 |
 
 ### The dispatcher, playbooks and jobs (AG-08)

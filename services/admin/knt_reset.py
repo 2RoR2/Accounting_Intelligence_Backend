@@ -6,7 +6,7 @@ from pathlib import Path
 TENANT_TABLES = (
     # What points at bank lines, documents or the agent log with a restrictive key goes first: matched invoices,
     # call-backs (before the phone log they quote), and mail (before the proposals it names).
-    "bank_document_matches", "payee_call_backs", "payee_hold_switches", "supplier_phone_log",
+    "bank_document_matches", "payee_accounts", "payee_call_backs", "payee_hold_switches", "supplier_phone_log",
     "inbound_messages", "mail_deferred",
     "agent_workload_reports", "record_attachments", "document_tags", "export_history", "notifications",
     "idempotency_keys",
@@ -47,6 +47,7 @@ KEPT_TABLES = frozenset({
 DELETE_GUARDS = (
     ("evidence_packs", "evidence_packs_append_only_row"),
     ("bank_document_matches", "trg_bank_document_match_guard"),
+    ("payee_accounts", "payee_accounts_append_only_row"),
     ("payee_call_backs", "payee_call_backs_append_only_row"),
     ("payee_hold_switches", "payee_hold_switches_append_only_row"),
     ("supplier_phone_log", "supplier_phone_log_append_only_row"),
