@@ -4,7 +4,12 @@ import os
 import pytest
 
 from services.admin import knt_reset
-from tests.integration.test_agent_workload_postgres import _company, _database, _document, _line
+from tests.integration.test_agent_workload_postgres import (
+    _company,
+    _database,
+    _document,
+    _line,
+)
 
 pytestmark = pytest.mark.runtime_defaults
 
