@@ -157,10 +157,10 @@ are in `docs/specs/DATA-05.md`.
 | Size | Companies | Inbox documents | Journals | Statement lines | Load time | Model calls |
 |---|---|---|---|---|---|---|
 | `demo` | 3 | 48 | 115 | 37 | 2 minutes | 0 |
-| `uat` | 6 | 278 | 848 | 351 | 11 minutes | 0 |
+| `uat` | 6 | 278 | 843 | 351 | 11 minutes | 0 |
 | `full` | 10 | 944 | 2,963 | 1,259 | 27 minutes | 0 |
 
-Every company's trial balance equalled its label. A reset of one demo company takes about 30 seconds.
+The `uat` journals are counted after FIXES-18F1; the other figures were measured before it. Every company's trial balance equalled its label. A reset of one demo company takes about 30 seconds.
 
 ## The demo company with saved reads
 
