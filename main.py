@@ -28,6 +28,7 @@ from services.extraction.contracts.accounting_contract import (
 )
 from validation.documents.document_validation import evaluate_invoice, evaluate_document, load_current, validate_document
 
+from security import public_site
 from security.authentication import (
     ACCESS_TOKEN_SECONDS,
     SESSION_SECONDS,
@@ -67,6 +68,17 @@ DEFAULT_MAX_REQUEST_BYTES = 25 * 1024 * 1024  # a 20 MB upload plus its form enc
 
 def is_production():
     return is_production_env()  # one rule for the whole app, in database/connection.py (SEC-04)
+
+
+def strict_browser_rules():
+    """No localhost origins, HSTS, no API pages: in production, and on a staging stack with a public address (OPS-05)."""
+    return is_production() or public_site.is_public()
+
+
+def public_setting_problems():
+    """What stops a start on a public address that is not production (OPS-05). It asks for everything production does,
+    except a bucket and an encrypted database link: the stack's database is on a network of its own."""
+    return public_site.setting_problems() + production_setting_problems({**os.environ, "DATABASE_URL": "?sslmode=require"})
 
 
 def production_setting_problems(environ=None):
@@ -336,6 +348,9 @@ async def lifespan(_app: FastAPI):
     if is_production() and (problems := production_setting_problems()):
         raise RuntimeError("Refusing to start in production: " + "; ".join(problems)
                            + ". See docs/security/debug/SEC-04.md.")
+    if public_site.is_public() and not is_production() and (problems := public_setting_problems()):
+        raise RuntimeError("Refusing to start on a public address: " + "; ".join(problems)
+                           + ". See docs/DEPLOY_STAGING.md, section 9.")
     check_schema_compatibility()
     log_statement_timeout()
     # With the default in-process queue this API is also the extraction worker:
@@ -365,7 +380,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
     # The interactive API pages and schema are for development only (SEC-04).
-    **({} if app_env() == "development" and not is_production()
+    **({} if app_env() == "development" and not strict_browser_rules()
        else {"docs_url": None, "redoc_url": None, "openapi_url": None}),
 )
 log = logging.getLogger(__name__)
@@ -375,7 +390,7 @@ _frontend_origins = _configured_frontend_origins(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_frontend_origins,
-    allow_origin_regex=None if is_production() else r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+):(3000|3001|3002)$",
+    allow_origin_regex=None if strict_browser_rules() else r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+):(3000|3001|3002)$",
     allow_credentials=True,
     allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Accept", "Content-Type", "Origin", "X-Requested-With", "X-Support-Session"],
@@ -563,7 +578,7 @@ async def protect_requests(request: Request, call_next):
         # Keep local development ports consistent with the CORS middleware and
         # the Playwright server (3000 is the normal app, 3001/3002 are test and
         # review servers). Production origins remain explicitly configured.
-        if not is_production():
+        if not strict_browser_rules():
             allowed_origins.update({
                 f"http://{host}:{port}"
                 for host in ("localhost", "127.0.0.1", "0.0.0.0")
@@ -617,7 +632,7 @@ async def protect_requests(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    if is_production():
+    if strict_browser_rules():
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 
