@@ -65,7 +65,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq shellcheck postgresql-client-16
-          shellcheck deploy/*.sh deploy/backup/*.sh tests/acceptance/staging_stack/run.sh
+          # Warnings and errors. Below that it reports functions called by name ("$action") as unreachable.
+          shellcheck --severity=warning deploy/*.sh deploy/backup/*.sh tests/acceptance/staging_stack/run.sh
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

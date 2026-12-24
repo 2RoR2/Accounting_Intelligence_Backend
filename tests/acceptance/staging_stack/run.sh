@@ -185,7 +185,8 @@ cp "$STACK_TEST_DIR/off.env" "$STACK_TEST_DIR/host.env"
 [[ ! -e ~/.ssh/authorized_keys ]] || mv ~/.ssh/authorized_keys "$STACK_TEST_DIR/authorized_keys.before"
 if sudo bash deploy/host-setup.sh "$STACK_TEST_DIR/host.env"; then fail "it ran without an SSH key"; fi
 [[ ! -e /etc/ssh/sshd_config.d/10-accordai.conf ]] || fail "it changed SSH without a key"
-mkdir -p -m 700 ~/.ssh
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
 ssh-keygen -q -t ed25519 -N '' -f "$STACK_TEST_DIR/key"
 cp "$STACK_TEST_DIR/key.pub" ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
