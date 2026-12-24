@@ -205,6 +205,19 @@ def _numbers(text):
     return found
 
 
+def _next_in_column(upper, lower):
+    """True when `lower` is printed right under `upper`: same page, less than a line apart, sharing half the width."""
+    if upper['page'] != lower['page']:
+        return False
+    (left, top), (right, bottom) = (list(map(fn, zip(*upper['box_polygon_pixels']))) for fn in (min, max))
+    (other_left, other_top), (other_right, other_bottom) = (
+        list(map(fn, zip(*lower['box_polygon_pixels']))) for fn in (min, max))
+    height = max(bottom - top, other_bottom - other_top)
+    shared = min(right, other_right) - max(left, other_left)
+    return ((top + bottom) / 2 < other_top and other_top - bottom <= 0.8 * height
+            and shared >= 0.5 * min(right - left, other_right - other_left))
+
+
 class SourceIndex:
     """Looks values up in the local OCR rows and returns evidence for the reviewer."""
 
@@ -241,6 +254,20 @@ class SourceIndex:
                 if all(found):
                     unique = {row['order']: row for rows in found for row in rows}
                     return [unique[order] for order in sorted(unique)]
+        return []
+
+    def find_name(self, text):
+        """``find_text``, and also a name printed over two neighbouring rows of one column."""
+        found = self.find_text(text)
+        target = _compact(text)
+        if found or len(target) < 2:
+            return found
+        for index, upper in enumerate(self.rows):
+            for other, lower in enumerate(self.rows):
+                start = self._compact[index]
+                if (start and self._compact[other] and target in start + self._compact[other]
+                        and _next_in_column(upper, lower)):
+                    return [upper, lower]
         return []
 
     def _row_containing(self, text):
@@ -508,11 +535,12 @@ class _Resolver:
             if shaped:
                 return self._accept(shaped[0], raw, shaped[1])
         # Text: prefer the model's value when it is printed as given, else the printed raw text.
-        rows = self.index.find_text(value)
+        find = self.index.find_name if name in NAME_FIELDS else self.index.find_text
+        rows = find(value)
         if rows:
             return self._accept(' '.join(value.split()) if '\n' not in value else ', '.join(
                 part.strip() for part in value.splitlines() if part.strip()), raw, rows)
-        rows = self.index.find_text(raw)
+        rows = find(raw)
         if rows:
             printed = ', '.join(part.strip() for part in raw.splitlines() if part.strip())
             return self._accept(printed, raw, rows)
