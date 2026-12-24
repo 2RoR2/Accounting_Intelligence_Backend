@@ -55,6 +55,10 @@ Super Admin without a session: it is platform administration (SPK-05's list of r
 the request). The other `/api/users` writes (invite, status, credentials) were local-admin only already; for a
 Super Admin their refusal code changes from the role check's to `SUPPORT_READ_ONLY`.
 
+**Changed by [FIXES-18F1](FIXES-18F1.md), 25 December 2026.** Jonathan decided "Yes, list only": without a support session
+`GET /api/users` now answers a Super Admin with each account's id, company id, name, email, role and status, and
+nothing else. With a session it is as above, and so is every other path under `/api/users`.
+
 ## Routes and tables in scope
 
 | Route | Table | Before | After |
@@ -65,7 +69,7 @@ Super Admin their refusal code changes from the role check's to `SUPPORT_READ_ON
 | `GET /api/processing/jobs`, `/jobs/{id}` | `pending_jobs` | every company | needs a session; plain `tenant_id = %s` |
 | `GET /api/processing/metrics`, `/trends` | `pending_jobs`, `exceptions`, `documents` | every company | needs a session; plain `tenant_id = %s` |
 | `GET /api/processing/health` | `pending_jobs` (count only) | count over every company | unchanged for the Super Admin (a number); others: own company |
-| `GET /api/users` | `users` | every company, or any `tenant_id` named | needs a session; another company's `tenant_id` refused |
+| `GET /api/users` | `users` | every company, or any `tenant_id` named | needs a session for the whole answer; without one, the short list (FIXES-18F1). In a session another company's `tenant_id` is refused |
 | `PATCH /api/users/{id}/permissions` | `user_permissions` | Super Admin allowed | Super Admin refused |
 
 ## Out of scope, and why
