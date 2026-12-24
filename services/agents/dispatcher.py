@@ -51,6 +51,7 @@ class Handler:
     run: Callable[[dict], object]
     every: timedelta | None
     module: str
+    ready: Callable[[], bool] | None = None  # a module's READY(): False means there is nothing to queue
 
 
 # ------------------------------------------------------------------------------------------------ settings
@@ -102,7 +103,8 @@ def discover(packages: Iterable[tuple[str, bool]] = PACKAGES) -> dict[str, Handl
                 raise DiscoveryError(f"{name}: a playbook runs on events and has no EVERY")
             if job_type in found:
                 raise DiscoveryError(f"{name}: JOB_TYPE {job_type} is already used by {found[job_type].module}")
-            found[job_type] = Handler(job_type, str(agent), run, every if scheduled else None, name)
+            found[job_type] = Handler(job_type, str(agent), run, every if scheduled else None, name,
+                                      getattr(module, "READY", None))
     return found
 
 
@@ -136,7 +138,7 @@ def schedule_due(db, handlers: dict[str, Handler], now: datetime | None = None) 
     scope = _scope()
     queued = 0
     for handler in handlers.values():
-        if handler.every is None:
+        if handler.every is None or (handler.ready is not None and not handler.ready()):
             continue
         start = period_start(handler.every, now)
         key = f"{handler.job_type}@{start.isoformat()}"
