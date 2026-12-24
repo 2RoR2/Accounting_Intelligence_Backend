@@ -234,8 +234,8 @@ firewall_before="$(firewall)"
 sudo bash deploy/host-setup.sh "$STACK_TEST_DIR/host.env" >/dev/null   # a second run changes nothing and still works
 same "firewall after a second run" "$firewall_before" "$(firewall)"
 for port in 22 80 443; do
-  rule="-A INPUT -p tcp -m state --state NEW -m tcp --dport $port -j ACCEPT"
-  same "one rule for port $port, now and after a restart" "1 1" "$(sudo iptables -S INPUT | grep -cxF -- "$rule") $(grep -cxF -- "$rule" /etc/iptables/rules.v4)"
+  expected="-A INPUT -p tcp -m state --state NEW -m tcp --dport $port -j ACCEPT"
+  same "one rule for port $port, now and after a restart" "1 1" "$(sudo iptables -S INPUT | grep -cxF -- "$expected") $(grep -cxF -- "$expected" /etc/iptables/rules.v4)"
 done
 sudo pkill -f '[h]ttp.server 80 --bind 10.99.0.1'
 compose up -d --no-build --wait --wait-timeout 300
