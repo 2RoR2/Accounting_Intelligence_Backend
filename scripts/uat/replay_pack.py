@@ -182,8 +182,8 @@ def render_markdown(report: dict) -> str:
         out.append(f"| {code} | {row['labelled']} | {_share(row['agreed'], row['labelled'])} | {errors} |")
     out += ["", "## 3. Workload before and after", "", *head,
             ("**Before** is observed: the human steps per completed item as the product's own workload report (AG-32) "
-            "counts them on the loaded history and the confirmed bank matches, where a script did each person's "
-            "step."), "",
+            "counts them on the loaded history and on any bank match the script confirmed for a labelled line. A "
+            "script did each person's step."), "",
             ("**After** is worked out, not observed: the same steps, less those of each proposal that passed its lane "
             "and equals its label, as if that lane had been live. No lane can be live on this data: a lane needs "
             "people's decisions on its own proposals first."), "",
