@@ -272,9 +272,13 @@ def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
     """The tier, the lane and the reasons for one action (plan 5.5), from the facts and the policy snapshot."""
     facts = dict(facts or {})
     snapshot = _checked(policy)
+    ref = None if snapshot is None else {"id": snapshot["id"], "version": int(snapshot["version"])}
+    # First, and with no policy too: everything below answers tier 3, which a person can approve (FIXES-18F1).
+    top, why = ceiling(action.name, action.effect_class)
+    if top == "never":
+        return Decision(tier="never", reasons=(why or CEILING_NEVER_RUN,), policy=ref)
     if snapshot is None:
         return Decision(tier="tier3", lane=None, reasons=(POLICY_UNAVAILABLE,), policy=None)
-    ref = {"id": snapshot["id"], "version": int(snapshot["version"])}
 
     stops = []
     if snapshot["stops"]["company"]:
@@ -290,9 +294,6 @@ def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
     if stops:
         return Decision(tier="tier3", reasons=tuple(stops), policy=ref)
 
-    top, why = ceiling(action.name, action.effect_class)
-    if top == "never":
-        return Decision(tier="never", reasons=(why or CEILING_NEVER_RUN,), policy=ref)
     if why:
         return Decision(tier="tier3", reasons=(why,), policy=ref)
     amount = money(facts.get("amount"))
