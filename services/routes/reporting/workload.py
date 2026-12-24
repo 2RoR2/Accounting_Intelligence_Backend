@@ -1,6 +1,7 @@
 """Workload per document (SC2 evidence): what reviewers actually did, read from records the system already keeps.
 
-Read-only, one company at a time. Nothing here is estimated:
+Read-only, one company at a time. People only: what an agent wrote (role 'agent') is not work (AG-03).
+Nothing here is estimated:
 - Touches per document = human field edits (field_corrections, the trigger-written history) + line-item changes
   (line_item_corrections and audited added lines) + type choices + decision actions (audit_logs).
   Field edits have no audit_logs row of their own; field_corrections is their append-only record.
@@ -130,24 +131,27 @@ def collect(db, tenant_id, start=None, end=None):
     for r in db.execute("""SELECT p.document_id, p.field_key, c.corrected_at FROM field_corrections c
             JOIN field_predictions p ON p.id=c.field_prediction_id
             JOIN documents d ON d.id=p.document_id AND d.tenant_id=%s
-            WHERE c.corrected_by IS NOT NULL AND p.document_id = ANY(%s::uuid[])""", (tenant_id, ids)).fetchall():
+            WHERE c.corrected_by IS NOT NULL AND p.document_id = ANY(%s::uuid[])
+              AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id=c.corrected_by AND u.role='agent')""", (tenant_id, ids)).fetchall():
         doc = docs[str(r["document_id"])]
         doc["fieldEdits"] += 1
         doc["touchTimes"].append(r["corrected_at"])
     for r in db.execute("""SELECT p.document_id, p.field_key FROM field_predictions p
             JOIN documents d ON d.id=p.document_id AND d.tenant_id=%s
-            WHERE p.corrected_by IS NOT NULL AND p.document_id = ANY(%s::uuid[])""", (tenant_id, ids)).fetchall():
+            WHERE p.corrected_by IS NOT NULL AND p.document_id = ANY(%s::uuid[])
+              AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id=p.corrected_by AND u.role='agent')""", (tenant_id, ids)).fetchall():
         docs[str(r["document_id"])]["correctedFields"].add(r["field_key"])
     for r in db.execute("""SELECT c.document_id, c.corrected_at FROM line_item_corrections c
             JOIN documents d ON d.id=c.document_id AND d.tenant_id=%s
-            WHERE c.document_id = ANY(%s::uuid[])""", (tenant_id, ids)).fetchall():
+            WHERE c.document_id = ANY(%s::uuid[])
+              AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id=c.corrected_by AND u.role='agent')""", (tenant_id, ids)).fetchall():
         doc = docs[str(r["document_id"])]
         doc["lineItemChanges"] += 1
         doc["touchTimes"].append(r["corrected_at"])
 
     actions = [TYPE_CHOICE, LINE_ADDED, REVIEW_SESSION, *DECISIONS]
     for r in db.execute("""SELECT a.resource, a.action, a.details, a.created_at FROM audit_logs a
-            WHERE a.tenant_id=%s AND a.action = ANY(%s) AND a.resource = ANY(%s)
+            WHERE a.tenant_id=%s AND a.action = ANY(%s) AND a.resource = ANY(%s) AND a.role IS DISTINCT FROM 'agent'
             ORDER BY a.created_at""", (tenant_id, actions, ids)).fetchall():
         doc = docs[r["resource"]]
         action = r["action"]
