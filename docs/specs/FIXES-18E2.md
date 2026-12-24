@@ -113,3 +113,15 @@ These are synthetic layouts from one generator, and say nothing about real suppl
 - **A payment block with no name, or with a name label the search does not know** ("Beneficiary", "Pay to"), is judged by its
   number alone, as before.
 - The frontend shows `notes` with FIXES F2.
+
+## 8. How it was checked
+
+On a disposable PostgreSQL 16 on this computer. The new tests failed before the change.
+
+- Passed: payee accounts and the hold, the known-supplier lane, the world load and its staged bills, reversed-bill payment,
+  receipt review, agent scenarios, fraud inbox, bill preparation, the agent attack set and the agent races.
+- Unit tests: 1,070 passed and 10 failed, all in `tests/unit/security`. The same 10 fail on this computer without the change.
+- When three suites ran at once, some tests failed because the computer had no free port for the database. Run alone, they
+  passed.
+- Not tested: the full suite (left to CI), and a bill in a stranger's name uploaded from start to finish. The measure used
+  the names from the labels, so a supplier's name that the reader gets wrong is not in it.
