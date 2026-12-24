@@ -38,6 +38,9 @@ wait_ready() {
 on_error() { local code=$?; if ((code)); then (cd "$server" && compose ps -a; compose logs --no-color --tail 60 migrate api proxy) || true; fi; exit "$code"; }
 trap on_error EXIT
 
+step "What already uses ports 80 and 443"
+sudo ss -ltnp '( sport = :80 or sport = :443 )'
+
 step "A server with its own clone, and an origin with one newer commit"
 git clone --quiet --bare "$source_repo" "$STACK_TEST_DIR/origin.git"
 git -C "$STACK_TEST_DIR/origin.git" update-ref refs/heads/features "$(git -C "$source_repo" rev-parse HEAD)"
