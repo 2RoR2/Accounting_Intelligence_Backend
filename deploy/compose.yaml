@@ -1,4 +1,4 @@
-# Staging host: the API image, PostgreSQL 16 and an HTTPS proxy (OPS-01). Guide: docs/DEPLOY_STAGING.md.
+# Staging host: the API image, PostgreSQL 16 and an HTTPS proxy (OPS-01, OPS-05). Guide: docs/DEPLOY_STAGING.md.
 # Synthetic demo data only.
 #
 #   docker compose --env-file <your settings file> -f deploy/compose.yaml up -d --build --wait
@@ -8,15 +8,27 @@
 # The root docker-compose.yml stays the laptop development setup; the two do not share anything.
 name: accordai-staging
 
+# At most 30 MB of log per container, so weeks of running cannot fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 x-api: &api
   image: ${ACCORDAI_IMAGE:-accordai-api:staging}
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  logging: *logging
   environment:
     # test, not production: production needs S3 storage and a database with TLS (docs/DEPLOY_STAGING.md, section 8).
     APP_ENV: test
     PYTHON_DOTENV_DISABLED: "1"
     PORT: "8000"
+    # Where the proxy listens. When either reaches beyond this machine, the API refuses localhost origins, sends HSTS,
+    # and does not start with weak settings (security/public_site.py).
+    PUBLIC_SITE: ${ACCORDAI_SITE_ADDRESS:-localhost}
+    PUBLIC_BIND: ${ACCORDAI_BIND:-127.0.0.1}
     # The password travels separately, so it may hold any character.
     DATABASE_URL: postgresql://accordai@db:5432/accordai
     PGPASSWORD: ${ACCORDAI_DB_PASSWORD:?Set ACCORDAI_DB_PASSWORD (deploy/staging.env.example)}
@@ -32,7 +44,7 @@ x-api: &api
     DOCUMENT_STORAGE_PATH: /app/storage
     S3_BUCKET: ""
     UPLOAD_MALWARE_SCAN: "off"
-    # The same reading and memory settings as render.yaml; tests/unit/ops/test_staging_profile.py compares them.
+    # The same reading, memory and queue settings as render.yaml; tests/unit/ops/test_staging_profile.py compares them.
     WEB_CONCURRENCY: "1"
     OMP_NUM_THREADS: "1"
     OPENBLAS_NUM_THREADS: "1"
@@ -48,7 +60,25 @@ x-api: &api
     LITE_OCR_DET_SIDE: "736"
     OCR_WARM_ON_START: "false"
     DATE_ORDER: DMY
-    # Off until someone sets them: no model call and no email leaves a new staging host.
+    LOG_LEVEL: INFO
+    INLINE_SUPERVISOR: "true"
+    INLINE_RECOVER_ON_START: "true"
+    INLINE_STALE_LEASE_SECONDS: "90"
+    QUEUE_DISPATCH_BATCH: "50"
+    QUEUE_SUPERVISOR_INTERVAL_SECONDS: "5"
+    QUEUE_SUPERVISOR_IDLE_SECONDS: "21600"
+    AI_PREFILL: verified
+    AI_TIMEOUT_SECONDS: "30"
+    AI_MAX_RETRIES: "2"
+    AI_MAX_CONCURRENCY: "2"
+    AI_RESPONSE_FORMAT: json_object
+    BREVO_FROM_NAME: Accounting Intelligence SAIC
+    # Off until someone sets them: no model call and no email leaves a new staging host, no agent runs and no mailbox
+    # is read. MAIL_INTAKE works only together with AGENTS, an address and a password (docs/MAIL_INTAKE.md).
+    AGENTS: ${ACCORDAI_AGENTS:-off}
+    MAIL_INTAKE: ${ACCORDAI_MAIL_INTAKE:-off}
+    MAIL_INTAKE_ADDRESS: ${ACCORDAI_MAIL_INTAKE_ADDRESS:-}
+    MAIL_INTAKE_PASSWORD: ${ACCORDAI_MAIL_INTAKE_PASSWORD:-}
     AI_EXTRACTION: ${ACCORDAI_AI_EXTRACTION:-off}
     AI_ASSIST: ${ACCORDAI_AI_ASSIST:-off}
     AI_PROVIDERS: ${ACCORDAI_AI_PROVIDERS:-custom}
@@ -58,6 +88,8 @@ x-api: &api
     EMAIL_PROVIDER: ${ACCORDAI_EMAIL_PROVIDER:-}
     BREVO_API_KEY: ${ACCORDAI_BREVO_API_KEY:-}
     BREVO_FROM_EMAIL: ${ACCORDAI_BREVO_FROM_EMAIL:-}
+    # When set, only these addresses get real email; the rest is captured (services/notifications/mailer.py).
+    EMAIL_ALLOWLIST: ${ACCORDAI_EMAIL_ALLOWLIST:-}
   volumes:
     - documents:/app/storage
 
@@ -67,6 +99,7 @@ services:
     image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     restart: ${ACCORDAI_RESTART:-no}
     mem_limit: ${ACCORDAI_DB_MEMORY:-256m}
+    logging: *logging
     environment:
       POSTGRES_USER: accordai
       POSTGRES_DB: accordai
@@ -121,6 +154,7 @@ services:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: ${ACCORDAI_RESTART:-no}
     mem_limit: 128m
+    logging: *logging
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
@@ -158,10 +192,57 @@ services:
     volumes:
       - ./smoke.py:/smoke/smoke.py:ro
 
+  # The nightly copy, in two halves (deploy/backup.sh). This one reads the database and files and encrypts them; it has
+  # no way out to the internet.
+  backup-dump:
+    profiles: [backup]
+    image: accordai-backup:staging
+    build:
+      context: ./backup
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      BACKUP_DATABASE_URL: postgresql://accordai@db:5432/accordai
+      PGPASSWORD: ${ACCORDAI_DB_PASSWORD:?Set ACCORDAI_DB_PASSWORD (deploy/staging.env.example)}
+      BACKUP_GPG_KEY_BASE64: ${ACCORDAI_BACKUP_GPG_KEY_BASE64:-}
+    networks: [internal]
+    volumes:
+      - documents:/documents:ro
+      - backups:/backups
+      - ./backup:/backup:ro
+      - ../scripts/ops:/ops:ro
+
+  # This one uploads what the other encrypted. It has no database password and cannot see the documents.
+  backup-store:
+    profiles: [backup]
+    image: ${ACCORDAI_IMAGE:-accordai-api:staging}
+    entrypoint: ["python", "/backup/store.py"]
+    command: ["preflight"]
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      PYTHON_DOTENV_DISABLED: "1"
+      BACKUP_GPG_KEY_BASE64: ${ACCORDAI_BACKUP_GPG_KEY_BASE64:-}
+      BACKUP_S3_URI: ${ACCORDAI_BACKUP_S3_URI:-}
+      BACKUP_S3_ENDPOINT: ${ACCORDAI_BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${ACCORDAI_BACKUP_S3_REGION:-auto}
+      AWS_ACCESS_KEY_ID: ${ACCORDAI_BACKUP_S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${ACCORDAI_BACKUP_S3_SECRET_ACCESS_KEY:-}
+    networks: [edge]
+    volumes:
+      - backups:/backups
+      - ./backup:/backup:ro
+
 volumes:
   database:
   documents:
   certificates:
+  # Encrypted copies waiting for their upload.
+  backups:
 
 networks:
   # No route out: the database cannot reach, or be reached from, anything but these containers.
