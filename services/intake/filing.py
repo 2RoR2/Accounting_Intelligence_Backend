@@ -17,7 +17,8 @@ The body is stored as shortened plain text for the person who reviews a held mes
 and never written to the agent log; neither are the sender's address, the subject or the file names.
 
 Each company's messages are read under one advisory lock (``pg_advisory_xact_lock``), so the caps and the repeat check
-see every earlier message of that company.
+see every earlier message of that company. The company's agent log lock comes before it (``receive``, and an approval
+that runs ``release``), so the two never wait for each other.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
+from psycopg import Rollback
 
 from services.intake import checks, enabled
 from services.intake.message import ParsedMessage
@@ -167,6 +169,24 @@ def replace_code(db, person: Mapping) -> str:
     return code
 
 
+def retry_failed(db, person: Mapping) -> int:
+    """Have the company's messages that failed too often tried once more, on the mailbox's next run (FIXES-18C).
+
+    Each gets one try, not a new set of them: its count goes to one below the limit, and a second request before that
+    run finds nothing at the limit. The run handles it as any other message, under the mailbox's claim, so it is still
+    filed once at most. Returns how many; the audit row holds that number and nothing of the messages."""
+    from services.agents.jobs.mail_intake import MAX_FAILURES
+
+    tenant_id = str(person["tenant_id"])
+    count = db.execute("UPDATE mail_deferred SET attempts=%s, updated_at=now() WHERE tenant_id=%s AND attempts >= %s",
+                       (MAX_FAILURES - 1, tenant_id, MAX_FAILURES)).rowcount
+    db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+        VALUES (%s,%s,%s,%s,'intake.retry_requested','mail_deferred',%s)""",
+               (tenant_id, person["id"], person.get("name") or "Workspace user", person["role"],
+                json.dumps({"messages": count})))
+    return count
+
+
 # ------------------------------------------------------------------------------------------------ recording
 
 def _insert_message(db, tenant_id, message: ParsedMessage, decision: checks.Decision, *, source: str,
@@ -220,6 +240,36 @@ def _owner(db, tenant_id, sender: dict | None) -> dict:
 
 # ------------------------------------------------------------------------------------------------ receiving
 
+def _check_locked(db, named: Mapping, tag: str | None, message: ParsedMessage, limits: checks.Limits, address: str,
+                  unread: bool) -> tuple[dict | None, checks.Decision | None]:
+    """The company the tag names and the checks' decision, with the company's lock held until the transaction ends.
+
+    A held message is also proposed in the company's agent log, whose lock comes first: an approval holds the log and
+    then takes the company's lock (``release``). Whether a message is held is known only once it is checked, so it is
+    checked under the company's lock, and when it is held that lock is given back (the savepoint is rolled back), both
+    are taken in order and it is checked again. A trusted message never waits for the agents, nor they for its files."""
+    from services.agents import ledger
+
+    def look() -> tuple[dict | None, checks.Decision | None]:
+        _lock_company(db, named["tenant_id"])
+        row = find_company(db, tag)   # again under the lock: a code replaced meanwhile names no company (MAIL-03)
+        if row is None:
+            return None, None
+        settle(db, str(row["tenant_id"]))
+        decision = checks.check(message, company_facts(db, row, message), limits, intake_address=address)
+        if unread:
+            decision = checks.Decision("held", "message_too_large", decision.mode, decision.sender_kind)
+        return row, decision
+
+    with db.transaction() as looking:
+        row, decision = look()
+        if decision is None or decision.outcome != "held":
+            return row, decision
+        raise Rollback(looking)
+    ledger.lock(db, named["tenant_id"])
+    return look()
+
+
 def receive(db, message: ParsedMessage, *, source: str = "folder", limits: checks.Limits | None = None,
             address: str | None = None, unread: bool = False) -> Received:
     """Check one message and record it, in the caller's transaction. The caller commits, then dispatches
@@ -231,18 +281,12 @@ def receive(db, message: ParsedMessage, *, source: str = "folder", limits: check
     limits = limits or checks.limits_from_env()
     address = address or intake_address()
     tag = checks.plus_tag(message.recipients, address)
-    row = find_company(db, tag)
-    if row is not None:
-        _lock_company(db, row["tenant_id"])
-        row = find_company(db, tag)   # again under the lock: a code replaced meanwhile names no company (MAIL-03)
-    if row is None:
+    named = find_company(db, tag)
+    row, decision = _check_locked(db, named, tag, message, limits, address, unread) if named else (None, None)
+    if row is None or decision is None:
         decision = checks.check(message, None, limits, intake_address=address)
         return Received(_insert_message(db, None, message, decision, source=source, sender=None), decision)
     tenant_id = str(row["tenant_id"])
-    settle(db, tenant_id)
-    decision = checks.check(message, company_facts(db, row, message), limits, intake_address=address)
-    if unread:
-        decision = checks.Decision("held", "message_too_large", decision.mode, decision.sender_kind)
     sender = sender_user(db, tenant_id, message.from_address) if decision.sender_kind == "staff" else None
     by_position = {a.position: a for a in message.attachments}
     result = Received(None, decision, tenant_id)

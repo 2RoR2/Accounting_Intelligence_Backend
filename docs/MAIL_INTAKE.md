@@ -142,7 +142,7 @@ Any other copy of these headers is the sender's own text and is ignored.
 | The mailbox cannot be reached or refuses the password | The job fails with `MAIL_INTAKE_CONNECT_FAILED`, `MAIL_INTAKE_LOGIN_FAILED` or `MAIL_INTAKE_READ_FAILED` and is tried again. The mail server's own words are not kept, because they can hold the address |
 | The process stops in the middle | Filing a message and moving past it are one transaction, so the message is handled once |
 | A company is stopped, its Intake agent is paused, or it is under a platform hold | Its message is passed over and read after the stop is lifted |
-| One message fails | It is passed over and tried on later runs, 5 times in all. After that it is counted under `waiting.failed` and stays in the mailbox. To try it again, set its `attempts` to 0 in `mail_deferred` |
+| One message fails | It is passed over and tried on later runs, 5 times in all. After that it is counted under `waiting.failed` and stays in the mailbox. A local admin has it tried once more with `POST /api/agents/intake/retry`; it is read on the next hourly run |
 | The mail service renumbers its messages | The mailbox is read from the start; a delivery already recorded is recognised and passed |
 
 ## The folder reader
