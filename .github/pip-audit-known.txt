@@ -11,13 +11,10 @@
 # Every line expires. The audit fails once the date has passed, and also fails on a date more than 30
 # days ahead, so an advisory can be carried for 30 days at most before someone upgrades the package or
 # decides again, in a pull request, and writes a new date. The Pillow, Starlette and anyio lines were
-# removed when DEP-01 upgraded those packages (docs/specs/DEP-01.md); cryptography remains.
+# removed when DEP-01 upgraded those packages (docs/specs/DEP-01.md); the cryptography lines when FIXES-17B1
+# upgraded it to 50 (docs/specs/FIXES-17B1.md).
 # DEP-02 carries one Pillow advisory that has no fixed release yet (docs/specs/DEP-02.md); delete
 # that line once Pillow ships a fix and the locks are upgraded past it.
 #
 # Format: <advisory ID>  expires=<YYYY-MM-DD>  # <package> <locked version>, fixed in <version>
-PYSEC-2026-3554  expires=2027-01-17  # cryptography 46.0.7 fixed in 49.0.0
-PYSEC-2026-3552  expires=2027-01-17  # cryptography 46.0.7 fixed in 50.0.0
-PYSEC-2026-3553  expires=2027-01-17  # cryptography 46.0.7 fixed in 49.0.0
-GHSA-537c-gmf6-5ccf  expires=2027-01-17  # cryptography 46.0.7 fixed in 48.0.1
 CVE-2026-137940  expires=2027-01-17  # pillow 13.0.0, no fix yet; ImageMath (the affected API) is not used in this code
