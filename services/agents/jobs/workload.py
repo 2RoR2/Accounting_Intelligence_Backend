@@ -281,12 +281,14 @@ def run(job: dict) -> dict:
         return {"saved": False, "skipped": "agents_off"}
     tenant_id = job["tenant_id"]
     with _connect() as db:
-        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")  # every figure from one moment
-        # A stop or a platform hold may have landed since the claim.
+        # A stop or a platform hold may have landed since the claim. Hold both locks, shared, until the report is in.
         policy_store.share_stops(db, tenant_id)
         stops = policy_store.stops(db, tenant_id)
         if stops["company"] or AGENT in stops["agents"]:
             return {"saved": False, "skipped": "stopped"}
-        report = build(db, tenant_id)
-        save(db, tenant_id, report)
+        # A second transaction: a snapshot taken by the lock statement would predate a stop it had to wait for.
+        with _connect() as reader:
+            reader.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")  # every figure from one moment
+            report = build(reader, tenant_id)
+            save(reader, tenant_id, report)
     return {"saved": True, "asOf": report["asOf"], "items": report["overall"]["items"]}
