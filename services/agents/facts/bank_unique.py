@@ -32,6 +32,7 @@ from decimal import Decimal
 from functools import cached_property, lru_cache
 
 from services.agents.facts import bank as shared
+from services.bank.payable import record_payable
 
 # Setting -> (default, least, most). One value for the whole platform, read from the environment. Each range ends at the
 # default on its loose side, so a setting only ever makes the rule stricter; any other value fails the facts that use it.
@@ -180,7 +181,7 @@ def names_number(text: str, marks: frozenset[str]) -> bool:
 
 RECORD = """SELECT r.id, r.document_id, r.category, r.invoice_date, r.due_date, r.invoice_number, r.reference_number,
         CASE WHEN r.category='accounts_payable' THEN r.supplier_name ELSE r.buyer_name END AS party,
-        COALESCE(r.amount_due, r.total_amount) AS full_amount, {outstanding} AS outstanding
+        COALESCE(r.amount_due, r.total_amount) AS full_amount, {outstanding} AS outstanding, {payable} AS payable
     FROM standardised_records r WHERE r.id=%s AND r.tenant_id=%s"""
 
 NUMBERS = """SELECT r.id, r.invoice_number, r.reference_number FROM standardised_records r
@@ -210,9 +211,6 @@ HISTORY = """SELECT t.id AS line_id, t.description, u.role <> 'agent' AS by_pers
     JOIN standardised_records r ON r.id=a.record_id AND r.tenant_id=a.tenant_id
     LEFT JOIN users u ON u.id=a.created_by AND u.tenant_id=a.tenant_id
     WHERE t.tenant_id=%s AND t.status='matched'"""
-
-JOURNALS = """SELECT bool_or(status='reversed') AS reversed, bool_or(status='posted') AS posted FROM journal_headers
-    WHERE tenant_id=%s AND source_type IN ('document','adjustment') AND source_id=%s"""
 
 
 class View:
@@ -244,7 +242,8 @@ class View:
         from services.routes.home.lanes import OUTSTANDING
         if not self.line:
             return None
-        return self.db.execute(RECORD.format(outstanding=OUTSTANDING), (self.record_id, self.tenant_id)).fetchone()
+        return self.db.execute(RECORD.format(outstanding=OUTSTANDING, payable=record_payable('r')),
+                               (self.record_id, self.tenant_id)).fetchone()
 
     @cached_property
     def open_records(self) -> Mapping[tuple, list]:
@@ -344,8 +343,7 @@ def bank_record_payable(ctx) -> bool:
     view = _pair(ctx)
     if view is None or view.record["full_amount"] is None or view.record["outstanding"] != view.record["full_amount"]:
         return False
-    journals = view.db.execute(JOURNALS, (view.tenant_id, view.record["document_id"])).fetchone()
-    return bool(journals["posted"]) or not journals["reversed"]
+    return view.record["payable"] is True
 
 
 def bank_number_not_another(ctx) -> bool:
