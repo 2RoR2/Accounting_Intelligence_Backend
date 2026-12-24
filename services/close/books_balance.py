@@ -64,17 +64,34 @@ def _check(key: str, title: str, labels: tuple[str, str], lines: list[dict], *, 
     return found
 
 
-def _foreign_note(db, tenant, end, accounts: list | None = None) -> str | None:
-    """How many posted entries in another currency the sums leave out, for these accounts (None: every account)."""
-    count = db.execute(f"""SELECT count(DISTINCT j.id) AS n {financial.POSTED_LINES}
+LEFT_OUT_LINES = f"""{financial.POSTED_LINES}
         WHERE j.tenant_id=%(tenant)s AND j.status IN ('posted','reversed') AND j.journal_date<=%(end)s
           AND COALESCE({JOURNAL_CURRENCY},'MYR')<>'MYR'
-          AND (%(accounts)s::uuid[] IS NULL OR l.account_id=ANY(%(accounts)s::uuid[]))""",
+          AND (%(accounts)s::uuid[] IS NULL OR l.account_id=ANY(%(accounts)s::uuid[]))"""
+
+
+def left_out(db, tenant, end, accounts: list | None = None) -> str | None:
+    """'2 posted entries in another currency are left out', for these accounts (None: every account), if any are."""
+    count = db.execute(f"SELECT count(DISTINCT j.id) AS n {LEFT_OUT_LINES}",
                        {"tenant": tenant, "end": end, "accounts": accounts}).fetchone()["n"]
     if not count:
         return None
     return (f"{plural(count, 'posted entry', 'posted entries')} in another currency "
-            f"{'is' if count == 1 else 'are'} left out of both sides; the books are compared in ringgit.")
+            f"{'is' if count == 1 else 'are'} left out")
+
+
+def left_out_balances(db, tenant, end, accounts: list) -> list[dict]:
+    """What the left-out entries come to (debit minus credit) by account and currency, where that is not zero."""
+    return db.execute(f"""SELECT l.account_id, COALESCE({JOURNAL_CURRENCY},'MYR') AS currency,
+            SUM(l.debit - l.credit) AS balance {LEFT_OUT_LINES}
+        GROUP BY 1, 2 HAVING SUM(l.debit - l.credit) <> 0 ORDER BY 1, 2""",
+                      {"tenant": tenant, "end": end, "accounts": accounts}).fetchall()
+
+
+def _foreign_note(db, tenant, end, accounts: list | None = None) -> str | None:
+    """How many posted entries in another currency the sums leave out, for these accounts (None: every account)."""
+    count = left_out(db, tenant, end, accounts)
+    return count and f"{count} of both sides; the books are compared in ringgit."
 
 
 def _balances_by_account(db, tenant, end) -> dict:

@@ -82,9 +82,9 @@ the AI Inbox. `#missing` means the missing-documents list on the close page itse
 | `records_posted` | yes | | no approved record and no matched bank payment waits to be posted |
 | `bank_matched` | yes | | every bank line in the period is matched, classified or ignored |
 | `reconciliation_done` | yes | | each bank account's reconciliation periods for the month are completed and reach the month end |
-| `bank_cash_positive` | yes | | no bank or cash ledger account is below zero at the month end |
+| `bank_cash_positive` | yes | | no bank or cash ledger account is below zero at the month end, in ringgit; the detail says how many entries in another currency were left out |
 | `contact_balances` | no | | no customer in credit and no supplier in debit (confirmed with the statement of account) |
-| `suspense_empty` | yes | | accounts named suspense / clearing / unallocated / unidentified / holding are zero at the month end |
+| `suspense_empty` | yes | | accounts named suspense / clearing / unallocated / unidentified / holding are zero at the month end, in ringgit and in every other currency they hold (never added together) |
 | `recurring_present` | no | yes | no `recurring_bill` item |
 | `fraud_explained` | yes | yes | every high/medium Fraud Shield warning on a document dated in the period has an acknowledgement |
 
