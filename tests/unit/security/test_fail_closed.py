@@ -374,10 +374,9 @@ def test_a_transaction_block_still_commits_and_rolls_back(local_database):
 
 
 def test_a_named_cursor_starts_its_transaction_with_the_timeout(local_database):
-    with connection.connect() as db:
-        with db.cursor(name="sec04") as cursor:
-            cursor.execute("SELECT current_setting('statement_timeout') AS t")
-            assert cursor.fetchall() == [{"t": "1min"}]
+    with connection.connect() as db, db.cursor(name="sec04") as cursor:
+        cursor.execute("SELECT current_setting('statement_timeout') AS t")
+        assert cursor.fetchall() == [{"t": "1min"}]
 
 
 def test_the_timeout_can_be_switched_off(local_database, monkeypatch):
@@ -388,9 +387,8 @@ def test_the_timeout_can_be_switched_off(local_database, monkeypatch):
 
 def test_statement_timeout_cancels_a_slow_statement_in_a_transaction_block(local_database, monkeypatch):
     monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "200")
-    with connection.connect() as db:
-        with pytest.raises(psycopg.errors.QueryCanceled), db.transaction():
-            db.execute("SELECT pg_sleep(2)")
+    with connection.connect() as db, pytest.raises(psycopg.errors.QueryCanceled), db.transaction():
+        db.execute("SELECT pg_sleep(2)")
 
 
 def test_statement_timeout_cancels_a_slow_statement_in_a_later_transaction(local_database, monkeypatch):
