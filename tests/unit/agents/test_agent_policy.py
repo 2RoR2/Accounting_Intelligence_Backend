@@ -172,8 +172,15 @@ CASES = [
     ("stop: batch overdue", BILL, facts(), snap(batch={"overdue": True}), "tier3", None, ("stop:batch_overdue",)),
     ("stop: batch overdue stops tier 1 too", SUBMIT, facts(), snap(batch={"overdue": True}), "tier3", None,
      ("stop:batch_overdue",)),
-    ("stop: before the never list", SimpleNamespace(name="payment.release", effect_class="ledger"), facts(),
+    ("stop: before the never list", SimpleNamespace(name="journal.reverse", effect_class="ledger"), facts(),
      snap(stops={"company": True}), "tier3", None, ("stop:company",)),
+    *[(f"never comes before: {why}", SimpleNamespace(name=name, effect_class=kind), facts(), given, "never", None,
+       ("ceiling:never_run",))
+      for name, kind in (("intake.set_mode", "config"), ("payment.release", "ledger"))
+      for why, given in ((f"company stop, {name}", snap(stops={"company": True})),
+                         (f"agent paused, {name}", snap(stops={"agents": frozenset({"bills"})})),
+                         (f"batch missing, {name}", snap(batch={"missing": True})),
+                         (f"batch overdue, {name}", snap(batch={"overdue": True})))],
     # --- no lane
     ("no lane for the action", SimpleNamespace(name="document.draft_note", effect_class="draft"), facts(), snap(),
      "tier3", None, ("no_lane",)),
@@ -193,10 +200,11 @@ def test_decide(label, action, given, policy_snapshot, tier, lane, reasons):
                                  {**snap(), "stops": {"company": False}},
                                  {**snap(), "settings": {**policy_store.DEFAULT_SETTINGS, "dailyCapItems": 0}}])
 def test_a_missing_or_broken_policy_runs_nothing(bad):
-    for action in (BILL, SimpleNamespace(name="chart.add_account", effect_class="config")):
+    for action, tier, reason in ((BILL, "tier3", policy.POLICY_UNAVAILABLE),
+                                 (SimpleNamespace(name="chart.add_account", effect_class="config"), "never",
+                                  policy.CEILING_NEVER_RUN)):
         decision = policy.decide(action, facts(), bad)
-        assert (decision.tier, decision.lane, decision.reasons, decision.policy) == (
-            "tier3", None, (policy.POLICY_UNAVAILABLE,), None)
+        assert (decision.tier, decision.lane, decision.reasons, decision.policy) == (tier, None, (reason,), None)
 
 
 def test_the_nearest_lane_is_the_one_with_fewest_failures():

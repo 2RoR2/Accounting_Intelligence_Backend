@@ -492,6 +492,17 @@ def test_a_sign_off_does_not_cover_books_that_changed_after_it(company):
     assert review["status"] == "pending" and "different balance" in review["reason"]
 
 
+@pytest.mark.parametrize("closing, words", [("19464.70", "RM 18,000.00"), ("1464.71", "RM 0.01"), ("1464.69", "RM -0.01")])
+def test_a_signed_off_pack_with_a_difference_is_not_reviewed(company, closing, words):
+    _sign_off(company)
+    with company.connect() as db:
+        db.execute("SET LOCAL session_replication_role = replica")
+        db.execute("UPDATE bank_reconciliation_periods SET closing_balance=%s WHERE id=%s", (closing, company.period))
+    assert company.snapshot()[0]["review"] == {"status": "pending", "reviewer": None, "reviewedOn": None,
+                                               "reason": f"the pack shows a difference of {words}"}
+    assert company.build()["review"]["status"] == "pending"
+
+
 # ------------------------------------------------------------------------------------------------ who may do what
 
 def test_another_company_cannot_find_a_pack(company, world):
