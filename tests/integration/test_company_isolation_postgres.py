@@ -52,7 +52,7 @@ PLACEHOLDER = str(uuid.UUID(int=7))
 
 # The lists SEC-03 closes. A Super Admin with no support session read every company's rows here.
 CLOSED_LISTS = ("/api/exceptions", "/api/audit", "/api/ai-audit", "/api/processing/jobs",
-                "/api/processing/metrics", "/api/processing/trends", "/api/users")
+                "/api/processing/metrics", "/api/processing/trends")
 
 # Super Admin platform administration: routes that take a company by design. The Super Admin walk does not call
 # them with A's ids (they would change A on purpose). This list is reviewed like code. Source: SPK-05, "Routes that
@@ -74,6 +74,7 @@ PLATFORM_READS = {
     ("GET", "/api/agents/policy/platform/lanes"): "the platform stop screen names each company and counts its lanes by "
                                                   "mode (FE-11); no other company data",
     ("GET", "/api/account-limit-requests"): "seat requests are reviewed by the platform",
+    ("GET", "/api/users"): "the account list: ids, name, email, role and status only (FIXES-18F1)",
 }
 
 # Path parameter -> queries for one company's identifier of that kind (%(t)s is the company).
@@ -575,6 +576,50 @@ def test_a_support_session_reads_its_own_company_and_no_other(world):
         assert response.status_code == 403, path
         assert response.json()["detail"]["code"] == "SUPPORT_SESSION_OTHER_COMPANY"
         assert response.json()["detail"]["requestId"] == response.headers["X-Request-ID"]
+
+
+ACCOUNT_LIST_FIELDS = {"id", "tenantId", "name", "email", "role", "status"}
+
+
+def test_without_a_session_a_super_admin_lists_accounts_and_no_other_field(world):
+    a, b, root = world["a"], world["b"], Actor(world, world["super_admin"])
+    with world["connect"]() as db:
+        people = {str(r["id"]): r for r in db.execute("SELECT * FROM users WHERE role<>'agent'").fetchall()}
+        assert db.execute("SELECT 1 FROM users WHERE role='agent' AND tenant_id=%s", (a["id"],)).fetchone()
+    response = root.call("GET", "/api/users")
+    assert response.status_code == 200, response.text
+    assert {row["id"] for row in response.json()} == set(people)
+    for row in response.json():
+        person = people[row["id"]]
+        assert row == {"id": str(person["id"]), "tenantId": str(person["tenant_id"]) if person["tenant_id"] else None,
+                       "name": person["name"], "email": person["email"], "role": person["role"].upper(),
+                       "status": person["status"].upper()}
+    of_b = root.call("GET", "/api/users", params={"tenant_id": str(b["id"])}).json()
+    assert of_b and {row["tenantId"] for row in of_b} == {str(b["id"])}
+    assert all(set(row) == ACCOUNT_LIST_FIELDS for row in of_b)
+    assert root.call("GET", "/api/users", params={"tenant_id": "not-an-id"}).status_code == 422
+    # The people of a company, and a Super Admin inside a session, still get the whole answer for that company only.
+    for actor in (Actor(world, a["admin"]), Actor(world, world["super_admin"], world["support"]["a"])):
+        rows = actor.call("GET", "/api/users").json()
+        assert {row["tenantId"] for row in rows} == {str(a["id"])} and all("lastLogin" in row for row in rows)
+
+
+def test_only_the_account_list_itself_is_open_without_a_session(world):
+    a, root = world["a"], Actor(world, world["super_admin"])
+    person = f"/api/users/{a['accountant']}"
+    for method, path, code in (("GET", person, "SUPPORT_SESSION_REQUIRED"),
+                               ("GET", f"{person}/permissions", "SUPPORT_SESSION_REQUIRED"),
+                               ("POST", "/api/users", "SUPPORT_READ_ONLY"),
+                               ("PATCH", f"{person}/status", "SUPPORT_READ_ONLY"),
+                               ("PATCH", f"{person}/credentials", "SUPPORT_READ_ONLY"),
+                               ("POST", "/api/users/invitations", "SUPPORT_READ_ONLY")):
+        response = root.call(method, path, body={} if method != "GET" else None)
+        assert response.status_code == 403, (method, path, response.text)
+        assert response.json()["detail"]["code"] == code, (method, path)
+    # A session that is not valid is refused, not treated as none.
+    for session in ("not-a-session", str(uuid.uuid4())):
+        response = Actor(world, world["super_admin"], session).call("GET", "/api/users")
+        assert (response.status_code, response.json()["detail"]["code"]) == (403, "SUPPORT_SESSION_INVALID")
 
 
 def test_a_super_admin_still_resends_a_company_admins_invitation_without_a_session(world, monkeypatch):

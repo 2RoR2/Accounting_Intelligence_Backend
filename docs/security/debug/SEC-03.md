@@ -1,7 +1,7 @@
 # How to debug SEC-03 (company isolation check)
 
 SEC-03 makes a Super Admin open a support session before reading a company's exceptions, audit log, AI audit,
-processing jobs or users, and refuses a Super Admin's change to a stored permission.
+processing jobs or the details of its users, and refuses a Super Admin's change to a stored permission.
 Spec: [docs/specs/SEC-03.md](../../specs/SEC-03.md).
 
 ## Before the deploy (Jonathan)
@@ -10,7 +10,8 @@ Spec: [docs/specs/SEC-03.md](../../specs/SEC-03.md).
   dashboard tiles, audit page, user page and the bell's recent activity come back empty or as an error. The list of
   screens is in the spec, "What breaks on the Super Admin screens until FIX-01". Company users are not affected.
 - No setting, migration or secret changes. Render needs no new variable.
-- If commit 2 (`/api/users`) was dropped before merging, the users row below does not apply.
+- `GET /api/users` without a session answers with ids, name, email, role and status only (FIXES-18F1). With a session it
+  gives the whole answer for that company.
 
 ### Quick check after the deploy
 
@@ -25,7 +26,7 @@ and writes one log line `security_refusal code=... status=403 request_id=<id> me
 
 | Code | `why` in the log | When | What to do |
 |---|---|---|---|
-| `SUPPORT_SESSION_REQUIRED` | `no_support_session_header` | a Super Admin reads a protected path (now also `/api/exceptions`, `/api/audit`, `/api/ai-audit`, `/api/processing/jobs`, `/metrics`, `/trends`, `/api/users`) without `X-Support-Session` | start a support session for the company; the frontend must send its id in the header (FIX-01) |
+| `SUPPORT_SESSION_REQUIRED` | `no_support_session_header` | a Super Admin reads a protected path (now also `/api/exceptions`, `/api/audit`, `/api/ai-audit`, `/api/processing/jobs`, `/metrics`, `/trends`, and any path under `/api/users/`) without `X-Support-Session`. The list `GET /api/users` itself is not refused | start a support session for the company; the frontend must send its id in the header (FIX-01) |
 | `SUPPORT_SESSION_INVALID` | `malformed_support_session_id` | the header is not a UUID | the frontend sent something else in the header |
 | `SUPPORT_SESSION_INVALID` | `support_session_not_active` | the session is expired, revoked, another admin's, or for another company | start a new session |
 | `SUPPORT_SESSION_OTHER_COMPANY` | `tenant_id_query_mismatch` | inside a session, the request's `tenant_id` query names a different company | drop the `tenant_id` query, or open a session for that company |
@@ -72,5 +73,8 @@ The walk prints the route, status and leaked ids when it finds a leak, for examp
 - A Super Admin platform route that takes a company by design goes in the test's `PLATFORM_READS` or
   `PLATFORM_WRITES`, with its reason. A platform write under a protected prefix also goes in
   `SUPER_ADMIN_PLATFORM_WRITES` in `main.py`.
+- The account list a Super Admin reads without a session is `account_list_row` in `services/routes/admin/routes.py`. A new
+  field there needs Jonathan's decision, and `test_without_a_session_a_super_admin_lists_accounts_and_no_other_field`
+  fails until it is changed too.
 - A new path parameter needs a source in the test's `PARAM_SOURCES` (or `FIXED_VALUES`), or
   `test_every_walked_path_parameter_has_a_source` fails.
