@@ -102,6 +102,15 @@ first="$(git rev-parse HEAD)"
 bash deploy/release.sh update "$settings" | tee "$STACK_TEST_DIR/same.txt"
 grep -q 'Already on' "$STACK_TEST_DIR/same.txt" || fail "an update with nothing new did something"
 git -C "$STACK_TEST_DIR/developer" push --quiet origin features
+image_before="$(docker image inspect accordai-api:staging --format '{{.Id}}')"
+compose stop db
+if bash deploy/release.sh update "$settings" > "$STACK_TEST_DIR/no-dump.txt" 2>&1; then fail "it updated without a database dump"; fi
+grep 'could not be saved, so the update stopped' "$STACK_TEST_DIR/no-dump.txt" || fail "a failed dump gives no reason"
+same "the commit after a failed dump" "$first" "$(git rev-parse HEAD)"
+same "the image after a failed dump" "$image_before" "$(docker image inspect accordai-api:staging --format '{{.Id}}')"
+same "dumps left by a failed dump" 0 "$(find "$settings.d" -name '*.dump' | wc -l)"
+compose start db
+wait_ready
 began=$SECONDS
 bash deploy/release.sh update "$settings"
 echo "Update: $((SECONDS - began)) s"
@@ -193,8 +202,46 @@ chmod 700 ~/.ssh
 ssh-keygen -q -t ed25519 -N '' -f "$STACK_TEST_DIR/key"
 cp "$STACK_TEST_DIR/key.pub" ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
+# A firewall like Oracle's: only SSH, then refuse. Added rule by rule, because iptables-restore would drop Docker's.
+for file in /etc/iptables/rules.v4 /etc/docker/daemon.json; do [[ ! -e "$file" ]] || sudo mv "$file" "$STACK_TEST_DIR/"; done
+sudo mkdir -p /etc/iptables
+oracle_rules=("-m state --state RELATED,ESTABLISHED -j ACCEPT" "-p icmp -j ACCEPT" "-i lo -j ACCEPT"
+  "-p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT" "-j REJECT --reject-with icmp-host-prohibited")
+{
+  printf '*filter\n:INPUT ACCEPT [0:0]\n:FORWARD ACCEPT [0:0]\n:OUTPUT ACCEPT [0:0]\n'
+  printf -- '-A INPUT %s\n' "${oracle_rules[@]}"
+  printf -- '-A FORWARD -j REJECT --reject-with icmp-host-prohibited\nCOMMIT\n'
+} | sudo tee /etc/iptables/rules.v4 >/dev/null
+for text in "${oracle_rules[@]}"; do read -ra rule <<<"$text"; sudo iptables -A INPUT "${rule[@]}"; done
+sudo iptables -A FORWARD -j REJECT --reject-with icmp-host-prohibited
+# Another "computer": a network of its own, whose requests arrive from outside. 80 and 443 go to Docker. A plain
+# program on port 80 of a second address shows the machine's own rule.
+sudo ip netns add visitor
+sudo ip link add to-visitor type veth peer name eth0 netns visitor
+sudo ip addr add 10.99.0.1/24 dev to-visitor
+sudo ip link set to-visitor up
+sudo ip netns exec visitor ip addr add 10.99.0.2/24 dev eth0
+sudo ip netns exec visitor ip link set eth0 up
+visit() { sudo ip netns exec visitor curl --silent --insecure --max-time 10 --output /dev/null --write-out '%{http_code}' "$@" || true; }
+compose stop proxy
+sudo python3 -m http.server 80 --bind 10.99.0.1 --directory "$STACK_TEST_DIR/developer/docs" >/dev/null 2>&1 &
+sleep 2
+same "port 80 before the set-up" 000 "$(visit http://10.99.0.1/)"
 sudo bash deploy/host-setup.sh "$STACK_TEST_DIR/host.env"
+same "port 80 after the set-up" 200 "$(visit http://10.99.0.1/)"
+firewall() { sudo iptables -S INPUT; cat /etc/iptables/rules.v4; }
+firewall_before="$(firewall)"
 sudo bash deploy/host-setup.sh "$STACK_TEST_DIR/host.env" >/dev/null   # a second run changes nothing and still works
+same "firewall after a second run" "$firewall_before" "$(firewall)"
+for port in 22 80 443; do
+  rule="-A INPUT -p tcp -m state --state NEW -m tcp --dport $port -j ACCEPT"
+  same "one rule for port $port, now and after a restart" "1 1" "$(sudo iptables -S INPUT | grep -cxF -- "$rule") $(grep -cxF -- "$rule" /etc/iptables/rules.v4)"
+done
+sudo pkill -f '[h]ttp.server 80 --bind 10.99.0.1'
+compose up -d --no-build --wait --wait-timeout 300
+wait_ready
+same "the site from another computer" 200 "$(visit --resolve "$site:443:10.99.0.1" "https://$site/api/ready")"
+same "the build cache limit" 1 "$(grep -c defaultKeepStorage /etc/docker/daemon.json)"
 same "no password over SSH" "passwordauthentication no" "$(sudo sshd -T | grep '^passwordauthentication')"
 same "automatic updates" '"1"' "$(apt-config dump APT::Periodic::Unattended-Upgrade | cut -d' ' -f2 | tr -d ';')"
 systemctl list-timers --no-pager accordai-backup.timer

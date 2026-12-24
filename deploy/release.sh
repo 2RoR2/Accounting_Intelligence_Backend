@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update the staging server, or go back to the version before (OPS-05, docs/DEPLOY_STAGING.md, section 8).
+# Update the staging server, or go back to the version before (OPS-05, docs/DEPLOY_STAGING.md, section 10).
 #
 #   bash deploy/release.sh update   ~/accordai-staging.env [branch, tag or commit; default features]
 #   bash deploy/release.sh rollback ~/accordai-staging.env
@@ -43,9 +43,11 @@ update() {
   mkdir -p "$state"
   chmod 700 "$state"
   dump="$state/before-$(date -u +%Y%m%dT%H%M%SZ).dump"
-  compose exec -T db pg_dump -U accordai -d accordai -Fc > "$dump" || { rm -f "$dump"; die "the database could not be saved"; }
-  [[ -s "$dump" ]] || die "the database dump is empty"
+  compose exec -T db pg_dump -U accordai -d accordai -Fc > "$dump" || { rm -f "$dump"; die "the database could not be saved, so the update stopped. Nothing was changed."; }
+  [[ -s "$dump" ]] || { rm -f "$dump"; die "the database dump is empty, so the update stopped. Nothing was changed."; }
   echo "Database saved: $dump ($(wc -c < "$dump") bytes)"
+  # Here, not at the end, so that updates that fail again and again cannot fill the disk.
+  find "$state" -maxdepth 1 -name 'before-*.dump' | sort -r | tail -n +4 | xargs -r rm -f
 
   docker tag "$IMAGE" "$BUILDING"
   git checkout --quiet --detach "$target"
@@ -62,7 +64,6 @@ update() {
   start
   # Older than the previous version: not needed again. Refused, and kept, while anything still uses it.
   if [[ -n "$old" ]]; then docker image rm "$old" >/dev/null 2>&1 || true; fi
-  find "$state" -maxdepth 1 -name 'before-*.dump' | sort -r | tail -n +4 | xargs -r rm -f
 }
 
 rollback() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One encrypted copy of the staging database and files, stored away from the server (OPS-05, docs/DEPLOY_STAGING.md,
-# section 9). host-setup.sh runs it every night.
+# section 11). host-setup.sh runs it every night.
 #
 #   bash deploy/backup.sh ~/accordai-staging.env
 #
@@ -24,6 +24,10 @@ code=0
 compose run --rm --no-deps -T backup-store preflight || code=$?
 if ((code == 3)); then exit 0; fi   # not set up: preflight has said what is missing
 if ((code)); then exit "$code"; fi
+old="$(docker image inspect accordai-backup:staging --format '{{.Id}}' 2>/dev/null || true)"
 compose build --quiet backup-dump
+if [[ -n "$old" && "$old" != "$(docker image inspect accordai-backup:staging --format '{{.Id}}')" ]]; then
+  docker image rm "$old" >/dev/null 2>&1 || true   # this script's own older image
+fi
 compose run --rm --no-deps -T backup-dump
 compose run --rm --no-deps -T backup-store store
