@@ -185,7 +185,7 @@ log; the pull request ships a "how to debug this" note.
   `main.py`) get the header but no `requestId` in the body yet: SEC-03 owns them.
 - **`ALTER ROLE ... SET statement_timeout = '60s'`** on the hosted database, to cover the two cases the
   per-transaction setting does not (Jonathan's call: a shared-database change; steps in the debug note).
-- **The timeout for `transaction()` from idle, and autocommit, in code**: a `TimedConnection` subclass opened
+- **The timeout for `transaction()` from idle, and autocommit, in code** (`transaction()` done in FIXES-18C): a `TimedConnection` subclass opened
   with its own `connect()`, together with moving the connection-retry tests in
   `tests/unit/accounting/test_demo_integration_contracts.py` to patch that call (decision 6).
 - **Team note**: once this merges, every local `.env` needs `APP_ENV=development` (or `test`).

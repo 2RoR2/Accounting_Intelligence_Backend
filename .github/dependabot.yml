@@ -34,3 +34,23 @@ updates:
       default-days: 7
       semver-major-days: 30
     open-pull-requests-limit: 5
+
+  # The base images, which the Dockerfiles pin by digest: the same tag, rebuilt with security fixes, is proposed.
+  # A new Python or PostgreSQL version is a decision (Render, CI and Neon run these ones), so it is not proposed.
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /deploy/backup
+    target-branch: features
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kuala_Lumpur
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 5

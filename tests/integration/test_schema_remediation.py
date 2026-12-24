@@ -1,6 +1,7 @@
 """Offline remediation checks. No PostgreSQL concurrency or migration execution proof."""
 import asyncio
 from copy import deepcopy
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,6 +38,10 @@ class Catalog:
 
 
 class StartupTests(unittest.TestCase):
+    def setUp(self):
+        # The API refuses to start without a known APP_ENV (SEC-04). CI sets it; a computer without a .env does not.
+        env=patch.dict(os.environ,{'APP_ENV':'test'});env.start();self.addCleanup(env.stop)
+
     def test_lifespan_performs_only_read_only_compatibility_queries(self):
         db=Catalog()
         async def run():
@@ -131,15 +136,20 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(schema.SchemaCompatibilityError):schema.apply_migrations(db,root/'schema.sql',folder)
 
     def test_explicit_migration_contains_only_the_required_additive_review_change(self):
-        path=Path(schema.__file__).parent/'migrations/004_review_submission_revision.sql'
-        sql='\n'.join(line for line in path.read_text().splitlines() if not line.startswith('--'))
-        self.assertIn('ALTER TABLE public.review_submissions',sql)
-        self.assertIn('content_revision INTEGER NOT NULL DEFAULT 1',sql)
-        self.assertNotIn('DROP ',sql);self.assertNotIn('DELETE ',sql);self.assertNotIn('UPDATE ',sql)
+        # The separate 004 file was folded into the consolidated schema: this is the statement an older database gets.
+        text=(Path(schema.__file__).parent/'PostgreSQL Database schema.sql').read_text(encoding='utf-8')
+        lines=(line for line in text.splitlines() if not line.startswith('--'))
+        changes=[s.strip() for s in '\n'.join(lines).split(';')
+                 if s.strip().startswith('ALTER TABLE') and s.split()[2] in ('review_submissions','public.review_submissions')]
+        revision=[s for s in changes if 'content_revision' in s]
+        self.assertEqual(len(revision),1,revision)
+        self.assertIn('ADD COLUMN IF NOT EXISTS content_revision INTEGER NOT NULL DEFAULT 1',revision[0])
+        for word in ('DROP ','DELETE ','UPDATE '):self.assertNotIn(word,revision[0])
 
 
     def test_admin_command_does_not_report_applied_until_transaction_commits(self):
-        import io,sys,manage
+        import io,sys
+        from services.admin import manage
         from contextlib import redirect_stdout
         from unittest.mock import MagicMock
         context=MagicMock()
@@ -153,7 +163,8 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(output.getvalue(),'')
 
     def test_admin_command_rolls_back_on_schema_compatibility_failure(self):
-        import sys,manage
+        import sys
+        from services.admin import manage
         from unittest.mock import MagicMock
         context=MagicMock();context.__enter__.return_value=object()
         context.__exit__.return_value=False
@@ -167,8 +178,11 @@ class MigrationTests(unittest.TestCase):
 class UploadTests(unittest.TestCase):
     def setUp(self):
         # Reuse the approved synthetic SQL fixture; its lock result is mocked.
-        self.case=protocol.AttemptProtocolTests('test_upload_commits_document_job_and_reservation_before_redis')
+        self.case=protocol.AttemptProtocolTests('test_upload_commits_document_and_outbox_before_dispatch')
         self.case.setUp();self.addCleanup(self.case.doCleanups)
+        # An upload starts every job that is due, so the fixture's own waiting job must not be one of them.
+        self.case.database.execute("UPDATE pending_jobs SET status='completed' WHERE id=%s",(protocol.J,))
+        self.case.database.db.commit()
 
     def test_sequential_duplicate_has_one_document_job_dispatch_and_file(self):
         db=self.case.database
@@ -181,7 +195,7 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(db.execute('SELECT count(*) AS n FROM documents').fetchone()['n'],before_docs+1)
         self.assertEqual(db.execute('SELECT count(*) AS n FROM pending_jobs').fetchone()['n'],before_jobs+1)
         self.case.cpu.enqueue_call.assert_called_once()
-        self.assertEqual(len(list(Path(self.case.temp.name).glob('*synthetic.pdf'))),1)
+        self.assertEqual(len(list(Path(self.case.temp.name).rglob('synthetic.pdf'))),1)
 
     def test_same_bytes_in_two_tenants_are_independent(self):
         first=self.case.upload()

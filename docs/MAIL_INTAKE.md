@@ -29,7 +29,9 @@ mail.
 `intake_addresses` holds one row per company: a random 16-character code (the plus-tag) and the **intake mode**.
 The row is made with the mode `staff_only` the first time the company is used. Only a local admin of that company
 changes it (`intake.set_mode`, taken through `services.intake.filing.act`), and each change is an action in the agent
-log under their name. A local admin can also replace the code; mail to the old address is then `not_processed`. The
+log under their name. Going to a mode that accepts more senders needs a fresh authenticator code while
+`FRESH_CODE_REQUIRED` is on, and is refused on any path that does not check for one, such as an approved proposal. The
+company's other active local admins are told in the app when the mode changes. A local admin can also replace the code; mail to the old address is then `not_processed`. The
 routes are in [the agents API](api/agents.md#email-intake-mail-03).
 
 | Mode | Who may send documents |
@@ -142,7 +144,7 @@ Any other copy of these headers is the sender's own text and is ignored.
 | The mailbox cannot be reached or refuses the password | The job fails with `MAIL_INTAKE_CONNECT_FAILED`, `MAIL_INTAKE_LOGIN_FAILED` or `MAIL_INTAKE_READ_FAILED` and is tried again. The mail server's own words are not kept, because they can hold the address |
 | The process stops in the middle | Filing a message and moving past it are one transaction, so the message is handled once |
 | A company is stopped, its Intake agent is paused, or it is under a platform hold | Its message is passed over and read after the stop is lifted |
-| One message fails | It is passed over and tried on later runs, 5 times in all. After that it is counted under `waiting.failed` and stays in the mailbox. To try it again, set its `attempts` to 0 in `mail_deferred` |
+| One message fails | It is passed over and tried on later runs, 5 times in all. After that it is counted under `waiting.failed` and stays in the mailbox. A local admin has it tried once more with `POST /api/agents/intake/retry`; it is read on the next hourly run |
 | The mail service renumbers its messages | The mailbox is read from the start; a delivery already recorded is recognised and passed |
 
 ## The folder reader

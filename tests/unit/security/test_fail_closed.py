@@ -263,7 +263,7 @@ def test_production_database_connection_must_be_encrypted():
 def test_production_connect_refuses_an_unencrypted_url_before_connecting(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("DATABASE_URL", "postgresql://app@127.0.0.1:1/books?sslmode=disable")
-    monkeypatch.setattr(connection.psycopg, "connect", lambda *a, **k: pytest.fail("must not connect"))
+    monkeypatch.setattr(connection.TimedConnection, "connect", lambda *a, **k: pytest.fail("must not connect"))
     with pytest.raises(RuntimeError, match="encrypted connection"):
         connection.connect()
 
@@ -272,7 +272,7 @@ def test_production_connect_asks_for_encryption_when_the_url_names_none(monkeypa
     seen = {}
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("DATABASE_URL", "postgresql://app@db.example.test/books")
-    monkeypatch.setattr(connection.psycopg, "connect", lambda url, **kwargs: seen.update(kwargs) or "connected")
+    monkeypatch.setattr(connection.TimedConnection, "connect", lambda url, **kwargs: seen.update(kwargs) or "connected")
     assert connection.connect() == "connected" and seen["sslmode"] == "require"
     assert seen["cursor_factory"] is connection.TimedCursor  # every transaction starts with the timeout
 
@@ -329,6 +329,66 @@ def test_stream_and_copy_also_start_their_transaction_with_the_timeout(local_dat
         db.commit()
         db.autocommit = True
         assert _timeout(db) == "0"  # and, as with execute, nothing is left on the session
+
+
+def test_a_transaction_block_on_an_idle_connection_starts_with_the_timeout(local_database):
+    with connection.connect() as db:
+        with db.transaction():  # the first thing on the connection: psycopg sends this BEGIN without a cursor
+            assert _timeout(db) == "1min"
+        with db.transaction(), db.transaction():  # again after its commit, with a savepoint inside
+            assert _timeout(db) == "1min"
+        with db.transaction("named"):  # BEGIN and a savepoint at once
+            assert _timeout(db) == "1min"
+        with db.transaction(force_rollback=True):
+            assert _timeout(db) == "1min"
+        with pytest.raises(ZeroDivisionError), db.transaction():
+            raise ZeroDivisionError
+        with db.transaction():  # and after a rollback; SET TRANSACTION may still come first
+            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            assert _timeout(db) == "1min"
+        db.autocommit = True
+        with db.transaction():
+            assert _timeout(db) == "1min"
+        assert _timeout(db) == "0"  # nothing is left on the session
+
+
+def test_a_transaction_block_keeps_a_timeout_set_by_the_transaction_around_it(local_database):
+    with connection.connect() as db:
+        db.execute("SET LOCAL statement_timeout = 0")  # as a migration does
+        with db.transaction():
+            assert _timeout(db) == "0"
+
+
+def test_a_transaction_block_still_commits_and_rolls_back(local_database):
+    with connection.connect() as db:
+        db.execute("CREATE TEMP TABLE sec04_block (n int)")
+        db.commit()
+        with db.transaction():
+            db.execute("INSERT INTO sec04_block VALUES (1)")
+        with db.transaction() as block:
+            db.execute("INSERT INTO sec04_block VALUES (2)")
+            raise psycopg.Rollback(block)
+        assert db.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
+        db.rollback()  # the first block was committed on its own
+        assert [r["n"] for r in db.execute("SELECT n FROM sec04_block")] == [1]
+
+
+def test_a_named_cursor_starts_its_transaction_with_the_timeout(local_database):
+    with connection.connect() as db, db.cursor(name="sec04") as cursor:
+        cursor.execute("SELECT current_setting('statement_timeout') AS t")
+        assert cursor.fetchall() == [{"t": "1min"}]
+
+
+def test_the_timeout_can_be_switched_off(local_database, monkeypatch):
+    monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "0")
+    with connection.connect() as db, db.transaction():
+        assert _timeout(db) == "0"
+
+
+def test_statement_timeout_cancels_a_slow_statement_in_a_transaction_block(local_database, monkeypatch):
+    monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "200")
+    with connection.connect() as db, pytest.raises(psycopg.errors.QueryCanceled), db.transaction():
+        db.execute("SELECT pg_sleep(2)")
 
 
 def test_statement_timeout_cancels_a_slow_statement_in_a_later_transaction(local_database, monkeypatch):

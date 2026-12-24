@@ -2,6 +2,7 @@
 
 A bill whose journal was reversed and not posted again has no payable to settle, so it is not offered as a bank match and
 no lane confirms one. A record never posted stays a match (it may be posted after), and so does one posted again.
+A payment, a payment voucher and a credit note are not allocated to such a bill either (FIXES-18C).
 """
 from __future__ import annotations
 
@@ -9,6 +10,8 @@ from fastapi import HTTPException
 
 REVERSED_DETAIL = ("This bill or invoice was reversed in the ledger, so there is nothing to match the payment to. "
                    "Post it again first, or match the bank line to another record.")
+REVERSED_PAYMENT = ("This document pays or credits a bill or invoice that was reversed in the ledger, so there is nothing to "
+                    "settle. Post the bill or invoice again first, or take it off this document.")
 
 
 def record_payable(alias: str = "r") -> str:
@@ -18,9 +21,9 @@ def record_payable(alias: str = "r") -> str:
     return f"(EXISTS ({journal} AND bill.status='posted') OR NOT EXISTS ({journal} AND bill.status='reversed'))"
 
 
-def refuse_reversed_records(db, tenant_id, record_ids) -> None:
-    """Raise 409 when a person matches money to a record that is not payable, for example from a page opened before the
-    reversal. The journals are locked first, so a reversal about to commit is waited for and then seen. Take the bank
+def refuse_reversed_records(db, tenant_id, record_ids, detail: str = REVERSED_DETAIL) -> None:
+    """Raise 409 (``detail``) when a person sets money against a record that is not payable, for example from a page
+    opened before the reversal. The journals are locked first, so a reversal about to commit is waited for and then seen. Take the bank
     line, the settlement and the records first."""
     ids = [str(record_id) for record_id in record_ids]
     db.execute("""SELECT j.id FROM journal_headers j JOIN standardised_records r
@@ -28,7 +31,7 @@ def refuse_reversed_records(db, tenant_id, record_ids) -> None:
         WHERE j.tenant_id=%s AND j.source_type IN ('document','adjustment') AND r.id=ANY(%s::uuid[])
         ORDER BY j.id FOR SHARE OF j""", (tenant_id, ids)).fetchall()
     if not_payable(db, tenant_id, ids):
-        raise HTTPException(409, REVERSED_DETAIL)
+        raise HTTPException(409, detail)
 
 
 def not_payable(db, tenant_id, record_ids) -> set[str]:

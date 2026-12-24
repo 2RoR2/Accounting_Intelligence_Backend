@@ -2,7 +2,9 @@
 
 GET  /api/agents/intake            the company's intake address, mode and waiting mail    (local admin, accountant)
 POST /api/agents/intake/code       replace the address's code; the old address stops      (local admin)
-PUT  /api/agents/intake/mode       who may send documents by email                        (local admin)
+POST /api/agents/intake/retry      have messages that failed too often tried once more    (local admin)
+PUT  /api/agents/intake/mode       who may send documents by email; more senders need a
+                                   fresh code while FRESH_CODE_REQUIRED is on             (local admin)
 GET  /api/agents/intake/messages   the latest messages and what became of them            (local admin, accountant)
 
 A Super Admin is refused, with or without a support session, as on the other agent routes. Every query filters by the
@@ -17,6 +19,7 @@ from fastapi import Body, Query, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from main import connect, require_workspace_user, tenant_scope
+from security import step_up
 from security.refusals import refuse
 from services.intake import enabled, filing
 
@@ -69,6 +72,13 @@ def replace_intake_code(request: Request):
         return _view(db, person["tenant_id"])
 
 
+def retry_failed_messages(request: Request):
+    person = _caller(request, ADMIN_ROLES)
+    with connect() as db:
+        count = filing.retry_failed(db, person)
+        return {**_view(db, person["tenant_id"]), "retrying": count}
+
+
 def set_intake_mode(request: Request, data: JsonBody = None):
     person = _caller(request, ADMIN_ROLES)
     try:
@@ -78,7 +88,8 @@ def set_intake_mode(request: Request, data: JsonBody = None):
                      why="invalid_body:mode") from None
     try:
         with connect() as db:
-            filing.act(db, person, "intake.set_mode", {"mode": body.mode})
+            filing.act(db, person, "intake.set_mode", {"mode": body.mode},
+                       fresh_code=lambda why: step_up.require(db, request, person, why))
             return _view(db, person["tenant_id"])
     except filing.IntakeRefusal as exc:
         raise refuse(request, exc.status, exc.code, exc.message, why=exc.code.lower()) from None
@@ -107,5 +118,6 @@ def list_intake_messages(request: Request, limit: int = Query(50, ge=1, le=200))
 def register(router, handlers):
     router.add_api_route("/api/agents/intake", get_intake, methods=["GET"])
     router.add_api_route("/api/agents/intake/code", replace_intake_code, methods=["POST"])
+    router.add_api_route("/api/agents/intake/retry", retry_failed_messages, methods=["POST"])
     router.add_api_route("/api/agents/intake/mode", set_intake_mode, methods=["PUT"])
     router.add_api_route("/api/agents/intake/messages", list_intake_messages, methods=["GET"])
