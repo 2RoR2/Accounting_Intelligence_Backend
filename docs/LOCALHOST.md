@@ -216,8 +216,9 @@ in `.env`. Without email settings, test with an administrator account.
 ```
 
 Check: <http://127.0.0.1:8000/api/health> and the API docs at <http://127.0.0.1:8000/docs>.
-The first scanned upload loads the OCR model (a few seconds); set `OCR_WARM_ON_START=true` to load
-it at startup instead.
+Each document that needs OCR starts its own OCR process, which loads the model (a few seconds) and is ended
+afterwards. `OCR_WARM_ON_START=true` only checks at startup that OCR runs; it does not make the first upload
+faster.
 
 ## 5. Start the frontend
 
