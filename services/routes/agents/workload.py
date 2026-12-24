@@ -34,12 +34,15 @@ def get_workload(request: Request, days: int = Query(30, ge=1, le=366)):
     with connect() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         report = workload.build(db, tenant_id)
-        rows = db.execute("""SELECT report_date, computed_at, method_version, report FROM agent_workload_reports
-            WHERE tenant_id=%s ORDER BY report_date DESC LIMIT %s""", (tenant_id, days)).fetchall()
+        rows = db.execute("""SELECT report_date, computed_at, method_version,
+                report->'agentWork' AS "agentWork", report->'overall' AS overall, report->'types' AS types,
+                report->'lanes' AS lanes
+            FROM agent_workload_reports WHERE tenant_id=%s ORDER BY report_date DESC LIMIT %s""",
+                          (tenant_id, days)).fetchall()
     return {**report, "snapshots": [
         {"date": row["report_date"].isoformat(), "computedAt": row["computed_at"].isoformat(),
          "version": row["method_version"],
-         **{key: row["report"][key] for key in ("agentWork", "overall", "types", "lanes")}} for row in rows]}
+         **{key: row[key] for key in ("agentWork", "overall", "types", "lanes")}} for row in rows]}
 
 
 def register(router, handlers):
