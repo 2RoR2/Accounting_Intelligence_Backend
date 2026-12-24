@@ -12,7 +12,7 @@
 # days ahead, so an advisory can be carried for 30 days at most before someone upgrades the package or
 # decides again, in a pull request, and writes a new date. The Pillow, Starlette and anyio lines were
 # removed when DEP-01 upgraded those packages (docs/specs/DEP-01.md); the cryptography lines when FIXES-17B1
-# upgraded it to 50 (docs/specs/FIXES-17B.md).
+# upgraded it to 50 (docs/specs/FIXES-17B1.md).
 # DEP-02 carries one Pillow advisory that has no fixed release yet (docs/specs/DEP-02.md); delete
 # that line once Pillow ships a fix and the locks are upgraded past it.
 #
