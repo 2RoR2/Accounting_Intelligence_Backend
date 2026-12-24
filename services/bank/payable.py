@@ -3,6 +3,9 @@
 A bill whose journal was reversed and not posted again has no payable to settle, so it is not offered as a bank match and
 no lane confirms one. A record never posted stays a match (it may be posted after), and so does one posted again.
 A payment, a payment voucher and a credit note are not allocated to such a bill either (FIXES-18C).
+
+A bill that an earlier payment settled in full is not offered either (FIXES-18F1): the bank line is the bank's copy of that
+payment, so the line is offered the payment voucher or receipt.
 """
 from __future__ import annotations
 
@@ -19,6 +22,16 @@ def record_payable(alias: str = "r") -> str:
     journal = (f"SELECT 1 FROM journal_headers bill WHERE bill.tenant_id={alias}.tenant_id "
                f"AND bill.source_type IN ('document','adjustment') AND bill.source_id={alias}.document_id")
     return f"(EXISTS ({journal} AND bill.status='posted') OR NOT EXISTS ({journal} AND bill.status='reversed'))"
+
+
+def record_offered(alias: str = "r") -> str:
+    """SQL predicate: a bank line may be offered the record ``alias``. It is payable, and earlier payments have not settled
+    it in full. An undone payment counts no more, and a record nobody paid is offered whatever amount due it prints."""
+    from services.routes.home.lanes import OUTSTANDING
+
+    outstanding = OUTSTANDING.replace("r.", f"{alias}.")
+    return (f"({record_payable(alias)} AND ({outstanding} > 0 "
+            f"OR {outstanding} = COALESCE({alias}.amount_due, {alias}.total_amount) OR {outstanding} IS NULL))")
 
 
 def refuse_reversed_records(db, tenant_id, record_ids, detail: str = REVERSED_DETAIL) -> None:
