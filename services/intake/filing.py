@@ -381,9 +381,15 @@ def reject(db, person: Mapping, message_row, reason: str | None = None) -> dict:
     if not tenant_id or person.get("role") not in checks.UPLOAD_ROLES:
         raise IntakeRefusal(403, "INTAKE_ACTION_ROLE", "An accountant or local admin of the company decides.")
     with db.transaction():
-        row = held_message(db, str(tenant_id), message_row, lock=True)
+        # Not locked here: the proposal's locks come before the message's row, as in an approval (LOCK_ORDER in
+        # policy_store). ``reject_held`` locks the row and checks it again.
+        row = held_message(db, str(tenant_id), message_row)
         if row["proposal_id"]:
-            runner.decide(db, person, row["proposal_id"], "rejected", reason)
+            try:
+                runner.decide(db, person, row["proposal_id"], "rejected", reason)
+            except runner.RunnerRefusal:
+                held_message(db, str(tenant_id), message_row)  # decided meanwhile: say so
+                raise
         return act(db, person, "intake.reject", {"messageId": str(row["id"])})
 
 
