@@ -4,6 +4,12 @@ from pathlib import Path
 # Tenant-owned children with restrictive references are deleted before parents.
 # The parent documents also cascade to their review history, tags and matches.
 TENANT_TABLES = (
+    # What points at bank lines, documents or the agent log with a restrictive key goes first: matched invoices,
+    # call-backs (before the phone log they quote), and mail (before the proposals it names).
+    "bank_document_matches", "payee_call_backs", "payee_hold_switches", "supplier_phone_log",
+    "inbound_messages", "mail_deferred",
+    "agent_workload_reports", "record_attachments", "document_tags", "export_history", "notifications",
+    "idempotency_keys",
     # AG-03: the agent log and its state. Agent users stay, as people do.
     "close_steps", "evidence_packs", "agent_action_events", "agent_actions", "agent_review_batches", "agent_runs", "agent_jobs",
     "agent_lane_state", "agent_supplier_levels", "autonomy_policies",
@@ -23,10 +29,27 @@ CATALOG_TABLES = (
     "erp_products", "erp_catalog_entries", "erp_posting_accounts", "erp_number_counters",
     "vendors", "customers", "ledger_accounts", "coa_accounts", "cost_centres",
 )
+# Removed by the database together with the row they belong to (ON DELETE CASCADE).
+CASCADED_TABLES = frozenset({
+    "ai_supplier_memory", "batch_documents", "customer_matches", "document_comments", "document_reconciliations",
+    "document_status_history", "document_versions", "erp_document_events", "erp_document_files",
+    "erp_document_links", "erp_document_shares", "inbound_attachments", "review_reminders", "review_submissions",
+    "standardised_records", "supplier_contacts", "supplier_matches", "workload_assignments",
+})
+# Kept on purpose: people, their history and the company's own settings.
+KEPT_TABLES = frozenset({
+    "users", "audit_logs", "support_sessions", "company_requests", "account_limit_requests", "workspace_settings",
+    "validation_rules", "custom_fields", "saved_filters", "erp_employees", "intake_addresses",
+    "platform_holds",  # the platform's, not the company's
+})
 # Local reset is the one path that erases immutable fixture history. Disable only
 # the named guards, transactionally; foreign keys stay active throughout.
 DELETE_GUARDS = (
     ("evidence_packs", "evidence_packs_append_only_row"),
+    ("bank_document_matches", "trg_bank_document_match_guard"),
+    ("payee_call_backs", "payee_call_backs_append_only_row"),
+    ("payee_hold_switches", "payee_hold_switches_append_only_row"),
+    ("supplier_phone_log", "supplier_phone_log_append_only_row"),
     ("agent_action_events", "agent_action_events_append_only_row"),
     ("agent_actions", "agent_actions_append_only_row"),
     ("autonomy_policies", "autonomy_policies_append_only_row"),
