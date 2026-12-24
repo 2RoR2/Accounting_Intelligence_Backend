@@ -11,7 +11,7 @@ and it runs as that person.
 
 Each action has a ``plan``: what it would do, read without writing, and the hash of that. The runner computes it
 when the action is proposed and again before it runs, and refuses the run if anything it covers has changed.
-``bank.post_matched_payment`` also compares it itself, as it writes (AG-26).
+``bank.post_matched_payment`` (AG-26) and ``bank.record_charge`` (FIXES-17A1) also compare it as they write.
 Plans and arguments are stored in the agent log, so they hold ids, dates, amounts and account codes, never a bank
 line's or a document's free text.
 
@@ -209,27 +209,64 @@ def post_matched_payment(db, actor, args: BaseModel, plan_hash: str | None = Non
 
 # ------------------------------------------------------------------------------------------------ record_charge
 
+def _charge_journal(db, tenant_id, line, account) -> dict:
+    """The journal the charge would write, or why it would not: the expense against the statement's own bank account.
+    Resolved with the posting's own functions, so an account that moved shows here (FIXES-17A1)."""
+    from services.routes.erp import posting
+    from services.routes.erp.common import money
+
+    bank, _ = _routes()
+    try:
+        bank._require_unmatched_bank_line(line)
+        period = posting.open_period(db, tenant_id, line["posted_date"])
+        expense = posting.ledger_account(db, tenant_id, account["id"], expected="expense", label="expense")
+        paid_from = posting.bank_ledger_account(db, tenant_id, bank._statement_catalog_account(db, line))
+    except HTTPException as error:
+        return {"canPost": False, "blockedReason": str(error.detail), "journalDate": None, "periodCode": None,
+                "lines": []}
+    amount, nothing = money(abs(line["signed_amount_decimal"])), money(0)
+    return {"canPost": True, "blockedReason": None, "journalDate": line["posted_date"],
+            "periodCode": period["period_code"],
+            "lines": [{"accountId": str(row["id"]), "code": row["code"], "debit": debit, "credit": credit}
+                      for row, debit, credit in ((expense, amount, nothing), (paid_from, nothing, amount))]}
+
+
 def plan_record_charge(db, actor, args: BaseModel):
-    """The line and the expense account the charge would be posted to."""
+    """The line, the expense account and the journal the charge would write, with its bank account."""
     args = _as(args, RecordChargeArgs)
+    line = _line(db, actor["tenant_id"], args.bankTransactionId)
     account = db.execute("""SELECT id,code,name,account_type FROM ledger_accounts WHERE id=%s AND tenant_id=%s""",
                          (args.ledgerAccountId, actor["tenant_id"])).fetchone()
-    proposal = {"bankLine": _line_summary(_line(db, actor["tenant_id"], args.bankTransactionId)),
+    proposal = {"bankLine": _line_summary(line),
                 "account": account and {"id": str(account["id"]), "code": account["code"], "name": account["name"],
-                                        "type": account["account_type"]}}
+                                        "type": account["account_type"]},
+                "journal": _charge_journal(db, actor["tenant_id"], line, account) if line and account else None}
     return proposal, _hash(proposal)
 
 
-def record_charge(db, actor, args: BaseModel):
+def record_charge(db, actor, args: BaseModel, plan_hash: str | None = None):
+    """Post the charge ``plan_hash`` describes, or refuse, as ``post_matched_payment`` does: the statement's bank account
+    can be linked to another ledger account after the runner compared the plan. The plan is compared again with the line
+    locked, and the lines that were written are compared with it; a refusal undoes the document and its journal with
+    the runner's savepoint."""
     args = _as(args, RecordChargeArgs)
-    bank, _ = _routes()
-    line = _line(db, actor["tenant_id"], args.bankTransactionId)
-    if line and line["direction"] != "money_out":
+    bank, accounting = _routes()
+    line = bank._lock_statement_line(db, actor["tenant_id"], str(args.bankTransactionId))
+    if line["direction"] != "money_out":
         raise HTTPException(409, "A bank charge is money out. Record money in from the bank line.")
+    proposal, now = plan_record_charge(db, actor, args)
+    if plan_hash is not None and now != plan_hash:
+        raise HTTPException(409, PLAN_CHANGED)
+    recorded_before = line["recorded_document_id"] is not None  # then the same document is returned, nothing is written
     # No bank account and no description: the statement's own bank account and the line's own text, as the route
     # uses when they are left out.
-    return bank.record_expense(db, actor, str(args.bankTransactionId),
-                               bank.BankExpenseInput(ledgerAccountId=str(args.ledgerAccountId)))
+    result = bank.record_expense(db, actor, str(args.bankTransactionId),
+                                 bank.BankExpenseInput(ledgerAccountId=str(args.ledgerAccountId)))
+    if not recorded_before and not _same_journal(
+            accounting._payment_journal_lines(db, actor["tenant_id"], result["journalId"]),
+            (proposal["journal"] or {}).get("lines", [])):
+        raise HTTPException(409, PLAN_CHANGED)
+    return result
 
 
 ACTIONS = (
@@ -245,7 +282,7 @@ ACTIONS = (
            description="Post the payment journal for a bank line whose match is confirmed.",
            undo="A local admin reverses the journal"),
     Action(name="bank.record_charge", effect_class="ledger", run=record_charge, args=RecordChargeArgs,
-           roles=PEOPLE, plan=plan_record_charge,
+           roles=PEOPLE, plan=plan_record_charge, run_checks_plan=True,
            subject_type="bank_transaction", subject=_field("bankTransactionId"),
            description="Record a money-out bank line, such as a bank fee, as an expense and post its journal.",
            undo="A local admin reverses the journal"),
