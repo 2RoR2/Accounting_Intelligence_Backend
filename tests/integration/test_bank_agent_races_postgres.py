@@ -20,6 +20,7 @@ from services.agents.playbooks import bank as playbook
 from services.agents.principals import ensure_agent_users
 from services.routes.accounting import routes as accounting
 from services.routes.bank import routes as bank
+from services.routes.erp import posting
 from tests.integration.test_agent_bank_match_postgres import (  # noqa: F401  (agents_on is a pytest fixture)
     LANE,
     _import,
@@ -200,6 +201,28 @@ def test_a_payment_reversed_while_its_posting_is_approved_is_not_posted_again(co
     again = ok(request("POST", f"{BANK}/{line}/post-payment", json={}), 201)
     assert again["journalId"] != posted["journalId"]
     assert sorted(row["status"] for row in _bank_journals(connect, line)) == ["posted", "reversed"]
+
+
+def test_a_retry_that_meets_a_reversal_does_not_post_the_payment_again(company, monkeypatch):
+    """FIXES-17A1 item 3: the person's route. The retry of "Confirm and post" read the journals before it locked them, so a
+    reversal about to commit was missed and the payment was posted a second time."""
+    connect, _, users, _, request = company
+    line, candidate = proposed_match(company)
+    body = {"candidateId": candidate["id"], "decision": "confirmed", "expectedRevision": candidate["revision"],
+            "postPayment": True}
+    posted = ok(request("POST", "/api/bank/reconciliation/decisions", json=body), 201)["payment"]
+    with connect() as reversing, connect() as retrying:
+        posting.reverse_in_transaction(reversing, users["admin"], posted["journalId"], reason="SAMPLE")
+        retry, out = _start(lambda: bank.decide_match(retrying, users["admin"], bank.BankMatchDecisionInput(**body)))
+        assert _waits(connect, retrying.info.backend_pid, out), out
+        reversing.commit()
+        retry.join(20)
+        assert not retry.is_alive()
+        if "error" in out:
+            retrying.rollback()
+    assert isinstance(out.get("error"), HTTPException) and out["error"].status_code == 409, out
+    assert "posted and then reversed" in out["error"].detail
+    assert [row["status"] for row in _bank_journals(connect, line)] == ["reversed"]
 
 
 # ------------------------------------------------------------------------------------------------ 6. the deadlock

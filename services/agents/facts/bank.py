@@ -32,8 +32,11 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from decimal import Decimal
+
+from services.bank import payable
 
 LABELS = ("rule", "exact_reference", "unique", "memory", "similar")
 _LABEL_OF_BASIS = {"Rule": "rule", "Match": "exact_reference", "Memory": "memory", "Similar": "similar"}
@@ -84,6 +87,7 @@ class Book:
     exact: set[tuple[str, str]]
     memory: Mapping[str, set[str]]
     open_lines_by_amount: Counter = field(default_factory=Counter)
+    not_payable: AbstractSet[str] = frozenset()  # record ids whose bill was reversed and not posted again: never a candidate
 
 
 def _inbox():
@@ -129,7 +133,11 @@ def load(db, tenant_id, lines: Sequence[Mapping], all_open: Sequence[Mapping] | 
     of the company (for "one line for the record"); it defaults to ``lines``."""
     inbox = _inbox()
     everyone = lines if all_open is None else all_open
-    return Book(tenant_id=tenant_id, by_amount=inbox.bank_records_by_amount(db, tenant_id),
+    by_amount = inbox.bank_records_by_amount(db, tenant_id, reversed_too=True)
+    wanted = {inbox.bank_amount_key(line) for line in lines}
+    return Book(tenant_id=tenant_id, by_amount=by_amount,
+                not_payable=payable.not_payable(db, tenant_id, [record["id"] for key in wanted
+                                                                for record in by_amount.get(key, [])]),
                 stored=inbox.bank_rule_candidates(db, tenant_id, [line["id"] for line in lines]),
                 exact=_exact(db, tenant_id, lines), memory=inbox.bank_match_memory(db, tenant_id),
                 open_lines_by_amount=Counter(inbox.bank_amount_key(line) for line in everyone))
@@ -148,12 +156,16 @@ def _unique(book: Book, line: Mapping, record: Mapping, options: list, remembere
 
 
 def candidates(book: Book, line: Mapping) -> list[Candidate]:
-    """Every open record of the line's amount, currency and direction with its labels, best first."""
+    """Every open record of the line's amount, currency and direction with its labels, best first. A record whose bill was
+    reversed is left out, but it still counts as a second explanation of the payment (``bank_reference_match`` and
+    ``_unique`` count ``by_amount``), so a person decides that line."""
     inbox = _inbox()
     options = book.by_amount.get(inbox.bank_amount_key(line), [])
     remembered = inbox.remembered_parties(book.memory, line)
     found = []
     for record in options:
+        if str(record["id"]) in book.not_payable:
+            continue
         pair = (str(line["id"]), str(record["id"]))
         stored = book.stored.get(pair)
         basis = inbox.score_candidate(line, record, rule=stored is not None or pair in book.exact, memory=remembered)
