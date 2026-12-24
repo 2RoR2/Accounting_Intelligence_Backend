@@ -39,10 +39,10 @@ for SEC-04. Check every row on the backend service's **Environment** page before
 1. Look at the host in `DATABASE_URL` on Render (do not paste the URL anywhere). A host with `-pooler` in its
    first part (`ep-...-pooler.<region>.aws.neon.tech`) goes through Neon's PgBouncer in transaction mode; one
    without it is a direct connection.
-2. Either way SEC-04 sets the timeout inside every transaction (`SET LOCAL`), so it holds through the pooler. Two
-   gaps remain, both small: an autocommit connection (the app makes none) and a `with db.transaction():` block
-   that is the first thing on an idle connection (none in the code today). To close them on the server too,
-   **optionally** run, on the Neon database, as its owner:
+2. Either way SEC-04 sets the timeout inside every transaction (`SET LOCAL`), so it holds through the pooler. One
+   small gap remains: a single statement on an autocommit connection (the app makes none). A
+   `with db.transaction():` block that is the first thing on an idle connection is covered since FIXES-18C. To close
+   the gap on the server too, **optionally** run, on the Neon database, as its owner:
 
    ```sql
    ALTER ROLE <the role in DATABASE_URL> SET statement_timeout = '60s';
@@ -130,7 +130,8 @@ Not refusals, but changed answers:
 
 `DB_STATEMENT_TIMEOUT_MS` (default 60 s) is set at the start of every transaction: each cursor of `connect()`
 (`TimedCursor` in `database/connection.py`) sends `SET LOCAL statement_timeout = <ms>` before the first statement
-after a commit or rollback, whether that statement is `execute`, `executemany`, `stream` or `copy`. That costs one extra round trip per transaction. A statement that runs longer is
+after a commit or rollback, whether that statement is `execute`, `executemany`, `stream` or `copy`. A `with db.transaction():` block that opens
+the transaction itself, and a named cursor, are covered by `TimedConnection` (FIXES-18C). That costs one extra round trip per transaction. A statement that runs longer is
 cancelled with `QueryCanceled` ("canceling statement due to statement timeout"); a request then gets the
 general 503 and the log line names `QueryCanceled`. Lock waits count too: a request waiting more than 60 s for
 a row lock is cancelled rather than hanging.

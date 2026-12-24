@@ -1,6 +1,7 @@
 import os
 import queue
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -78,6 +79,18 @@ def encryption_options(url, environ=None):
     return {"sslmode": "require"}
 
 
+def _set_timeout(conn):
+    """`SET LOCAL statement_timeout` for the transaction that is open or that this statement opens."""
+    timeout = statement_timeout_ms()
+    if timeout:  # an int we parsed, so formatting it into SET (which takes no parameters) is safe
+        psycopg.Cursor(conn).execute(f"SET LOCAL statement_timeout = {int(timeout)}", prepare=False)
+
+
+def _start_with_timeout(conn):
+    if not conn.autocommit and conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+        _set_timeout(conn)
+
+
 class TimedCursor(psycopg.Cursor):
     """Every cursor of `connect()`: starts each transaction with `SET LOCAL statement_timeout` (SEC-04).
 
@@ -87,47 +100,62 @@ class TimedCursor(psycopg.Cursor):
     what Neon's pooling guide recommends. psycopg opens a transaction on the first statement after a commit or
     rollback (status IDLE), so that is where it goes: one extra round trip per transaction.
 
-    `execute`, `executemany`, `stream` and `copy` all go through here. Not covered: an autocommit connection
-    (`connect()` never makes one), and a `with db.transaction():` block that is itself the first thing on an idle
-    connection (psycopg sends that BEGIN without a cursor; every block in the code today follows a query, so it is a
-    savepoint inside a covered transaction). Covering that needs a `psycopg.Connection` subclass opened with its own
-    `connect()`, which would bypass `psycopg.connect`, the seam existing connection tests patch; it is a follow-up in
-    docs/specs/SEC-04.md. The optional `ALTER ROLE ... SET statement_timeout` in docs/security/debug/SEC-04.md
-    covers both on the server."""
-
-    def _start_with_timeout(self):
-        conn = self.connection
-        if conn.autocommit or conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
-            return
-        timeout = statement_timeout_ms()
-        if timeout:  # an int we parsed, so formatting it into SET (which takes no parameters) is safe
-            super().execute(f"SET LOCAL statement_timeout = {int(timeout)}", prepare=False)
+    `execute`, `executemany`, `stream` and `copy` all go through here; `TimedConnection` covers a
+    `with db.transaction():` block and a named cursor. Not covered: a single statement on an autocommit connection
+    (`connect()` never makes one), which has no transaction to set it in. The optional
+    `ALTER ROLE ... SET statement_timeout` in docs/security/debug/SEC-04.md covers that on the server."""
 
     def execute(self, query, params=None, **kwargs):
-        self._start_with_timeout()
+        _start_with_timeout(self.connection)
         return super().execute(query, params, **kwargs)
 
     def executemany(self, query, params_seq, **kwargs):
-        self._start_with_timeout()
+        _start_with_timeout(self.connection)
         return super().executemany(query, params_seq, **kwargs)
 
     def stream(self, query, params=None, **kwargs):
-        self._start_with_timeout()  # now, not at the first row: the generator sends its query only when iterated
+        _start_with_timeout(self.connection)  # now, not at the first row: the generator sends its query only when iterated
         return super().stream(query, params, **kwargs)
 
     def copy(self, statement, params=None, **kwargs):
-        self._start_with_timeout()
+        _start_with_timeout(self.connection)
         return super().copy(statement, params, **kwargs)
+
+
+class TimedServerCursor(psycopg.ServerCursor):
+    """A named cursor (`db.cursor(name=...)`), whose DECLARE can open the transaction too."""
+
+    def execute(self, query, params=None, **kwargs):
+        _start_with_timeout(self.connection)
+        return super().execute(query, params, **kwargs)
+
+
+class TimedConnection(psycopg.Connection):
+    """Every connection of `connect()`. A `with db.transaction():` block on an idle connection opens the transaction
+    itself (psycopg sends that BEGIN without a cursor), so the timeout is set as the block's first statement
+    (FIXES-18C). Inside an open transaction the block is a savepoint, and the timeout is set already."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.server_cursor_factory = TimedServerCursor
+
+    @contextmanager
+    def transaction(self, savepoint_name=None, force_rollback=False):
+        opens = self.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
+        with super().transaction(savepoint_name, force_rollback) as block:
+            if opens:
+                _set_timeout(self)
+            yield block
 
 
 def _open(url):
     options = {**encryption_options(url), "cursor_factory": TimedCursor}
     try:
-        return psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
+        return TimedConnection.connect(url, row_factory=dict_row, connect_timeout=5, **options)
     except psycopg.errors.ConnectionTimeout:
         # A stall while establishing a connection is transient under OCR load, and
         # no statement has run, so one retry is safe. A second timeout still surfaces.
-        return psycopg.connect(url, row_factory=dict_row, connect_timeout=5, **options)
+        return TimedConnection.connect(url, row_factory=dict_row, connect_timeout=5, **options)
 
 
 # Optional reuse of idle connections. A new TLS connection to a remote database costs
