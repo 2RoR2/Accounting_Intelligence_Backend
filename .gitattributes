@@ -1,2 +1,6 @@
 # Upload-pack PDFs are byte-exact files (xref offsets); never convert their line endings.
 demo_upload/**/*.pdf binary
+# These run inside Linux containers and on the staging server, also from a Windows checkout (OPS-05).
+deploy/**/*.sh text eol=lf
+scripts/ops/*.sh text eol=lf
+tests/acceptance/staging_stack/*.sh text eol=lf

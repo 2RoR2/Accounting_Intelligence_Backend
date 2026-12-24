@@ -1,0 +1,19 @@
+# Added to deploy/compose.yaml by run.sh only (OPS-05): a proxy that signs its own certificate for the made-up public
+# name, and a throwaway S3-compatible store. Never use it on a real server.
+services:
+  proxy:
+    volumes:
+      - ${STACK_TEST_DIR:?}/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  backup-store:
+    environment:
+      BACKUP_S3_ALLOW_HTTP: test
+
+  s3mock:
+    # adobe/s3mock 5.2.3, amd64 and arm64. It accepts any key, so it does not prove a provider's sign-in.
+    image: adobe/s3mock@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92
+    profiles: [s3mock]
+    mem_limit: 1g
+    networks: [edge]
+    ports:
+      - "127.0.0.1:19090:9090"

@@ -230,6 +230,13 @@ def record_journal(db, user, data: JournalInput, *, bank_payment_batch=False):
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", (user["tenant_id"], header["id"], account_id, number, line.description, line.debit, line.credit, line.sourceField))
     return {"id": str(header["id"]), "status": "posted", "idempotent": False}
 
+def _refuse_foreign_currency(record):
+    """The ledger is in ringgit and nothing converts, so a record in another currency, or with none read, does not post
+    (FIXES-17A1). The scanned and typed document routes and the posting preview apply the same rule."""
+    if (record["currency"] or "").strip().upper() != "MYR":
+        raise HTTPException(409, "Posting supports MYR only; foreign-currency conversion is not configured.")
+
+
 def _refuse_typed_copy(user, record_id):
     """Plan L5: a scanned invoice/bill already entered and posted as a typed document must not post again.
     Plan M2: a captured document never posts as a sale, and never when the company itself is the seller.
@@ -258,6 +265,7 @@ def post_supplier_bill(record_id: str, data: SupplierBillPostingInput, request: 
         raise HTTPException(409, "Only the current validated standardised record can be posted.")
     if record["category"] != "accounts_payable":
         raise HTTPException(422, "Supplier posting requires a validated supplier bill record.")
+    _refuse_foreign_currency(record)
     _refuse_typed_copy(user, record_id)
     if record["total_amount"] is None or record["total_amount"] <= 0:
         raise HTTPException(422, "The supplier bill must have a positive total amount.")
@@ -615,6 +623,7 @@ def post_customer_invoice(record_id: str, data: CustomerInvoicePostingInput, req
         raise HTTPException(409, "Only the current validated standardised record can be posted.")
     if record["category"] != "accounts_receivable":
         raise HTTPException(422, "Customer posting requires an accounts-receivable record.")
+    _refuse_foreign_currency(record)
     _refuse_typed_copy(user, record_id)
     if record["total_amount"] is None or record["total_amount"] <= 0:
         raise HTTPException(422, "The customer invoice must have a positive total amount.")
@@ -643,6 +652,7 @@ def post_document_adjustment(record_id: str, data: AdjustmentPostingInput, reque
         refuse_set_aside_records(db, user["tenant_id"], [record_id])
     if not record or not record["is_current"] or record["validation_status"] != "passed":
         raise HTTPException(409, "Only the current validated standardised record can be adjusted.")
+    _refuse_foreign_currency(record)
     payload = JournalInput(
         periodId=data.periodId,
         idempotencyKey=f"adjustment:{data.adjustmentKind}:{record_id}:revision:{record['revision_number']}",
