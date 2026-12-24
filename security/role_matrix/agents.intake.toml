@@ -7,5 +7,6 @@
 
 "GET /api/agents/intake" = { roles = ["accountant", "local_admin"], super_admin = "no" }
 "POST /api/agents/intake/code" = { roles = ["local_admin"], super_admin = "no" }
+"POST /api/agents/intake/retry" = { roles = ["local_admin"], super_admin = "no" }
 "PUT /api/agents/intake/mode" = { roles = ["local_admin"], super_admin = "no" }
 "GET /api/agents/intake/messages" = { roles = ["accountant", "local_admin"], super_admin = "no" }
