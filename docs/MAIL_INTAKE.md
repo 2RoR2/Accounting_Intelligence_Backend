@@ -29,7 +29,9 @@ mail.
 `intake_addresses` holds one row per company: a random 16-character code (the plus-tag) and the **intake mode**.
 The row is made with the mode `staff_only` the first time the company is used. Only a local admin of that company
 changes it (`intake.set_mode`, taken through `services.intake.filing.act`), and each change is an action in the agent
-log under their name. A local admin can also replace the code; mail to the old address is then `not_processed`. The
+log under their name. Going to a mode that accepts more senders needs a fresh authenticator code while
+`FRESH_CODE_REQUIRED` is on, and is refused on any path that does not check for one, such as an approved proposal. The
+company's other active local admins are told in the app when the mode changes. A local admin can also replace the code; mail to the old address is then `not_processed`. The
 routes are in [the agents API](api/agents.md#email-intake-mail-03).
 
 | Mode | Who may send documents |

@@ -135,6 +135,11 @@ def allowed(kind: str, mode: str) -> bool:
     return kind == "staff" or (kind == "supplier" and mode == "staff_and_known_suppliers")
 
 
+def widens(before: str, after: str) -> bool:
+    """Whether ``after`` accepts a kind of sender that ``before`` does not."""
+    return any(allowed(kind, after) and not allowed(kind, before) for kind in ("staff", "supplier", "other"))
+
+
 def is_layout_image(attachment: Attachment, limits: Limits) -> bool:
     return (attachment.inline and attachment.content_id is not None
             and attachment.content_type.lower().startswith("image/")

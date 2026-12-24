@@ -454,10 +454,11 @@ def settle(db, tenant_id) -> int:
 
 # ------------------------------------------------------------------------------------------------ a person's own action
 
-def act(db, person: Mapping, name: str, arguments: Mapping) -> dict:
+def act(db, person: Mapping, name: str, arguments: Mapping, *, fresh_code=None) -> dict:
     """A person's own intake action (``intake.set_mode``, ``intake.reject``), done at once and written to the agent
     log under their name: the action, with the person as its actor, and its ``executed`` event, in one transaction.
-    It is not a proposal, so no one else approves it; only the action's roles may take it, in their own company."""
+    It is not a proposal, so no one else approves it; only the action's roles may take it, in their own company.
+    ``fresh_code(why)`` is the route's check of a fresh authenticator code, for ``set_mode``."""
     from pydantic import ValidationError
 
     from services.agents import ledger
@@ -478,9 +479,11 @@ def act(db, person: Mapping, name: str, arguments: Mapping) -> dict:
 
     try:
         with db.transaction():   # a refusal leaves nothing behind, the logged action included
+            # The mode asks for its code before the first write, so it is changed first and logged after.
+            changed = set_mode(db, person, args.mode, fresh_code=fresh_code) if name == "intake.set_mode" else None
             row = ledger.append_action(db, person, action=name, effect_class=action.effect_class, tier="tier3",
                                        subject=subject, arguments=stored, reasons=["taken by a person"])
-            result = action.run(db, person, args)
+            result = changed or action.run(db, person, args)
             ledger.append_event(db, person, action_id=row["id"], event_type="executed",
                                 detail={"result": ledger.mask_arguments(ledger.canonical(result))})
     except RunnerRefusal as exc:
@@ -488,12 +491,36 @@ def act(db, person: Mapping, name: str, arguments: Mapping) -> dict:
     return {**result, "actionId": str(row["id"])}
 
 
-def set_mode(db, actor: Mapping, mode: str) -> dict:
-    """``intake.set_mode``: the company's intake mode, for the actor's own company."""
+MODE_WORDS = {"staff_only": "staff only", "staff_and_known_suppliers": "staff and known suppliers"}
+
+
+def set_mode(db, actor: Mapping, mode: str, *, fresh_code=None) -> dict:
+    """``intake.set_mode``: the company's intake mode, for the actor's own company.
+
+    Accepting a kind of sender that the mode in force does not needs ``fresh_code(why)``, which refuses without a
+    fresh authenticator code. A caller that supplies no check is refused: an approved proposal has none. Narrowing
+    never asks. The mode is read under the company's lock, and the other admins are told only of a real change."""
     if mode not in checks.MODES:
         raise IntakeRefusal(422, "INTAKE_MODE_UNKNOWN", "Unknown intake mode.")
+    from services.agents import ledger
+
     tenant_id = str(actor["tenant_id"])
-    current = ensure_address(db, tenant_id)
-    db.execute("UPDATE intake_addresses SET mode=%s, updated_at=now(), updated_by=%s WHERE tenant_id=%s",
-               (mode, actor["id"], tenant_id))
-    return {"mode": mode, "previousMode": current["mode"]}
+    ledger.lock(db, tenant_id)  # the log's lock before the company's, as in ``receive`` and ``release``
+    _lock_company(db, tenant_id)
+    row = db.execute("SELECT mode FROM intake_addresses WHERE tenant_id=%s", (tenant_id,)).fetchone()
+    before = row["mode"] if row else checks.DEFAULT_MODE
+    if checks.widens(before, mode):
+        if fresh_code is None:
+            raise IntakeRefusal(403, "INTAKE_MODE_CODE_REQUIRED",
+                                "Change this in the email intake settings, with a code from your authenticator app.")
+        fresh_code("intake_mode_widened")
+    ensure_address(db, tenant_id)
+    if mode != before:
+        db.execute("UPDATE intake_addresses SET mode=%s, updated_at=now(), updated_by=%s WHERE tenant_id=%s",
+                   (mode, actor["id"], tenant_id))
+        db.execute("""INSERT INTO notifications (tenant_id, user_id, type, title, message, resource)
+            SELECT tenant_id, id, 'mail_intake', 'Who may send documents by email has changed', %s, NULL FROM users
+            WHERE tenant_id=%s AND role='local_admin' AND status='active' AND id<>%s""",
+                   (f"{actor.get('name') or 'An admin'} changed it from {MODE_WORDS[before]} to {MODE_WORDS[mode]}.",
+                    tenant_id, actor["id"]))
+    return {"mode": mode, "previousMode": before}

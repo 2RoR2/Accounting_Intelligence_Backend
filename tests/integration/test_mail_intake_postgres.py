@@ -190,6 +190,10 @@ def test_the_migration_is_additive_and_widens_the_source_channel(world):
 
 # ------------------------------------------------------------------------------------------------ the mode
 
+def code_given(why):
+    """A fresh code that was already checked, for the tests that widen the mode on purpose."""
+
+
 def test_the_mode_is_staff_only_until_a_local_admin_changes_it(world):
     company = world["a"]
     assert one(world, "SELECT mode FROM intake_addresses WHERE tenant_id=%s", company["id"])["mode"] == "staff_only"
@@ -207,7 +211,8 @@ def test_the_mode_is_staff_only_until_a_local_admin_changes_it(world):
     assert one(world, "SELECT mode FROM intake_addresses WHERE tenant_id=%s", company["id"])["mode"] == "staff_only"
 
     with world["connect"]() as db:
-        changed = filing.act(db, company["people"]["admin"], "intake.set_mode", {"mode": "staff_and_known_suppliers"})
+        changed = filing.act(db, company["people"]["admin"], "intake.set_mode", {"mode": "staff_and_known_suppliers"},
+                             fresh_code=code_given)
         back = filing.act(db, company["people"]["admin"], "intake.set_mode", {"mode": "staff_only"})
     assert (changed["previousMode"], changed["mode"], back["mode"]) == ("staff_only", "staff_and_known_suppliers",
                                                                      "staff_only")
@@ -248,7 +253,8 @@ def test_a_staff_email_is_filed_as_an_upload_owned_by_the_sender(world):
 def test_a_supplier_email_in_the_wider_mode_is_owned_by_the_intake_agent(world):
     company = world["b"]
     with world["connect"]() as db:
-        filing.act(db, company["people"]["admin"], "intake.set_mode", {"mode": "staff_and_known_suppliers"})
+        filing.act(db, company["people"]["admin"], "intake.set_mode", {"mode": "staff_and_known_suppliers"},
+                   fresh_code=code_given)
     try:
         received = receive(world, eml(company["supplier"], company["to"]))
         assert received.decision.outcome == "filed"
