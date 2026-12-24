@@ -2,13 +2,13 @@
 Inbox / collections / close tools. Every safety rule still holds: the model never writes a company figure, never sees
 facts when it gives general guidance, never acts, and each question makes at most three model calls."""
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from assistant_fakes import TODAY, USER, FakeConnect, FakeProvider, reply
 
-from services.assistant import general, parts
+from services.assistant import general, insight_tools, parts
 from services.assistant.agent import ask
 from services.assistant.facts import FactBook
 from services.assistant.runner import parse_call
@@ -242,6 +242,7 @@ def books(monkeypatch):
         'sections': [], 'totalIncome': Decimal(1000), 'totalExpenses': Decimal(750), 'netProfit': Decimal(250)})
     monkeypatch.setattr(financial, '_ageing', lambda db, tenant, end, kind, **kw: {
         'rows': [{'outstanding': Decimal(500) if kind == 'receivables' else Decimal(100)}]})
+    monkeypatch.setattr(insight_tools, '_books_begin', lambda db, tenant, end: date(2020, 1, 1))
     return rows
 
 
@@ -266,6 +267,31 @@ def test_ratios_are_worked_out_by_the_server_with_the_formula(books, ratio, extr
     view = ctx.views[0]
     assert view['kind'] == 'ratio' and view['formula'].startswith(label) and view['totalFactId']
     assert all(item['factId'] in ctx.facts.items for item in view['items'])
+
+
+@pytest.mark.parametrize('ratio,label', [
+    ('debtor_days',  'Income for the 3 months the books hold'),
+    ('creditor_days', 'Expenses for the 3 months the books hold'),
+])
+def test_days_use_only_the_months_the_books_hold(books, monkeypatch, ratio, label):
+    end = TODAY
+    first = date(end.year, end.month, 1) - timedelta(days=32)
+    first = date(first.year, first.month, 1)  # the first of the month two months back: three months of books
+    from services.routes.reporting import financial
+
+    seen = {}
+
+    def profit_and_loss(db, tenant, start, last):
+        seen['start'], seen['end'] = start, last
+        return {'sections': [], 'totalIncome': Decimal(1000), 'totalExpenses': Decimal(750), 'netProfit': Decimal(250)}
+
+    monkeypatch.setattr(financial, '_profit_and_loss', profit_and_loss)
+    monkeypatch.setattr(insight_tools, '_books_begin', lambda db, tenant, last: first)
+    ctx, facts = _run(ratio)
+    days = (seen['end'] - first).days + 1
+    owed, flow = (500, 1000) if ratio == 'debtor_days' else (100, 750)
+    assert seen['start'] == first and facts[ratio.replace('_', ' ').capitalize()] == str(round(owed * days / flow))
+    assert label in facts and f'× {days}' in ctx.views[0]['formula'] and 'the 3 months' in ctx.views[0]['formula']
 
 
 def test_gross_margin_without_cost_of_sales_says_so(books):
