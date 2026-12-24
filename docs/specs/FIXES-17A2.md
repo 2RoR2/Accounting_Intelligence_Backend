@@ -1,6 +1,6 @@
 # FIXES-17A2 · Agent locks, facts and lanes
 
-**Status: items 5 to 9 built, 24 December 2026, on `origin/features` at `19d27a8`. Item 10 is a proposal. No lane is
+**Status: items 5 to 9 and the reversed-bill refusal built, 24 December 2026, on `origin/features` at `2fd9a4c`. Item 10 is a proposal. No lane is
 on, and none was switched on.** Items 1 to 4 are in the spec FIXES-17A1.
 
 ## 5. A bank run kept its locks from line to line
@@ -95,6 +95,21 @@ line is matched under the second. No fault was found.
 
 The last row will be common for a supplier who bills often: the match lane acts only when none of their bills is waiting.
 
+## A reversed bill matched from a page opened before the reversal
+
+Asked for after FIXES-17A1 was merged. A1 stopped offering a reversed bill, but three routes still accepted one: confirming
+a stored suggestion (`decide_match`), match-many from the search, and an allocation made by hand
+(`POST /api/ledger/allocations`). All three now answer 409 with a plain sentence (`refuse_reversed_records` in
+`services/bank/payable.py`), for bills and sales invoices.
+
+- Only a new confirmation or allocation is refused. Rejecting, undoing and retrying a confirmed match still work, and so
+  does matching a bill that was posted again.
+- The bank line, the settlement and its payment journals are locked first, as in A1, and then the bill's own journals, so
+  a reversal about to commit is waited for and then seen.
+- An allocation by hand is refused for any settlement, not only a bank line's.
+- Found, not changed: a payment or payment voucher (`services/routes/erp/documents.py`) can still be allocated to a scanned
+  bill that was reversed. It is a different screen with its own rules, so it needs a decision.
+
 ## 10. Proposal: a changed bank account that the reader misses raises nothing
 
 **Jonathan decides. No code was written.**
@@ -130,4 +145,15 @@ appearing later counts as "changed".
 
 ## How it was checked
 
-CHECKS
+Against a disposable PostgreSQL 16 on this laptop, with cryptography 50.0.2 from the new lock:
+
+- Each fix has a test that failed on `features` first. For item 8, existing tests of `features` already switched a lane live
+  with no evidence at all. For the reversed bill, 12 of the new tests failed before the change.
+- The agent, bank, posting, policy, close, email, isolation and role suites pass (more than 1,900 tests, run in parts).
+  In `tests/unit/security` ten tests fail, the same ten as on `features` on this laptop: it has no `.env`.
+- `ruff` finds nothing that `features` does not already have in the files changed.
+- Two tests of `test_agent_actions_postgres.py` fail when they run after `test_agent_bank_match_unique_postgres.py` in one
+  process, on `features` too. In the usual order they pass.
+
+Not tested: Linux and Python 3.12 (CI does that), the settings screen (it does not show the new `evidence` fields yet), and
+speed with a real company's number of outcomes.

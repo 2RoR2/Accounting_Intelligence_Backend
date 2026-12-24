@@ -14,8 +14,8 @@ from services.agents import lanes as lane_registry
 from services.agents import policy, policy_store, runner
 from services.agents.actions import documents as actions
 from services.agents.jobs import outcomes
-from tests.integration.test_agent_outcomes_postgres import _levels, _propose_bill, _run
 from tests.integration.lane_evidence import proven
+from tests.integration.test_agent_outcomes_postgres import _levels, _propose_bill, _run
 from tests.integration.test_document_actions_postgres import (  # noqa: F401  (pytest fixtures)
     agent,
     approved,

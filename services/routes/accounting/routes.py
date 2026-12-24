@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.bank.payable import refuse_reversed_records
 from services.set_aside import refuse_set_aside_records
 import json
 from main import *
@@ -1095,7 +1096,9 @@ def create_allocation(data: AllocationInput, request: Request):
 
 def record_settlement_allocation(db, user, settlement_id, record_id, amount):
     # Every allocation (match-many, manual allocation, confirmed match) passes here: a set-aside document's record is refused.
+    # A reversed bill's record too: nothing is owed on it until it is posted again (FIXES-17A2).
     refuse_set_aside_records(db, user["tenant_id"], [record_id])
+    refuse_reversed_records(db, user["tenant_id"], [record_id])
     return db.execute("""INSERT INTO settlement_allocations(tenant_id,settlement_id,record_id,amount,created_by)
         VALUES (%s,%s,%s,%s,%s) RETURNING *""", (user["tenant_id"], settlement_id, record_id, amount, user["id"])).fetchone()
 
