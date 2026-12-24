@@ -190,8 +190,7 @@ def post_matched_payment(db, actor, args: BaseModel, plan_hash: str | None = Non
     line = bank._lock_statement_line(db, actor["tenant_id"], str(args.bankTransactionId))
     settlement = bank._existing_bank_settlement(db, line, lock=True)
     if settlement:
-        db.execute("""SELECT id FROM journal_headers WHERE tenant_id=%s AND source_type='settlement' AND source_id=%s
-            ORDER BY posted_at DESC,id DESC FOR UPDATE""", (actor["tenant_id"], settlement["id"])).fetchall()
+        bank.lock_payment_journals(db, actor["tenant_id"], settlement["id"])
     if _payment_reversed_before(db, actor["tenant_id"], args.bankTransactionId):
         # Posting again after a person reversed the payment would pay twice; that is a person's explicit choice.
         raise HTTPException(409, "The payment for this bank line was posted and then reversed. A person posts it "

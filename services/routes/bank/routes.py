@@ -888,6 +888,13 @@ def list_reconciliation_suggestions(request: Request):
                     reason=None if unique else "MULTIPLE_MATCH_CANDIDATES")
     return {"suggestions": list(grouped.values()), "humanConfirmationRequired": True}
 
+def lock_payment_journals(db, tenant_id, settlement_id):
+    """Lock every payment journal of a settlement, so a reversal being committed is waited for and then seen. Take the
+    bank line and the settlement first; the order of the journals is the posting's own."""
+    db.execute("""SELECT id FROM journal_headers WHERE tenant_id=%s AND source_type='settlement' AND source_id=%s
+        ORDER BY posted_at DESC,id DESC FOR UPDATE""", (tenant_id, settlement_id)).fetchall()
+
+
 def _post_matched_payment(db, user, bank_transaction_id, journal_date):
     """Post the payment for a just-confirmed match with the existing posting rules (period lock, accounts, once)."""
     bank = _lock_statement_line(db, user["tenant_id"], bank_transaction_id)
@@ -952,6 +959,11 @@ def decide_match(db, user, data: BankMatchDecisionInput):
             # A retry or double click: the match stands, so post (or return) its payment exactly once.
             # A payment journal for this match that was later reversed means the retry came too late: posting
             # again would pay twice. Re-posting after a reversal is an explicit action ("Post payment to ledger").
+            # Locked before the check (FIXES-17A1): a reversal about to commit was missed, and the payment posted twice.
+            settled = _existing_bank_settlement(db, {"id": candidate["bank_transaction_id"],
+                                                     "tenant_id": user["tenant_id"]}, lock=True)
+            if settled:
+                lock_payment_journals(db, user["tenant_id"], settled["id"])
             if db.execute("""SELECT 1 FROM journal_headers j JOIN settlements s
                     ON s.id=j.source_id AND s.tenant_id=j.tenant_id AND s.source_type='bank_import'
                 WHERE j.tenant_id=%s AND j.source_type='settlement' AND s.source_id=%s AND j.status='reversed'
