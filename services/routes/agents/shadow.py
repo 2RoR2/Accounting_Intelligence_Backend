@@ -32,6 +32,7 @@ from fastapi import Request
 
 from main import connect, require_workspace_user, tenant_scope
 from security.refusals import refuse
+from services.agents.evidence import MIN_DECIDED, MIN_DECIDED_BY_LANE
 
 READ_ROLES = frozenset({"local_admin", "accountant"})
 # The payments of the Bank agent are their own entry: they are not part of the match lanes' coverage (AG-26).
@@ -39,8 +40,6 @@ AGENTS = (("bills", "bills.shadow_chain"), ("bank", "bank.confirm_match"),
           ("bank_payments", "bank.post_matched_payment"))
 LIVE, REPLAY = "live", "replay"
 MIN_AGREEMENT = Decimal("0.95")
-MIN_DECIDED = 50
-MIN_DECIDED_BY_LANE = {"receipt.small": 100}  # 4.5 condition (a)
 MAX_AUTOMATIC_ERRORS = 0
 PLACES = Decimal("0.0001")
 NOTICE = ("Replay evidence comes from seeded demo data with known answers; it is shown apart and never counts towards "

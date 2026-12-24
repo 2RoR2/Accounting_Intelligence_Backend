@@ -24,6 +24,7 @@ from services.routes.agents import actions as actions_route
 from services.routes.reporting.workload import REVIEW_SESSION
 from tests.extraction.test_multidocument import contract, source
 from tests.integration import test_uat_d5_d7_postgres as d5_d7
+from tests.integration.lane_evidence import proven
 from tests.integration.test_bills_shadow_postgres import _fingerprint
 from validation.documents.document_validation import validate_document
 
@@ -83,7 +84,7 @@ def _bill(books, *, picked=False, supplier=SUPPLIER, evidence=True):
 def _switch_on(books, **settings):
     """The lane live, confirmed by the local admin with this test's reader in use."""
     _bill(books)
-    with books["connect"]() as db:
+    with books["connect"]() as db, proven():
         if settings:
             policy_store.save_settings(db, books["admin_user"], books["tenant"], settings, note="test")
         settings = policy_store.snapshot(db, books["tenant"])["settings"]

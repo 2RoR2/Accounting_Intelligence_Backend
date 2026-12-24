@@ -34,6 +34,7 @@ from services.agents.playbooks import bank_payments
 from services.agents.principals import ensure_agent_users
 from services.routes.bank import routes as bank_routes
 from tests.integration import test_agent_bank_payment_postgres as pay
+from tests.integration.lane_evidence import proven
 from tests.integration.test_agent_bank_match_postgres import (  # noqa: F401  (a pytest fixture)
     _counts,
     _events,
@@ -87,7 +88,7 @@ def books(company, agents_on):
 
 
 def switch_on(book, name):
-    with book.connect() as db:
+    with book.connect() as db, proven():
         settings = policy_store.snapshot(db, book.tenant)["settings"]
         policy_store.set_lane(db, book.users["admin"], book.tenant, name, "live",
                               confirm=policy.lane_figures(lane_registry.registry()[name], settings))

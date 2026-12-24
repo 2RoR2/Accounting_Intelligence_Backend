@@ -14,6 +14,7 @@ Part of an answer, another amount, or any match on a line with no document is **
 
 What differs from a live company, on purpose:
 - every document is approved and open from the start, and no person matches anything, so there are no earlier matches;
+- no person has decided anything yet, so the check of the lane's evidence is answered for it (FIXES-17A2);
 - the daily caps are at the hard maximum and the day's usage is read as zero, or a run would stop after a few lines.
 A database that is not on this machine is refused.
 """
@@ -179,16 +180,18 @@ def load(db, books: Books) -> SimpleNamespace:
 
 
 def switch_on(db, company, lanes) -> None:
+    from services.agents import evidence, policy, policy_store
     from services.agents import lanes as lane_registry
-    from services.agents import policy, policy_store
     from services.agents.principals import ensure_agent_users
     ensure_agent_users(db, company.tenant)
+    enough = evidence.Evidence(kind="replay", needed=evidence.MIN_DECIDED, checked=evidence.MIN_DECIDED)
     policy_store.save_settings(db, company.admin, company.tenant, {
         "dailyCapItems": policy.HARD_DAILY_ITEMS, "dailyCapValue": str(policy.HARD_DAILY_VALUE)})
     settings = policy_store.snapshot(db, company.tenant)["settings"]
     for name in lanes:
-        policy_store.set_lane(db, company.admin, company.tenant, name, "live",
-                              confirm=policy.lane_figures(lane_registry.registry()[name], settings))
+        with mock.patch.object(evidence, "read", lambda *_args, **_kwargs: enough):
+            policy_store.set_lane(db, company.admin, company.tenant, name, "live",
+                                  confirm=policy.lane_figures(lane_registry.registry()[name], settings))
 
 
 def store_exact_candidates(db, company) -> None:

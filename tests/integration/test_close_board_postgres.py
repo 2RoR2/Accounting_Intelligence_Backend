@@ -34,6 +34,7 @@ from services.agents import lanes as lane_registry
 from services.agents.jobs import close_board as job
 from services.agents.principals import agent_actor
 from services.close import board, service, templates
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 URL = "/api/agents/close-board"
@@ -113,7 +114,7 @@ class Books(Company):
         return response.status_code, detail["code"]
 
     def lane(self, mode="live"):
-        with self.connect() as db:
+        with self.connect() as db, proven():
             settings = policy_store.snapshot(db, self.id)["settings"]
             confirm = policy.lane_figures(lane_registry.registry()[LANE], settings) if mode == "live" else None
             policy_store.set_lane(db, self.people["local_admin"], self.id, LANE, mode, confirm=confirm)

@@ -42,6 +42,7 @@ from services.agents.facts import batches as facts
 from services.agents.lanes import Lane
 from services.agents.principals import agent_actor, ensure_agent_users
 from services.close import service as close_service
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -483,7 +484,7 @@ def test_deciding_running_and_switching_on_follow_the_noon_rule(world, company, 
     inputs = {"amount": "250.00", "date": day.isoformat(), "currency": "MYR", "agent_key": "bills"}
 
     def switch(mode):
-        with world["connect"]() as db:
+        with world["connect"]() as db, proven():
             figures = policy.lane_figures(TEST_LANES[LANE], policy_store.snapshot(db, company["id"])["settings"])
             policy_store.set_lane(db, admin, company["id"], LANE, mode, confirm=figures if mode == "live" else None)
 
@@ -507,7 +508,7 @@ def test_deciding_running_and_switching_on_follow_the_noon_rule(world, company, 
 
 def test_an_overdue_batch_pauses_tier_2(world, company, clock):
     today = world["today"]
-    with world["connect"]() as db:
+    with world["connect"]() as db, proven():
         settings = policy_store.snapshot(db, company["id"])["settings"]
         policy_store.set_lane(db, _person(company, "admin"), company["id"], LANE, "live",
                               confirm=policy.lane_figures(TEST_LANES[LANE], settings))

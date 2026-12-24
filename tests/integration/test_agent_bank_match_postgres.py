@@ -35,6 +35,7 @@ from services.agents.lanes import bank_match_reference as reference_lane
 from services.agents.playbooks import bank as playbook
 from services.agents.principals import ensure_agent_users
 from services.routes.agents import actions as actions_route
+from tests.integration.lane_evidence import proven
 from tests.integration.test_uat_d5_d7_postgres import (  # noqa: F401  (pytest fixtures)
     BANK,
     DAY,
@@ -123,7 +124,7 @@ def _seed(company):
 
 def _switch_on(company):
     connect, tenant, users, _, _ = company
-    with connect() as db:
+    with connect() as db, proven():
         settings = policy_store.snapshot(db, tenant)["settings"]
         policy_store.set_lane(db, users["admin"], tenant, LANE, "live",
                               confirm=policy.lane_figures(lane_registry.registry()[LANE], settings))
@@ -346,7 +347,7 @@ def test_the_scenario_set_has_zero_wrong_confirmations(admin_url, tmp_path, monk
     try:
         co = scenarios.Company(connect, None, book, chosen[0], tmp_path)
         monkeypatch.setenv("AGENTS", "on")
-        with connect() as db:
+        with connect() as db, proven():
             settings = policy_store.snapshot(db, co.tenant)["settings"]
             policy_store.set_lane(db, co.admin, co.tenant, LANE, "live",
                                   confirm=policy.lane_figures(lane_registry.registry()[LANE], settings))

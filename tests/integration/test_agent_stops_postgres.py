@@ -42,6 +42,7 @@ from services.agents.facts import controls
 from services.agents.lanes import Lane
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Action, Registry
+from tests.integration.lane_evidence import proven
 
 pytestmark = pytest.mark.runtime_defaults
 ROOT = Path(__file__).resolve().parents[2]
@@ -203,7 +204,7 @@ def _refused(call, code):
 
 
 def _switch_live(world, company):
-    with world["connect"]() as db:
+    with world["connect"]() as db, proven():
         settings = policy_store.snapshot(db, company["id"])["settings"]
         return policy_store.set_lane(db, company["people"]["admin"], company["id"], LANE, "live",
                                      confirm=policy.lane_figures(TEST_LANES[LANE], settings))
