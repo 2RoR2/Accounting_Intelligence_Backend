@@ -157,8 +157,8 @@ def _connect():
 
 
 def _policy(db, tenant_id):
-    """The company's policy snapshot once per run, or None when it cannot be loaded (then every proposal is tier 3,
-    as ``policy_store.evaluate`` answers). Its usage is read again for every line (``_with_usage``)."""
+    """The company's policy snapshot now, or None when it cannot be loaded (then the proposal is tier 3, as
+    ``policy_store.evaluate`` answers)."""
     from services.agents import policy_store
     try:
         with db.transaction():
@@ -166,12 +166,6 @@ def _policy(db, tenant_id):
     except Exception:  # a policy that cannot be read only ever means "a person decides"
         log.warning("BANK_SHADOW_POLICY_UNAVAILABLE tenant=%s", tenant_id, exc_info=True)
         return None
-
-
-def _with_usage(db, tenant_id, snapshot):
-    """The snapshot with today's usage as it is now: a line this run has just confirmed counts against the caps."""
-    from services.agents import policy_store
-    return snapshot and {**snapshot, "usage": policy_store.usage(db, tenant_id)}
 
 
 def _decide(db, tenant_id, action, inputs: dict, snapshot):
@@ -272,79 +266,122 @@ def _try_to_act(db, tenant_id, actor, action, line, chosen, decision, proposal: 
         return None, "refused:arguments"
 
 
-def process(tenant_id, *, job: dict | None = None, connect: Callable | None = None) -> dict:
-    """One run for one company: one shadow proposal for each open line that has none yet. Returns the counts."""
+def _begin(db, tenant_id):
+    """What each transaction of a run takes first, in ``policy_store.LOCK_ORDER``: the stops (taken only when a line is
+    confirmed, they would come after the log's lock), then the company's run lock."""
     from services.agents import policy_store
+    policy_store.share_stops(db, tenant_id)
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (LOCK + str(tenant_id),))
+
+
+def _done(db, tenant_id, ids: list[str]) -> set[str]:
+    """Which of these lines have their one proposal: a shadow proposal the agent stored (subject: the line) or a live
+    confirmation of one of the line's candidates (subject: the candidate), whatever became of either since."""
+    return {row["line_id"] for row in db.execute("""
+        SELECT subject_id AS line_id FROM agent_actions
+        WHERE tenant_id=%s AND agent_key=%s AND action=%s AND mode=%s AND subject_type=%s AND subject_id=ANY(%s)
+        UNION
+        SELECT c.bank_transaction_id::text FROM agent_actions a
+        JOIN reconciliation_candidates c ON c.tenant_id=a.tenant_id AND c.id::text=a.subject_id
+        WHERE a.tenant_id=%s AND a.agent_key=%s AND a.action=%s AND a.mode=%s AND a.subject_type=%s
+          AND c.bank_transaction_id::text=ANY(%s)""",
+                                            (tenant_id, AGENT, ACTION, MODE, SUBJECT, ids,
+                                             tenant_id, AGENT, ACTION, LIVE, LIVE_SUBJECT, ids)).fetchall()}
+
+
+def _one_line(db, tenant_id, agent, action, book, line, run_id):
+    """One line, in its own transaction. Returns (decision, the runner's outcome or None, why not or None), or None when
+    a person, or another run, has dealt with the line since this run read it."""
+    if _done(db, tenant_id, [str(line["id"])]) or not facts.open_lines(db, tenant_id, line["id"]):
+        return None
+    found = facts.candidates(book, line)
+    arguments, proposal, evidence = build(line, found)
+    # The policy, its stops and its usage are read for every line: any of them may have changed since the last one.
+    decision = _decide(db, tenant_id, action, _inputs(line, arguments), _policy(db, tenant_id))
+    chosen = next((item for item in found if item.record_id == arguments["recordId"]), None)
+    done_live, why_not = _try_to_act(db, tenant_id, agent, action, line, chosen, decision, proposal, evidence, run_id)
+    if done_live is None:
+        ledger.append_action(
+            db, agent, action=ACTION, effect_class=action.effect_class, tier=decision.tier, mode=MODE,
+            subject=(SUBJECT, str(line["id"])), arguments=arguments, proposal=proposal,
+            evidence={**evidence, "notActed": why_not} if why_not else evidence,
+            lane=decision.lane, lane_owner_id=decision.lane_owner_id, reasons=decision.reasons,
+            policy=decision.policy, run_id=run_id, plan_hash=_hash(proposal))
+    return decision, done_live, why_not
+
+
+def _finish(db, tenant_id, run_id, status: str, acted: int, error: str | None = None) -> None:
+    db.execute("""UPDATE agent_runs SET status=%s, finished_at=%s, mode=%s, error_code=%s
+        WHERE id=%s AND tenant_id=%s""",
+               (status, datetime.now(UTC), LIVE if acted else MODE, error, run_id, tenant_id))
+
+
+def process(tenant_id, *, job: dict | None = None, connect: Callable | None = None) -> dict:
+    """One run for one company: one shadow proposal for each open line that has none yet. Returns the counts.
+
+    Each line is its own transaction (FIXES-17A2). In one transaction the run kept the rows of every line it had
+    confirmed while it went on to the next, and could deadlock with a person confirming a match; a stop waited for the
+    whole run. A run that breaks keeps the lines it finished, and the next run takes the rest."""
     from services.agents.registry import default_registry
     connect = connect or _connect
     action = default_registry().action(ACTION)
     if action is None:
         raise RuntimeError(f"{ACTION} is not registered")
-    with connect() as db, db.transaction():
-        # First in policy_store.LOCK_ORDER: taken only when a line is confirmed, it would come after the log's lock.
-        policy_store.share_stops(db, tenant_id)
-        db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (LOCK + str(tenant_id),))
-        actor = db.execute("""SELECT u.* FROM users u JOIN tenants t ON t.id=u.tenant_id AND t.status='active'
-            WHERE u.tenant_id=%s AND u.role='agent' AND u.agent_key=%s AND u.status='active'""",
-                           (tenant_id, AGENT)).fetchone()
-        if not actor:
-            return {"proposed": 0, "already": 0, "remaining": 0, "confirmed": 0, "failed": 0, "skipped": "no_company_agent"}
-        everyone = facts.open_lines(db, tenant_id)
-        ids = [str(line["id"]) for line in everyone]
-        # A line has its one proposal when the agent stored a shadow proposal for it (subject: the line) or a live
-        # confirmation of one of its candidates (subject: the candidate), whatever became of either since.
-        done = {row["line_id"] for row in db.execute("""
-            SELECT subject_id AS line_id FROM agent_actions
-            WHERE tenant_id=%s AND agent_key=%s AND action=%s AND mode=%s AND subject_type=%s AND subject_id=ANY(%s)
-            UNION
-            SELECT c.bank_transaction_id::text FROM agent_actions a
-            JOIN reconciliation_candidates c ON c.tenant_id=a.tenant_id AND c.id::text=a.subject_id
-            WHERE a.tenant_id=%s AND a.agent_key=%s AND a.action=%s AND a.mode=%s AND a.subject_type=%s
-              AND c.bank_transaction_id::text=ANY(%s)""",
-                                                (tenant_id, AGENT, ACTION, MODE, SUBJECT, ids,
-                                                 tenant_id, AGENT, ACTION, LIVE, LIVE_SUBJECT, ids)).fetchall()}
-        waiting = [line for line in everyone if str(line["id"]) not in done]
-        batch, rest = waiting[:MAX_LINES_PER_RUN], waiting[MAX_LINES_PER_RUN:]
-        if not batch:
-            return {"proposed": 0, "already": len(done), "remaining": 0, "confirmed": 0, "failed": 0}
-        run = db.execute("""INSERT INTO agent_runs(tenant_id, agent_key, agent_user_id, job_id, trigger_kind,
-                subject_type, subject_id, mode)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-                         (tenant_id, AGENT, actor["id"], job and job.get("id"), f"job:{JOB_TYPE}",
-                          job and job.get("subject_type"), job and job.get("subject_id"), MODE)).fetchone()
-        book = facts.load(db, tenant_id, batch, everyone)
-        snapshot = _policy(db, tenant_id)
+    with connect() as db:
+        with db.transaction():
+            _begin(db, tenant_id)
+            actor = db.execute("""SELECT u.* FROM users u JOIN tenants t ON t.id=u.tenant_id AND t.status='active'
+                WHERE u.tenant_id=%s AND u.role='agent' AND u.agent_key=%s AND u.status='active'""",
+                               (tenant_id, AGENT)).fetchone()
+            if not actor:
+                return {"proposed": 0, "already": 0, "remaining": 0, "confirmed": 0, "failed": 0,
+                        "skipped": "no_company_agent"}
+            everyone = facts.open_lines(db, tenant_id)
+            done = _done(db, tenant_id, [str(line["id"]) for line in everyone])
+            waiting = [line for line in everyone if str(line["id"]) not in done]
+            batch, rest = waiting[:MAX_LINES_PER_RUN], waiting[MAX_LINES_PER_RUN:]
+            if job and job.get("id"):  # an earlier try of this job that the process did not live to finish
+                db.execute("""UPDATE agent_runs SET status='failed', finished_at=now(), error_code='interrupted'
+                    WHERE tenant_id=%s AND agent_key=%s AND job_id=%s AND status='running'""",
+                           (tenant_id, AGENT, job["id"]))
+            if not batch:
+                return {"proposed": 0, "already": len(done), "remaining": 0, "confirmed": 0, "failed": 0}
+            run = db.execute("""INSERT INTO agent_runs(tenant_id, agent_key, agent_user_id, job_id, trigger_kind,
+                    subject_type, subject_id, mode)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                             (tenant_id, AGENT, actor["id"], job and job.get("id"), f"job:{JOB_TYPE}",
+                              job and job.get("subject_type"), job and job.get("subject_id"), MODE)).fetchone()
+            book = facts.load(db, tenant_id, batch, everyone)
         tiers: dict[str, int] = {}
-        live = {"executed": 0, "failed": 0}
-        proposed = 0
-        agent = dict(actor)
-        for line in batch:
-            found = facts.candidates(book, line)
-            arguments, proposal, evidence = build(line, found)
-            decision = _decide(db, tenant_id, action, _inputs(line, arguments),
-                               _with_usage(db, tenant_id, snapshot))
-            chosen = next((item for item in found if item.record_id == arguments["recordId"]), None)
-            done_live, why_not = _try_to_act(db, tenant_id, agent, action, line, chosen, decision, proposal,
-                                             evidence, run["id"])
-            tiers[decision.tier] = tiers.get(decision.tier, 0) + 1
-            if done_live is not None:
-                live["executed" if done_live.status == "executed" else "failed"] += 1
-                continue
-            proposed += 1
-            live["failed"] += bool(why_not and why_not.startswith(FAILED))
-            ledger.append_action(
-                db, agent, action=ACTION, effect_class=action.effect_class, tier=decision.tier, mode=MODE,
-                subject=(SUBJECT, str(line["id"])), arguments=arguments, proposal=proposal,
-                evidence={**evidence, "notActed": why_not} if why_not else evidence,
-                lane=decision.lane, lane_owner_id=decision.lane_owner_id, reasons=decision.reasons,
-                policy=decision.policy, run_id=run["id"], plan_hash=_hash(proposal))
-        if rest:
-            queue(db, tenant_id, key=f"{JOB_TYPE}@continue:{run['id']}")
-        acted = len(batch) - proposed  # the lines with a live row
-        db.execute("""UPDATE agent_runs SET status='succeeded', finished_at=%s, mode=%s WHERE id=%s AND tenant_id=%s""",
-                   (datetime.now(UTC), LIVE if acted else MODE, run["id"], tenant_id))
+        proposed = executed = failed = 0
+        try:
+            for line in batch:
+                with db.transaction():
+                    _begin(db, tenant_id)
+                    result = _one_line(db, tenant_id, dict(actor), action, book, line, run["id"])
+                if result is None:
+                    continue
+                decision, done_live, why_not = result
+                tiers[decision.tier] = tiers.get(decision.tier, 0) + 1
+                if done_live is None:
+                    proposed += 1
+                    failed += bool(why_not and why_not.startswith(FAILED))
+                elif done_live.status == "executed":
+                    executed += 1
+                else:
+                    failed += 1
+            with db.transaction():
+                if rest:
+                    queue(db, tenant_id, key=f"{JOB_TYPE}@continue:{run['id']}")
+                _finish(db, tenant_id, run["id"], "succeeded", sum(tiers.values()) - proposed)
+        except Exception as error:
+            if not db.broken:  # else the row stays "running" until the job's next try closes it
+                with db.transaction():
+                    _finish(db, tenant_id, run["id"], "failed", sum(tiers.values()) - proposed,
+                            type(error).__name__[:100])
+            raise
     outcome = {"proposed": proposed, "already": len(done), "remaining": len(rest), "tiers": tiers,
-               "confirmed": live["executed"], "failed": live["failed"], "run": str(run["id"])}
+               "confirmed": executed, "failed": failed, "run": str(run["id"])}
     log.info("BANK_AGENT tenant=%s proposed=%d confirmed=%d failed=%d already=%d remaining=%d", tenant_id,
              outcome["proposed"], outcome["confirmed"], outcome["failed"], outcome["already"], outcome["remaining"])
     return outcome

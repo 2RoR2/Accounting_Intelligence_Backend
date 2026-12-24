@@ -61,8 +61,7 @@ def prepare(db, tenant_id, line, chosen):
     """Lock, check again and store the candidate the action confirms. Returns ``chosen`` with its candidate id, or raises
     ``NotReady``. Call it inside a savepoint.
 
-    No row lock waits: a run keeps the locks of the lines it confirmed earlier, so waiting here for a person who waits for
-    one of those would be a deadlock, whatever the order. The person's work goes on; the line stays with a person."""
+    No row lock waits: a person is working on the row, so their work goes on and the line stays with a person."""
     from psycopg.errors import LockNotAvailable
 
     from services.agents import ledger

@@ -228,10 +228,7 @@ class View:
     def line(self) -> dict | None:
         if not self.line_id or not self.record_id:
             return None
-        from services.routes.home.lanes import BANK_LINE_CLASSIFIED
-        lines = shared.OPEN_LINES.format(classified=BANK_LINE_CLASSIFIED)
-        return self.db.execute(f"SELECT * FROM ({lines}) line WHERE line.id::text=%s",
-                               (self.tenant_id, str(self.line_id))).fetchone()
+        return next(iter(shared.open_lines(self.db, self.tenant_id, self.line_id)), None)
 
     @property
     def text(self) -> str:

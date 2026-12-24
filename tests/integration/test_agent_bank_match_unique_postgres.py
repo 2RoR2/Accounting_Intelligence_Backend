@@ -510,20 +510,9 @@ def test_a_line_a_person_is_confirming_is_left_to_them(books, theirs):
     assert [(str(c["id"]), c["status"]) for c in candidates(books)] == [(candidate, "proposed")]
 
 
-def _wait_for_a_blocked_backend(book):
-    end = time.monotonic() + 15
-    while time.monotonic() < end:
-        with book.connect() as db:
-            if db.execute("""SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
-                    AND wait_event_type='Lock'""").fetchone():
-                return
-        time.sleep(0.05)
-    raise AssertionError("nothing waited for a lock")
-
-
-def test_a_person_waiting_for_a_line_the_run_holds_is_never_a_deadlock(books, monkeypatch):
-    """The run confirmed line one and still holds it. A person decides a bill suggested for both lines: they have line two
-    and wait for line one. If the run then waited for line two, that would be a deadlock."""
+def test_a_person_does_not_wait_for_a_line_the_run_has_finished(books, monkeypatch):
+    """The run confirmed line one. A person decides a bill suggested for both lines, so they lock line two and line one.
+    The run kept line one until its end, so they waited; each line is its own transaction now (FIXES-17A2)."""
     switch_on(books, bank_match_reference.NAME)
     first = _exact(books, day="2026-08-11")
     books.bill("Lian Hardware", "70.00")
@@ -552,15 +541,15 @@ def test_a_person_waiting_for_a_line_the_run_holds_is_never_a_deadlock(books, mo
 
     def prepare(*args):
         worker.start()
-        _wait_for_a_blocked_backend(books)
+        worker.join(20)
+        assert not worker.is_alive(), "the person waited for the run"
         return real(*args)
 
     monkeypatch.setattr(bank_match_unique, "prepare", prepare)
     outcome = books.run()
     assert worker.ident, shadow(books, second)["reasons"]
-    worker.join(30)
-    assert not worker.is_alive() and (outcome["confirmed"], outcome["failed"]) == (1, 0)
-    assert shadow(books, second)["evidence"]["notActed"] == bank_match_unique.ROW_BUSY
+    assert (outcome["confirmed"], outcome["failed"]) == (1, 0)
+    assert shadow(books, second)["evidence"]["notActed"] == bank_match_unique.OTHER_CANDIDATE
     # The person got both lines and an ordinary answer: the bill they chose is RM 15.00, the line RM 70.00.
     error, = results
     assert "amount" in str(getattr(error, "detail", error)).lower() and "deadlock" not in str(error).lower()

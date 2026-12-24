@@ -48,7 +48,7 @@ OPEN_LINES = """SELECT t.id, t.import_id, t.posted_date, t.description, t.refere
     FROM bank_transactions t JOIN bank_imports i ON i.id=t.import_id AND i.tenant_id=t.tenant_id
     WHERE t.tenant_id=%s AND i.status='confirmed' AND t.status IN ('imported','proposed')
       AND t.direction IS NOT NULL AND t.recorded_document_id IS NULL AND t.signed_amount_decimal IS NOT NULL
-      AND NOT {classified}
+      AND NOT {classified}{one}
       AND NOT EXISTS (SELECT 1 FROM settlements s
           JOIN settlement_allocations a ON a.settlement_id=s.id AND a.tenant_id=s.tenant_id AND a.status='active'
           WHERE s.tenant_id=t.tenant_id AND s.source_type='bank_import' AND s.source_id=t.id AND s.status='recorded'
@@ -103,11 +103,12 @@ def _bank_routes():
     return bank
 
 
-def open_lines(db, tenant_id) -> list[dict]:
-    """Every line of the company waiting to be matched, oldest first."""
+def open_lines(db, tenant_id, line_id=None) -> list[dict]:
+    """Every line of the company waiting to be matched, oldest first; or only ``line_id``, if it still waits."""
     from services.routes.home.lanes import BANK_LINE_CLASSIFIED
-    return [dict(row) for row in db.execute(OPEN_LINES.format(classified=BANK_LINE_CLASSIFIED),
-                                            (tenant_id,)).fetchall()]
+    return [dict(row) for row in db.execute(OPEN_LINES.format(
+        classified=BANK_LINE_CLASSIFIED, one=" AND t.id::text=%s" if line_id else ""),
+        (tenant_id, str(line_id)) if line_id else (tenant_id,)).fetchall()]
 
 
 def _exact(db, tenant_id, lines: Iterable[Mapping]) -> set[tuple[str, str]]:
