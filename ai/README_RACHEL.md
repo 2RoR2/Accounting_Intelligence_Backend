@@ -28,7 +28,9 @@ the corresponding source annotations, including SROIE OCR words/boxes. Only loca
 reference paths and expiring viewer URL query metadata were changed; label values,
 states, original source IDs and source file bytes were preserved. Original and
 portable manifest hashes are recorded in `provenance/bundle_metadata.json`.
-`inventory.csv` lists every physical file; `SHA256SUMS.json` covers the package.
+`inventory.csv` lists every physical file of that handoff. `SHA256SUMS.json` covers only the demo data the importer
+reads: `demo_catalog.json`, `manifests/`, `annotations/` and `assets/`. After changing one of those, stage it and run
+`python ai/tools/refresh_checksums.py`.
 
 The bills and SROIE scans are publisher-hosted full-size JPEG representations;
 native bill PNG bytes were not retrieved. The bills retain the original PNG
