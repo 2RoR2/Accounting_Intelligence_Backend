@@ -564,7 +564,7 @@ def clear_cache() -> None:
         _cache.clear()
 
 
-def _cache_get(key: tuple[str, str, str]) -> dict[str, Any] | None:
+def cache_get(key: tuple[str, str, str]) -> dict[str, Any] | None:
     with _cache_lock:
         entry = _cache.get(key)
         if entry is None:
@@ -577,7 +577,7 @@ def _cache_get(key: tuple[str, str, str]) -> dict[str, Any] | None:
         return json.loads(json.dumps(value))
 
 
-def _cache_put(key: tuple[str, str, str], value: dict[str, Any], ttl: float | None = None) -> None:
+def cache_put(key: tuple[str, str, str], value: dict[str, Any], ttl: float | None = None) -> None:
     with _cache_lock:
         current = _cache.get(key)
         if ttl is not None and current is not None and current[0] is None:
@@ -589,7 +589,7 @@ def _cache_put(key: tuple[str, str, str], value: dict[str, Any], ttl: float | No
             _cache.popitem(last=False)
 
 
-def _within_budget(tenant) -> bool:
+def within_budget(tenant) -> bool:
     from fastapi import HTTPException
 
     from main import rate_limit
@@ -605,7 +605,7 @@ def _within_budget(tenant) -> bool:
     return True
 
 
-def _audit(tenant, user, period: str, details: dict[str, Any]) -> None:
+def record_audit(tenant, user, period: str, details: dict[str, Any]) -> None:
     """One audit row per fresh model attempt: no document text, no secrets, never raises."""
     try:
         from main import connect
@@ -637,10 +637,10 @@ def resolve_commentary(table: FactTable, *, tenant, period: str, user: Mapping[s
         body = _fallback(table, "ai_disabled")
         return {**body, "facts": table.public(), "cached": False, "partialPeriod": table.partial}
     key = (str(tenant), period, table.version())
-    cached = _cache_get(key)
+    cached = cache_get(key)
     if cached is not None:
         return {**cached, "facts": table.public(), "cached": True, "partialPeriod": table.partial}
-    if not _within_budget(tenant):
+    if not within_budget(tenant):
         body = _fallback(table, "budget")
         return {**body, "facts": table.public(), "cached": False, "partialPeriod": table.partial}
     audit_details: dict[str, Any] = {"period": period, "promptVersion": PROMPT_VERSION, "factCount": len(table.facts)}
@@ -652,18 +652,18 @@ def resolve_commentary(table: FactTable, *, tenant, period: str, user: Mapping[s
         body = _result(paragraphs, fallback=False, reason=None, label=LABEL_AI)
         audit_details.update(outcome="ai", factIds=sorted({i for p in paragraphs for i in p["factIds"]}),
                              templates=[p["text"] for p in paragraphs])
-        _cache_put(key, body)
+        cache_put(key, body)
     except TextModelError as error:
         audit_details.update(outcome="fallback", fallbackReason="provider_unavailable", error=error.code)
         body = _fallback(table, "provider_unavailable")
-        _cache_put(key, body, ttl=FAILURE_TTL_SECONDS)
+        cache_put(key, body, ttl=FAILURE_TTL_SECONDS)
     except BindingError as error:
         audit_details.update(outcome="fallback", fallbackReason="invalid_answer", error=error.code)
         body = _fallback(table, "invalid_answer")
-        _cache_put(key, body, ttl=FAILURE_TTL_SECONDS)
-    _audit(tenant, user, period, audit_details)
+        cache_put(key, body, ttl=FAILURE_TTL_SECONDS)
+    record_audit(tenant, user, period, audit_details)
     if body["fallback"]:
-        cached = _cache_get(key)
+        cached = cache_get(key)
         if cached is not None and not cached["fallback"]:
             # Another request for the same period got an AI answer while this one failed: show that one.
             return {**cached, "facts": table.public(), "cached": True, "partialPeriod": table.partial}
