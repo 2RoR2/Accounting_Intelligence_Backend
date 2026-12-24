@@ -39,7 +39,6 @@ from database.schema_compatibility import apply_migrations
 from services.agents import lanes as lane_registry
 from services.agents import ledger, policy, policy_store, registry, runner
 from services.agents.lanes import Lane
-from services.agents.policy import PLACEHOLDER_REASON
 from services.agents.principals import ensure_agent_users
 from services.agents.registry import Action, Registry
 from tests.integration.lane_evidence import proven
@@ -156,6 +155,9 @@ def world(tmp_path_factory):
                            "DOCUMENT_STORAGE_PATH": str(tmp_path_factory.mktemp("objects"))}.items():
             patch.setenv(key, value)
         patch.setattr(registry, "_default", TEST_REGISTRY)
+        # The app's own lanes are for actions this registry does not have, so they cannot be read against it. Without
+        # this line the policy could be loaded or not, by whether an earlier test file had read the lanes already.
+        patch.setattr(lane_registry, "_registry", lane_registry.build([], {}))
 
         @contextmanager
         def connect(autocommit=False):
@@ -233,7 +235,7 @@ def _url(row, verb=""):
 
 def test_an_agent_proposal_is_tier_3_and_listed_for_the_company(world):
     row = _propose(world)
-    assert (row["tier"], row["lane"], row["reasons"], row["actor_role"]) == ("tier3", None, [PLACEHOLDER_REASON], "agent")
+    assert (row["tier"], row["lane"], row["reasons"], row["actor_role"]) == ("tier3", None, ["no_lane"], "agent")
     assert row["arguments"]["amount"] == "12.50" and row["subject_type"] == "note"
     admin, accountant = world["a"]["people"]["admin"], world["a"]["people"]["accountant"]
     listed = _call(world, "GET", "/api/agents/actions", admin["id"], params={"status": "pending"})
@@ -459,7 +461,8 @@ def test_hard_rules_on_proposals(world):
         with pytest.raises(runner.RunnerRefusal) as caught:
             runner.propose(db, a["agents"]["bills"], "test.config", {"note": "x"})
         assert caught.value.code == "AGENT_ACTION_NEVER_AN_AGENT"
-        assert runner.propose(db, a["people"]["admin"], "test.config", {"note": "x"})["tier"] == "tier3"
+        configured = runner.propose(db, a["people"]["admin"], "test.config", {"note": "x"})
+        assert configured["tier"] == "never" and configured["lane"] is None  # a person may ask; nobody can approve it
         for arguments in ({"note": "x", "tenant_id": str(a["id"])}, {"note": 5}, {}):
             with pytest.raises(runner.RunnerRefusal) as caught:
                 runner.propose(db, a["agents"]["bills"], "test.note", arguments)

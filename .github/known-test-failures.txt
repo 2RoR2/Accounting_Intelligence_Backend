@@ -40,22 +40,9 @@ tests/integration/test_mutation_guards.py::Phase3DMutationTests::test_retry_requ
 tests/integration/test_mutation_guards.py::Phase3DMutationTests::test_retry_transport_failure_is_not_queued_success  # legacy SQLite fixture: queue rows collide (UNIQUE pending_jobs.id)
 tests/integration/test_mutation_guards.py::Phase3DMutationTests::test_terminal_failure_retry_creates_one_new_job_and_repeated_retry_is_conflict  # the route answers 503 (its database call fails) under this test fixture
 tests/integration/test_mutation_guards.py::Phase3DMutationTests::test_unassigned_accountant_cannot_mutate_same_tenant_document  # fails on features: AssertionError: 200 != 404 : {"documentId":"11111111-1111-4111-8111-111111111111","status":"EXTRACTED","savedAt":"2026-12-18 00:56:16"}
-tests/integration/test_processing_attempts.py::AttemptProtocolTests::test_upload_commits_document_and_outbox_before_dispatch  # AttributeError: 'NoneType' object has no attribute 'state' under this test fixture
-tests/integration/test_processing_attempts.py::AttemptProtocolTests::test_upload_dispatch_failure_keeps_document_ids_and_truthful_failure  # AttributeError: 'NoneType' object has no attribute 'state' under this test fixture
-tests/integration/test_processing_attempts.py::AttemptProtocolTests::test_upload_reservation_failure_rolls_back_new_document_and_removes_only_new_file  # AttributeError: 'NoneType' object has no attribute 'state' under this test fixture
 tests/integration/test_review_lanes_postgres.py::test_an_administrator_cannot_approve_their_own_submission  # fails on features: assert 0 == 1
 tests/integration/test_review_lanes_postgres.py::test_bulk_approve_of_ten_approves_eight_and_names_the_other_two  # fails on features: assert 0 == 10
 tests/integration/test_review_lanes_postgres.py::test_lanes_explain_why_a_document_is_not_ready_then_list_it_as_ready  # fails on features: AssertionError: assert {'ready': [],...ceptions': []} == {'ready': ['9...ceptions': []}
-tests/integration/test_schema_remediation.py::MigrationTests::test_admin_command_does_not_report_applied_until_transaction_commits  # imports manage without services/admin on the import path
-tests/integration/test_schema_remediation.py::MigrationTests::test_admin_command_rolls_back_on_schema_compatibility_failure  # imports manage without services/admin on the import path
-tests/integration/test_schema_remediation.py::MigrationTests::test_explicit_migration_contains_only_the_required_additive_review_change  # reads a file that is not in the repository
-tests/integration/test_schema_remediation.py::UploadTests::test_failed_upload_document_remains_a_duplicate_and_requires_retry  # refers to a test method in test_processing_attempts that no longer exists
-tests/integration/test_schema_remediation.py::UploadTests::test_lock_key_is_stable_tenant_scoped_and_transactional  # refers to a test method in test_processing_attempts that no longer exists
-tests/integration/test_schema_remediation.py::UploadTests::test_non_read_committed_transaction_fails_before_acceptance  # refers to a test method in test_processing_attempts that no longer exists
-tests/integration/test_schema_remediation.py::UploadTests::test_same_bytes_in_two_tenants_are_independent  # refers to a test method in test_processing_attempts that no longer exists
-tests/integration/test_schema_remediation.py::UploadTests::test_sequential_duplicate_has_one_document_job_dispatch_and_file  # refers to a test method in test_processing_attempts that no longer exists
-tests/integration/test_senior_review_postgres.py::test_decisions_are_audited_and_change_the_inbox  # fails on features: KeyError: 'feca23c56ce7169ddd17'
-tests/integration/test_senior_review_postgres.py::test_senior_review_findings_appear_in_the_ai_inbox  # fails on features: AssertionError: assert 1 >= 7
 tests/integration/test_upload_kind_auto.py::test_auto_upload_is_accepted_with_placeholder_kind_and_neutral_code  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
 tests/integration/test_upload_kind_auto.py::test_explicit_kind_still_lets_the_trigger_number_the_code  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
 tests/integration/test_upload_kind_auto.py::test_get_document_detail_reads_undetected_auto_upload_as_auto_not_invoice  # reads DATABASE_URL, which the pipeline leaves empty on purpose; the test should use TEST_DATABASE_URL or a stub
