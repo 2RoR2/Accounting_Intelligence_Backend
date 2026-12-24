@@ -68,6 +68,13 @@ nothing automatically unless a person has switched that on.
 5. Record the result: **Pass** (all three match, unaided), **Pass with help**, **Fail** (any of the three differs),
    or **Not run**, with the reason.
 
+### Known faults today
+
+Some steps are marked **check again after FIXES E** or **FIXES F1** in [scenarios/](scenarios/README.md). Until
+those are merged: a changed supplier bank account is not held, and a freshly loaded company shows differences in
+**Books balance**, an empty Collections list and a forecast that pays every old bill in week 1. Do not report
+these again.
+
 ## 4. How to report a defect
 
 Add a row to the defect log in [../UAT_PLAN.md](../UAT_PLAN.md) section 7, or send the team these facts:
@@ -99,6 +106,9 @@ running the command needs Jonathan's approval each time (`--allow-remote --datab
    is a team inbox that can receive sign-in codes. The command prints new logins and passwords. Copy them into the
    private hand-over notes and **never paste its output** into a document, a ticket or a chat.
 2. **Switch agents on**: `AGENTS=on`. The assistant screens (AI Inbox, Insights) also need `AI_ASSIST=on`.
+   **Switch document reading on**: `AI_EXTRACTION=text` with a provider key, as the hosted settings file does.
+   With it off, an uploaded bill cannot be approved: nobody can add its line rows by hand. Reading by a real
+   model was not run while preparing this kit.
 3. **Set the intake modes.** `co5` is switched to **staff and known suppliers** before handover. `co2` stays
    **staff only**, as do the others. The console switch for this is not built yet (FE-05), so it is done through
    MAIL-03's route. A company admin of `co5` signs in, opens the browser's developer console on the app and runs:
