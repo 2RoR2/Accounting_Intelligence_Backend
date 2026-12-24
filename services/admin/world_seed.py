@@ -478,6 +478,20 @@ def document_values(books, doc, contact) -> tuple[dict, str]:
     return values, 'invoice'
 
 
+def store_account(db, tenant_id, document_id: str, doc, contact) -> bool:
+    """The bank account this approved bill prints, from the world's own label (FIXES-18E). It is stored after the
+    approval, not typed into a field before it: a supplier that changed bank during the history had that settled at the
+    time, and the load must not stop at the hold. A document whose label names no account stores nothing."""
+    from services.controls import payee_accounts
+
+    digits = ''.join(ch for ch in (doc.pay_to.number if doc.pay_to else '') if ch.isdigit())
+    if not digits:
+        return False
+    payee_accounts.store(db, None, document_id, 1, payee_accounts.Reading(
+        payee_accounts.supplier_key(contact.name), digits, payee_accounts.FIELD), tenant_id=tenant_id)
+    return True
+
+
 def settle_findings(api, reviewer: str, document_id: str) -> int:
     """Settle the findings only a person can settle (``REVIEWABLE_RULES``: an amount outside the supplier's usual
     range, an unread tax status) the way the accountant does on the review page, with the reason on the audit
@@ -566,7 +580,7 @@ def load_company(connect, book, books, roster, out: Path, *, local: bool, passwo
             reviewers = [login.slot for login in books.logins if login.role == 'accountant' and login.slot in tokens]
             uploader = users[uploader_slot(code)]
             captured: dict[str, str] = {}
-            settled = 0
+            settled = accounts_stored = 0
             for number, (entry, doc) in enumerate(received_entries(books, book)):
                 extension, data = rendered_file(doc, books, seed=number, finish='clean')
                 source = work / 'documents' / doc.issued[:7] / f'{doc.item_id}-SAMPLE.{extension}'
@@ -587,9 +601,12 @@ def load_company(connect, book, books, roster, out: Path, *, local: bool, passwo
                     settled += settle_findings(api, reviewer, document_id)
                     api.call(reviewer, 'POST', path, json=review)
                 admin_call(api, 'POST', path + '/decision', {**review, 'decision': 'approved'})
+                with connect() as db:
+                    accounts_stored += store_account(db, tenant['id'], document_id, doc, by_contact[doc.contact])
                 admin_call(api, 'POST', f'/api/records/from-document/{document_id}', {})
                 captured[entry.entry_id] = document_id
             report['documents'] = len(captured)
+            report['supplier bank accounts stored'] = accounts_stored
             report['findings settled by a person'] = settled
             for entry in entries:
                 document_id = captured.get(entry.entry_id)

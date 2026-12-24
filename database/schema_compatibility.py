@@ -43,6 +43,8 @@ REQUIRED_COLUMNS = {
     "agent_action_events": {"tenant_id": "uuid", "seq": "int8", "prev_hash": "text", "row_hash": "text", "action_id": "uuid"},
     "agent_review_batches": {"tenant_id": "uuid", "batch_date": "date"},
     "agent_supplier_levels": {"tenant_id": "uuid", "vendor_id": "uuid", "level": "int4"},
+    # FIXES-18E (20261228_payee_accounts.sql): every approval of a supplier bill writes it.
+    "payee_accounts": {"tenant_id": "uuid", "document_id": "uuid", "supplier_key": "text", "account_key": "text"},
 }
 REQUIRED_INDEXES = {"uq_pending_jobs_open_document": "pending_jobs", "uq_raw_extractions_current": "raw_extractions", "uq_standardised_records_current": "standardised_records"}
 
