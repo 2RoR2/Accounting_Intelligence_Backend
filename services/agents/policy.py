@@ -152,6 +152,12 @@ def lane_status(lane, snapshot: Mapping) -> tuple[bool, str | None]:
     return True, None
 
 
+def switched_off(lane, snapshot: Mapping) -> bool:
+    """Neither live nor in shadow for the company. Such a lane can decide nothing, so its facts are not worked out
+    (``policy_store.gather_facts``, FIXES-17A2). A paused or unconfirmed lane is not off."""
+    return ((snapshot["lanes"].get(lane.name) or {}).get("mode") or "off") not in ("live", "shadow")
+
+
 def below_two_people(amount: Decimal | None, limit: Decimal | None) -> bool:
     """No "two people above RM X" is set, or the amount is known and below it (4.8)."""
     return limit is None or (amount is not None and amount < limit)
@@ -300,7 +306,8 @@ def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
     tried, shadows = [], []
     for lane in candidates:
         checks = [("lane_on", *lane_status(lane, snapshot)), ("under_limit", *limit_status(lane, snapshot, amount))]
-        checks += [(name, *_fact_value(facts, name)) for name in lane.facts]
+        off = switched_off(lane, snapshot)  # it fails lane_on; a fact nobody worked out for it is not reported
+        checks += [(name, *_fact_value(facts, name)) for name in lane.facts if not off or name in facts]
         if contacts_excluded(snapshot["settings"]):
             checks.append((CONTACT_FACT, *_fact_value(facts, CONTACT_FACT)))
         if RANK[lane.tier] > RANK[top]:  # refused when lanes register; kept here so a bad lane can never pass
@@ -312,7 +319,7 @@ def decide(action, facts: Mapping, policy: Mapping | None) -> Decision:
                             lane_owner_id=owner, policy=ref)
         if len(failed) == 1 and failed[0][0] == "lane_on" and failed[0][2] in ("shadow", "owner_left"):
             shadows.append(f"shadow:{lane.name}")
-        tried.append((len(failed), lane.name, checks))
-    _count, nearest, checks = min(tried, key=lambda item: (item[0], item[1]))
+        tried.append((off, 0 if off else len(failed), lane.name, checks))  # lanes that are off go by name
+    _off, _count, nearest, checks = min(tried, key=lambda item: item[:3])  # a lane in use before one that is off
     return Decision(tier="tier3", reasons=(f"lane:{nearest}", *(_text(*check) for check in checks), *shadows),
                     policy=ref)

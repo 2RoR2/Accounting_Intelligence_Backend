@@ -536,14 +536,15 @@ def _facts_snapshot(snap: Mapping, action_name: str) -> Mapping:
 
 
 def gather_facts(db, tenant_id, action, inputs: Mapping, snap: Mapping, *, registry=None) -> dict:
-    """The value of each fact the action's lanes need, plus the inputs ``decide`` reads. A fact that is not
+    """The value of each fact the action's live and shadow lanes need, plus the inputs ``decide`` reads. A lane that is
+    off can decide nothing, so a fact only it needs is not worked out (FIXES-17A2). A fact that is not
     registered is left out (so it fails); one that raises an error is logged and counts as failed. ``registry`` is
     the action registry whose facts are used (the default registry when None)."""
     from services.agents.registry import default_registry
     facts = {key: inputs[key] for key in policy.INPUTS if key in inputs}
     functions = (registry or default_registry()).facts
     needed = sorted({name for lane in snap["definitions"].values() if lane.action == action.name
-                     for name in lane.facts})
+                     and not policy.switched_off(lane, snap) for name in lane.facts})
     fact_snap = _facts_snapshot(snap, action.name)
     for name in needed:
         function = functions.get(name)

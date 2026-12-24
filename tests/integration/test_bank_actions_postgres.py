@@ -174,14 +174,12 @@ def test_with_no_lane_live_all_three_are_tier_3_proposals(company):
         assert (row["tier"], row["lane"], str(row["policy_id"]), row["policy_version"]) == (
             "tier3", None, platform["id"], platform["version"]), name
         assert row["plan_hash"], name
-    # The runner asks the company's policy (AG-38): the shipped match and payment lanes are off, and BANK_ONLY registers no
-    # fact; the charge has no lane. The runner gives a payment no amount: its own playbook does (AG-26).
+    # The runner asks the company's policy (AG-38): the shipped match and payment lanes are off, so none of
+    # their facts is worked out (FIXES-17A2); the charge has no lane. The runner gives a payment no amount: its own playbook does (AG-26).
     assert rows["bank.confirm_match"]["reasons"] == [
-        "lane:bank.match.reference", "failed:lane_on:off", "passed:under_limit", "failed:bank_reference_match:missing"]
+        "lane:bank.match.reference", "failed:lane_on:off", "passed:under_limit"]
     assert rows["bank.post_matched_payment"]["reasons"] == [
-        "lane:bank.payment", "failed:lane_on:off", "failed:under_limit:no_amount", *(
-            f"failed:{fact}:missing" for fact in ("payment_one_full_bill", "payment_match_trusted",
-                                                  "payment_line_not_flagged", "period_open"))]
+        "lane:bank.payment", "failed:lane_on:off", "failed:under_limit:no_amount"]
     assert rows["bank.record_charge"]["reasons"] == [NO_LANE]
     assert {name: row["effect_class"] for name, row in rows.items()} == {
         "bank.confirm_match": "status", "bank.post_matched_payment": "ledger", "bank.record_charge": "ledger"}
