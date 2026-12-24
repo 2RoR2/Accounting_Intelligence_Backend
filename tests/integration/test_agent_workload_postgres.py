@@ -11,9 +11,9 @@ Skipped without TEST_DATABASE_URL.
 from __future__ import annotations
 
 import hashlib
-import threading
 import importlib.util
 import os
+import threading
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
