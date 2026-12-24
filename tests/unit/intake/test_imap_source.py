@@ -175,6 +175,20 @@ def test_until_it_is_set_up_and_on_nothing_is_connected_to(server, monkeypatch, 
     assert server.connections == []
 
 
+@pytest.mark.parametrize("name,value", [
+    ("MAIL_INTAKE", "off"), ("MAIL_INTAKE_ADDRESS", ""), ("MAIL_INTAKE_PASSWORD", ""),
+    ("QUEUE_TENANT_ID", "11111111-1111-4111-8111-111111111111"),
+])
+def test_until_it_is_set_up_and_on_the_schedule_stores_no_row(server, monkeypatch, name, value):
+    handler = {"mail.intake": dispatcher.discover()["mail.intake"]}
+    monkeypatch.setenv(name, value)
+    assert dispatcher.schedule_due(None, handler) == 0  # no database is touched
+
+
+def test_once_set_up_the_schedule_asks_for_the_job(server):
+    assert dispatcher.discover()["mail.intake"].ready() is True
+
+
 def test_a_failed_login_logs_the_code_and_no_secret(server, monkeypatch, caplog):
     released = []
 

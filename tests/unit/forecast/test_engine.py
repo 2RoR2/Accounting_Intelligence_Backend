@@ -159,8 +159,8 @@ def model(monkeypatch):
         return fake.reply, {"provider": "fake", "model": "fake"}
     monkeypatch.setattr(commentary, "call_model", call)
     monkeypatch.setattr(commentary, "ai_enabled", lambda: True)
-    monkeypatch.setattr(commentary, "_within_budget", lambda tenant: True)
-    monkeypatch.setattr(commentary, "_audit", lambda *args: fake.audits.append(args))
+    monkeypatch.setattr(commentary, "within_budget", lambda tenant: True)
+    monkeypatch.setattr(commentary, "record_audit", lambda *args: fake.audits.append(args))
     commentary.clear_cache()
     yield fake
     commentary.clear_cache()
@@ -208,7 +208,7 @@ def test_a_provider_failure_the_switch_and_the_limit_give_the_template(model, mo
     model.reply = TextModelError("AI_PROVIDER_UNAVAILABLE")
     assert engine.explain(report(BOOKS), USER, use_ai=True)["fallbackReason"] == "provider_unavailable"
     commentary.clear_cache()
-    monkeypatch.setattr(commentary, "_within_budget", lambda tenant: False)
+    monkeypatch.setattr(commentary, "within_budget", lambda tenant: False)
     assert engine.explain(report(BOOKS), USER, use_ai=True)["fallbackReason"] == "budget"
     monkeypatch.setattr(commentary, "ai_enabled", lambda: False)
     assert engine.explain(report(BOOKS), USER, use_ai=True)["fallbackReason"] == "ai_disabled"

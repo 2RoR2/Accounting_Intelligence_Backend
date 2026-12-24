@@ -214,9 +214,12 @@ def collect_items(db, tenant_id) -> list[dict]:
     _corrections(db, tenant_id, items)
 
     made: defaultdict[tuple, tuple[list, list]] = defaultdict(lambda: ([], []))  # (item, person) -> audit, log
-    for row in db.execute("""SELECT user_id, user_name, resource, action, details, created_at FROM audit_logs
-            WHERE tenant_id=%s AND role = ANY(%s) AND NOT (action = ANY(%s))""",
-                          (tenant_id, list(HUMAN_ROLES), list(NOT_DECISIONS))).fetchall():
+    # Only rows that can name an item (``_named_item``): sign-ins and settings stay in the database.
+    for row in db.execute("""SELECT user_id, user_name, resource, details, created_at FROM audit_logs
+            WHERE tenant_id=%s AND role = ANY(%s) AND NOT (action = ANY(%s))
+              AND (resource = ANY(%s) OR (%s AND details ~ %s))""",
+                          (tenant_id, list(HUMAN_ROLES), list(NOT_DECISIONS), list(names),
+                           any(kind == "line" for kind, _ in items), UUID_RE.pattern)).fetchall():
         key = _named_item(items, names, row["resource"], row["details"])
         if key is not None:
             made[(key, str(row["user_id"] or row["user_name"]))][0].append(row["created_at"])
@@ -281,12 +284,14 @@ def run(job: dict) -> dict:
         return {"saved": False, "skipped": "agents_off"}
     tenant_id = job["tenant_id"]
     with _connect() as db:
-        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")  # every figure from one moment
-        # A stop or a platform hold may have landed since the claim.
+        # A stop or a platform hold may have landed since the claim. Hold both locks, shared, until the report is in.
         policy_store.share_stops(db, tenant_id)
         stops = policy_store.stops(db, tenant_id)
         if stops["company"] or AGENT in stops["agents"]:
             return {"saved": False, "skipped": "stopped"}
-        report = build(db, tenant_id)
-        save(db, tenant_id, report)
+        # A second transaction: a snapshot taken by the lock statement would predate a stop it had to wait for.
+        with _connect() as reader:
+            reader.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")  # every figure from one moment
+            report = build(reader, tenant_id)
+            save(reader, tenant_id, report)
     return {"saved": True, "asOf": report["asOf"], "items": report["overall"]["items"]}

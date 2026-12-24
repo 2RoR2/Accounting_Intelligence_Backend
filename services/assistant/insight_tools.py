@@ -165,6 +165,13 @@ def _liquidity(db, ctx: ToolContext, args: RatioArgs, end: date) -> None:
     _ratio_view(ctx, args.ratio, [a, b], result)
 
 
+def _books_begin(db, tenant, end: date) -> date | None:
+    """The date of the company's first posted journal up to `end`."""
+    row = db.execute("""SELECT min(journal_date) AS first FROM journal_headers
+        WHERE tenant_id=%s AND status='posted' AND journal_date<=%s""", (tenant, end)).fetchone()
+    return (row or {}).get('first')
+
+
 def _days(db, ctx: ToolContext, args: RatioArgs, end: date) -> None:
     from services.routes.reporting.financial import _ageing, _profit_and_loss
 
@@ -172,30 +179,37 @@ def _days(db, ctx: ToolContext, args: RatioArgs, end: date) -> None:
     report_type = 'receivables' if receivables else 'payables'
     open_total = sum((_amount(row['outstanding']) for row in _ageing(db, ctx.tenant, end, report_type)['rows']),
                      ZERO)
-    start = end - timedelta(days=364)
+    start, span, formula = end - timedelta(days=364), 'the last 12 months', FORMULAS[args.ratio]
+    days_in_window, first = 365, _books_begin(db, ctx.tenant, end)
+    if first and first > start:  # the books are younger than a year: divide by what they hold
+        months = (end.year - first.year) * 12 + end.month - first.month + 1
+        start, days_in_window = first, (end - first).days + 1
+        span = f'the {months} month{"" if months == 1 else "s"} the books hold'
+        formula = formula.replace('the last 12 months', span).replace('365', str(days_in_window))
     report = _profit_and_loss(db, ctx.tenant, start, end)
     flow = _amount(report['totalIncome'] if receivables else report['totalExpenses'])
     a_source, a_href = _ageing_source(ctx, report_type, end)
     p_source, p_href = _pnl_source(ctx, start, end)
     a = ctx.facts.add('Receivables (open invoices)' if receivables else 'Payables (open bills)', open_total, 'MYR',
                       source=a_source, href=a_href)
-    b = ctx.facts.add('Income for the last 12 months' if receivables else 'Expenses for the last 12 months', flow,
-                      'MYR', source=p_source, href=p_href)
+    b = ctx.facts.add(f"{'Income' if receivables else 'Expenses'} for {span}", flow, 'MYR', source=p_source,
+                      href=p_href)
     if not receivables:
         ctx.note('Expenses stand in for credit purchases, which the books do not separate.')
     if flow <= 0:
-        ctx.note('Nothing was posted in the last 12 months, so the days cannot be worked out.')
+        ctx.note(f'Nothing was posted in {span}, so the days cannot be worked out.')
         return
-    days = int((open_total / flow * 365).to_integral_value(rounding=ROUND_HALF_UP))
+    days = int((open_total / flow * days_in_window).to_integral_value(rounding=ROUND_HALF_UP))
     result = ctx.facts.add(TITLES[args.ratio], days, 'count', source=a_source, href=a_href)
-    _ratio_view(ctx, args.ratio, [a, b], result)
+    _ratio_view(ctx, args.ratio, [a, b], result, formula)
 
 
-def _ratio_view(ctx: ToolContext, ratio: str, inputs: list[str | None], result: str | None) -> None:
+def _ratio_view(ctx: ToolContext, ratio: str, inputs: list[str | None], result: str | None,
+                formula: str | None = None) -> None:
     items = [{'factId': fact_id, 'label': ctx.facts.items[fact_id].label} for fact_id in inputs if fact_id]
     if result:
         items.append({'factId': result, 'label': TITLES[ratio], 'sub': 'result'})
-    ctx.view('ratio', TITLES[ratio], items, total=result, formula=FORMULAS[ratio])
+    ctx.view('ratio', TITLES[ratio], items, total=result, formula=formula or FORMULAS[ratio])
 
 
 def financial_ratio(db, ctx: ToolContext, args: RatioArgs) -> None:
@@ -284,7 +298,7 @@ INSIGHT_TOOLS = (
     Tool('financial_ratio', 'a ratio worked out from the reports',
          'A ratio the server works out from report figures, with its inputs and formula: gross_margin or net_margin '
          '(profit and loss for a date range, default this year), current_ratio or working_capital (balance sheet as '
-         'of a date), debtor_days or creditor_days (ageing and the last 12 months).', RatioArgs, financial_ratio),
+         'of a date), debtor_days or creditor_days (ageing and the last 12 months, or the months the books hold).', RatioArgs, financial_ratio),
     Tool('next_steps', 'the AI Inbox',
          'What needs attention first: the AI Inbox items (fraud checks, exceptions, bank matches, close blockers, '
          'senior review, collections promises) with why each matters.', NoArgs, next_steps),

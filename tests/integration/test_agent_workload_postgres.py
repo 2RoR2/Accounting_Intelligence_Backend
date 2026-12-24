@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import threading
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -28,7 +29,7 @@ from psycopg.rows import dict_row
 import main
 from database import connection as app_connection
 from database.schema_compatibility import apply_migrations
-from services.agents import dispatcher, ledger, policy
+from services.agents import dispatcher, ledger, policy, policy_store
 from services.agents.jobs import workload
 from services.agents.principals import agent_actor, ensure_agent_users
 
@@ -442,3 +443,41 @@ def test_on_the_knt_books_the_count_is_ag02s(tmp_path_factory):
     assert {name: row["items"] for name, row in ours.items()} == {name: row["items"] for name, row in theirs.items()}
     assert {name: row["allItems"]["steps"] for name, row in ours.items()} == {
         name: row["steps"] for name, row in theirs.items()}
+
+
+def test_a_stop_that_lands_while_the_job_waits_is_seen(world, seeded, monkeypatch):
+    """The job waits for the stop lock; its figures must not come from a snapshot taken before the stop."""
+    monkeypatch.setenv("AGENTS", "on")
+    monkeypatch.setattr(workload, "_connect", world)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(workload.run({"tenant_id": seeded["id"]})))
+    with world() as db:
+        policy_store._stop_lock(db, seeded["id"], shared=False)  # a stop in progress
+        db.execute("""INSERT INTO agent_lane_state(tenant_id,lane,paused,paused_reason,paused_at)
+            VALUES (%s,%s,TRUE,'race test',now())""", (seeded["id"], policy.COMPANY_STOP))
+        worker.start()
+        worker.join(2)
+        assert worker.is_alive()  # waiting for the stop
+    worker.join(30)
+    assert results == [{"saved": False, "skipped": "stopped"}]
+    assert _snapshots(world, seeded["id"]) == []
+
+
+def test_the_workload_report_counts_people_only(world):
+    """AG-03 gave agents their own audit rows: they are not a reviewer's work (FIXES-17B)."""
+    from services.routes.reporting import workload as report
+
+    with world() as db:
+        company = _company(db)
+        document = _document(db, company)
+        _audit(db, company, "accountant", "document.approved", document, at(1))
+        agent = ensure_agent_users(db, company["id"])["bills"]
+        before = report.metrics(report.collect(db, company["id"])[1])["touchTotals"]
+        db.execute("""INSERT INTO audit_logs(tenant_id,user_id,user_name,role,action,resource,details)
+            VALUES (%s,%s,'Bills agent','agent','document.approved',%s,'{}')""", (company["id"], agent["id"], document))
+        company["people"]["agent"] = agent
+        _correction(db, company, document, "agent", at(2))
+        docs = report.collect(db, company["id"])[1]
+    assert report.metrics(docs)["touchTotals"] == before == {"fieldEdits": 0, "lineItemChanges": 0,
+                                                              "typeChoices": 0, "decisions": 1}
+    assert docs[0]["correctedFields"] == []

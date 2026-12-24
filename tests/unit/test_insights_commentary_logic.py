@@ -47,8 +47,8 @@ GOOD = answer("Sales for {{f1}} were {{f3}}, up {{f5}} on {{f2}}.",
 def fresh_state(monkeypatch):
     commentary.clear_cache()
     monkeypatch.setenv("AI_ASSIST", "on")
-    monkeypatch.setattr(commentary, "_within_budget", lambda tenant: True)
-    monkeypatch.setattr(commentary, "_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(commentary, "within_budget", lambda tenant: True)
+    monkeypatch.setattr(commentary, "record_audit", lambda *args, **kwargs: None)
     yield
     commentary.clear_cache()
 
@@ -191,7 +191,7 @@ def test_a_good_answer_is_filled_labelled_as_draft_and_cached_per_data_version(m
 
 
 def test_an_exhausted_budget_returns_the_template_without_calling_the_model(monkeypatch):
-    monkeypatch.setattr(commentary, "_within_budget", lambda tenant: False)
+    monkeypatch.setattr(commentary, "within_budget", lambda tenant: False)
     monkeypatch.setattr(commentary, "call_model", lambda *a: pytest.fail("over budget: no call"))
     result = commentary.resolve_commentary(table(), tenant="t1", period="2026-11")
     assert result["fallback"] and result["fallbackReason"] == "budget"
@@ -345,7 +345,7 @@ def test_a_failure_that_finishes_after_a_concurrent_success_keeps_the_ai_answer(
     """Two pages asked at once: one got an AI answer, the other a rejected answer. The AI answer stays cached."""
     def model(system, user):
         # While this request waits for the model, another request for the same period caches an AI answer.
-        commentary._cache_put(("t1", "2026-11", table().version()),
+        commentary.cache_put(("t1", "2026-11", table().version()),
                               commentary._result([{"text": "AI text.", "factIds": []}], fallback=False, reason=None,
                                                  label=commentary.LABEL_AI))
         return answer("Sales fell by {{f5}}.", "Expenses fell by {{f9}}.", "Net result was {{f10}}."), {}  # f5 rose

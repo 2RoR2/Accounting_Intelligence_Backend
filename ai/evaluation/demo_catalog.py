@@ -13,6 +13,9 @@ from ai.evaluation.dataset_contract import (Hash, Kind, Nonempty, StrictModel, r
 COUNTS = {'invoice': 15, 'bill': 10, 'receipt': 10}
 PREFIX = {'invoice': 'INV', 'bill': 'BIL', 'receipt': 'REC'}
 MIME = {'jpg': 'image/jpeg', 'png': 'image/png', 'pdf': 'application/pdf'}
+# What the import reads, and so what SHA256SUMS.json lists. The code under ai/ is not part of it: git protects that.
+BUNDLE_FILES = ('demo_catalog.json',)
+BUNDLE_DIRS = ('manifests', 'annotations', 'assets')
 
 
 def digest(path):
@@ -140,8 +143,8 @@ def verify_bundle(root):
     for path, expected in hashes.items():
         if digest(within(root, path)) != expected:
             raise ValueError('Bundle checksum mismatch: ' + path)
-    actual = {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()
-              and '__pycache__' not in p.parts and p.name != 'SHA256SUMS.json'}
+    actual = {p.relative_to(root).as_posix() for folder in BUNDLE_DIRS for p in (root / folder).rglob('*')
+              if p.is_file()} | set(BUNDLE_FILES)
     if actual != set(hashes):
-        raise ValueError('Unexpected or missing files in frozen handoff')
+        raise ValueError('Unexpected or missing files in the demo data')
     return catalog

@@ -350,10 +350,10 @@ def explain(report: Mapping[str, Any], user: Mapping[str, Any], *, use_ai: bool 
         return template("ai_disabled")
     tenant, period = user["tenant_id"], f"forecast:{report['asOf']}"
     key = (str(tenant), f"{period}:{PROMPT_VERSION}", table.version())
-    cached = commentary._cache_get(key)
+    cached = commentary.cache_get(key)
     if cached is not None:
         return template(cached["reason"]) if cached["reason"] else answer(cached["paragraphs"], None)
-    if not commentary._within_budget(tenant):
+    if not commentary.within_budget(tenant):
         return template("budget")
     details: dict[str, Any] = {"period": period, "promptVersion": PROMPT_VERSION, "factCount": len(table.facts)}
     paragraphs, reason = None, None
@@ -370,9 +370,9 @@ def explain(report: Mapping[str, Any], user: Mapping[str, Any], *, use_ai: bool 
     except commentary.BindingError as error:
         reason = "invalid_answer"
         details.update(outcome="fallback", fallbackReason=reason, error=error.code)
-    commentary._cache_put(key, {"paragraphs": paragraphs, "reason": reason},
+    commentary.cache_put(key, {"paragraphs": paragraphs, "reason": reason},
                           ttl=commentary.FAILURE_TTL_SECONDS if reason else None)
-    commentary._audit(tenant, user, period, details)
+    commentary.record_audit(tenant, user, period, details)
     return template(reason) if reason else answer(paragraphs, None)
 
 

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import re
 import tempfile
+import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -198,8 +201,31 @@ def _money_value(match: re.Match) -> str:
     return value
 
 
+# The screen sends a statement twice (its columns, then the preview). Reading a scan means OCR, so the text of the last
+# few files is kept for a while, by the file's hash: only someone who has the same bytes gets it back.
+_READ_KEPT = 4
+_READ_SECONDS = 600.0
+_read: dict[str, tuple[float, str]] = {}
+_read_lock = threading.Lock()
+
+
+def _pdf_text_once(content: bytes) -> str:
+    key, now = hashlib.sha256(content).hexdigest(), time.monotonic()
+    with _read_lock:
+        for old in [old for old, (at, _text) in _read.items() if now - at > _READ_SECONDS]:
+            del _read[old]
+        if key in _read:
+            return _read[key][1]
+    text = _pdf_text(content)  # a file that cannot be read raises and is not kept
+    with _read_lock:
+        _read[key] = (now, text)
+        while len(_read) > _READ_KEPT:
+            del _read[next(iter(_read))]
+    return text
+
+
 def _pdf_table(content: bytes) -> tuple[list[str], bytes]:
-    text = _pdf_text(content)
+    text = _pdf_text_once(content)
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines() if line.strip()]
     parsed: list[list[str]] = []
     has_debit_credit = False

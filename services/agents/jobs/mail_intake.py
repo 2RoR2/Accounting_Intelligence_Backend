@@ -64,6 +64,19 @@ def _documents_running() -> bool:
     return dispatcher.documents_running()
 
 
+def READY() -> bool:
+    """The schedule queues nothing until intake is on and set up: ``run`` would only say so on an empty row."""
+    from services.intake import enabled, imap_source
+    from services.queue.scope import queue_tenant_id
+
+    if not enabled() or queue_tenant_id():
+        return False
+    try:
+        return imap_source.settings() is not None
+    except imap_source.MailboxError:
+        return True  # a wrong address is a fault to show on the job's row
+
+
 def run(job: dict) -> dict:
     from services.agents.dispatcher import period_start
     from services.intake import enabled, imap_source
