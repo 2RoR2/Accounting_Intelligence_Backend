@@ -7,7 +7,7 @@ import threading
 import pytest
 
 from security import step_up
-from services.agents import policy_store, runner
+from services.agents import policy, policy_store, runner
 from services.intake import filing
 from tests.integration import test_mail_intake_postgres as mail02
 from tests.integration.test_mail_intake_postgres import _call, _code, one
@@ -101,14 +101,28 @@ def test_a_proposal_can_never_be_approved(world, team):
     assert mode(world, team) == NARROW
 
 
-def test_a_proposal_made_while_the_policy_cannot_be_read_is_approved_and_still_changes_nothing(world, team, monkeypatch):
-    """Without a policy every proposal is tier 3, so another admin can approve this one and the action runs."""
+def test_a_proposal_made_while_the_policy_cannot_be_read_cannot_be_approved_either(world, team, monkeypatch):
+    """FIXES-18F1: the "never" ceiling comes before the policy is read."""
     def unreadable(*args, **kwargs):
         raise RuntimeError("synthetic: no policy")
 
     with world["connect"]() as db:
         with monkeypatch.context() as broken:
             broken.setattr(policy_store, "snapshot", unreadable)
+            row = runner.propose(db, team["people"]["admin"], "intake.set_mode", {"mode": WIDE})
+        assert (row["tier"], row["policy_id"]) == ("never", None)
+        with pytest.raises(runner.RunnerRefusal) as refused:
+            runner.decide(db, team["people"]["second"], row["id"], "approved")
+        assert refused.value.code == "AGENT_ACTION_NOT_APPROVABLE"
+    assert mode(world, team) == NARROW and notices(world, team) == []
+
+
+def test_a_tier_3_proposal_from_before_the_fix_can_be_approved_and_still_changes_nothing(world, team):
+    """Rows stored as tier 3 stay as they are, so the mode's own rule must hold when one is approved."""
+    with world["connect"]() as db:
+        with pytest.MonkeyPatch.context() as before:
+            before.setattr(policy_store, "evaluate", lambda *_, **__: policy.Decision(
+                tier="tier3", reasons=(policy.POLICY_UNAVAILABLE,), policy=None))
             row = runner.propose(db, team["people"]["admin"], "intake.set_mode", {"mode": WIDE})
         assert row["tier"] == "tier3"
         done = runner.decide(db, team["people"]["second"], row["id"], "approved")

@@ -89,11 +89,12 @@ def test_the_shipped_folders_discover_cleanly():
     assert set(described) == set(found.actions)
 
 
-def test_the_placeholder_policy_answers_tier_3_for_everything():
+def test_the_placeholder_policy_runs_nothing():
     for effect in ("read", "draft", "status", "ledger", "external", "config"):
         decision = policy.decide(_action(effect_class=effect), {"lane_on": True}, {"id": "x", "version": 1})
-        assert (decision.tier, decision.lane, decision.reasons, decision.policy) == (
-            "tier3", None, (policy.PLACEHOLDER_REASON,), None)
+        tier, reason = (("never", policy.CEILING_NEVER_RUN) if effect == "config"  # FIXES-18F1: with no policy too
+                        else ("tier3", policy.PLACEHOLDER_REASON))
+        assert (decision.tier, decision.lane, decision.reasons, decision.policy) == (tier, None, (reason,), None)
 
 
 def test_status_comes_from_the_events():

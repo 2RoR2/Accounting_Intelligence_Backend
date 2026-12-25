@@ -54,7 +54,8 @@ notes of the security packages are in `docs/security/debug/`.
 - A **support session** is created with `POST /api/support-sessions` for one active company, a reason and 1 to 30
   minutes. It is read-only, bound to the admin who created it, expires and can be revoked. The paths in
   `PROTECTED_FINANCIAL_PREFIXES` (`main.py`: documents, records, bank, ledger, reports, exports, ERP, search,
-  audit, AI audit, processing, users and others) need one for a Super Admin; each read through it writes a
+  audit, AI audit, processing, users and others) need one for a Super Admin, except the short account list (`GET /api/users`: ids, name,
+  email, role and status only, FIXES-18F1); each read through it writes a
   `PRIVILEGED_FINANCIAL_READ` audit row. A Super Admin is refused on the stored-permissions route in all cases.
 - Test: `tests/integration/test_company_isolation_postgres.py` calls every route as another company's user and as a
   Super Admin without a session and finds none of the first company's rows; also

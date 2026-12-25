@@ -19,7 +19,7 @@
 "PATCH /api/tenants/{tenant_id}/status" = { roles = [], super_admin = "always" }
 "POST /api/tenants/{tenant_id}/users" = { roles = [], super_admin = "always" }
 "POST /api/tenants/{tenant_id}/users/{user_id}/disable" = { roles = [], super_admin = "always" }
-"GET /api/users" = { roles = ["accountant", "local_admin"], super_admin = "session" }
+"GET /api/users" = { roles = ["accountant", "local_admin"], super_admin = "always", note = "without a support session a Super Admin gets ids, name, email, role and status only" }
 "POST /api/users/add-requests" = { roles = ["local_admin"], super_admin = "no" }
 "POST /api/users/invitations" = { roles = ["local_admin"], super_admin = "no" }
 "PATCH /api/users/{user_id}/credentials" = { roles = ["local_admin"], super_admin = "no" }

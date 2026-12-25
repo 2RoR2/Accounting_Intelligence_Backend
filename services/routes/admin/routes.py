@@ -237,8 +237,21 @@ def review_account_limit_request(request_id: str, data: LimitReviewInput, reques
         row = db.execute("UPDATE account_limit_requests SET status=%s,review_reason=%s,reviewed_by=%s,reviewed_at=now() WHERE id=%s RETURNING *", ("approved" if data.approve else "rejected", data.reason, admin["id"], request_id)).fetchone()
     return {"id": str(row["id"]), "status": row["status"].upper()}
 
+def account_list_row(row):
+    """All a Super Admin sees of an account without a support session (FIXES-18F1). A new field needs a decision."""
+    return {"id": str(row["id"]), "tenantId": str(row["tenant_id"]) if row["tenant_id"] else None,
+            "name": row["name"], "email": row["email"], "role": row["role"].upper(), "status": row["status"].upper()}
+
+
 def list_users(request: Request, tenant_id: str | None = None):
     user = require_workspace_user(request, {"super_admin", "local_admin", "accountant"})
+    if user["role"] == "super_admin" and not user.get("support_session_id"):
+        company = _uuid_or_422(tenant_id, "Company") if tenant_id else None
+        with connect() as db:
+            rows = db.execute("""SELECT id,tenant_id,name,email,role,status FROM users
+                WHERE (%s::uuid IS NULL OR tenant_id=%s::uuid) AND role<>'agent' ORDER BY name""",
+                              (company, company)).fetchall()
+        return [account_list_row(r) for r in rows]
     scope = tenant_id if user["role"] == "super_admin" and tenant_id else tenant_scope(user)
     with connect() as db:
         rows = db.execute("SELECT * FROM users WHERE (%s::uuid IS NULL OR tenant_id=%s::uuid) AND role<>'agent' ORDER BY name", (scope, scope)).fetchall()

@@ -486,6 +486,9 @@ SUPER_ADMIN_REFUSED_ROUTES = (
 SUPER_ADMIN_PLATFORM_WRITES = (
     ("POST", re.compile(r"^/api/users/[^/]+/resend-invitation$")),  # a company admin's first invitation
 )
+# FIXES-18F1: the one read under a protected prefix that a Super Admin makes without a support session. The route then
+# answers with ids, name, email, role and status only (``account_list_row``). Exactly this path, nothing under it.
+ACCOUNT_LIST_PATH = "/api/users"
 
 
 def is_protected_financial_request(request: Request):
@@ -498,6 +501,12 @@ def is_protected_financial_request(request: Request):
     if any(request.method == method and pattern.match(path) for method, pattern in SUPER_ADMIN_PLATFORM_WRITES):
         return False
     return any(path == prefix or path.startswith(prefix + "/") for prefix in PROTECTED_FINANCIAL_PREFIXES)
+
+
+def is_account_list_without_session(request: Request):
+    """The account list, asked for with no support session. One that is named is checked as everywhere else."""
+    return (request.method == "GET" and request.url.path == ACCOUNT_LIST_PATH
+            and not request.headers.get(SUPPORT_SESSION_HEADER, "").strip())
 
 
 def is_refused_for_super_admin(request: Request):
@@ -599,7 +608,7 @@ async def protect_requests(request: Request, call_next):
                 # the request middleware while never allowing an unauthenticated
                 # request through the route itself.
                 user = None
-            if user and user["role"] == "super_admin":
+            if user and user["role"] == "super_admin" and not is_account_list_without_session(request):
                 try:
                     if refused:
                         raise refuse(request, 403, "SUPER_ADMIN_NOT_ALLOWED",
