@@ -133,7 +133,7 @@ def statement_lines(book, books) -> list:
 def exact_reference(line, documents: dict) -> str | None:
     """The one supplier bill a line names by its printed reference and pays to the cent, else None. Today's
     matcher (``validation/matching/bank_reconciliation.py``) proposes a candidate only for such a line, and only
-    for a saved record: the seed saves the bills it receives as records, while sales invoices are journals only."""
+    for a saved record: the seed saves the bills it receives as records, while sales invoices are typed documents."""
     if not line.reference or len(line.matches) != 1:
         return None
     doc = documents.get(line.matches[0])
