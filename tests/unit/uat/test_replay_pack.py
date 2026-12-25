@@ -99,16 +99,16 @@ def test_the_saved_observations_render_the_same_page(tmp_path, inputs):
     assert out.read_text(encoding="utf-8") == pack.render_markdown(_report(inputs))
 
 
-def test_bank_lines_no_record_can_answer_are_counted_and_said(inputs):
+def test_bank_lines_already_settled_in_the_loaded_books_are_counted_and_said(inputs):
     world, _stored = inputs
     named = [x for x in world.labels if x.item_kind == "bank_line" and x.matches]
-    assert pack.lines_without_record(world.labels, []) == (len(named), len(named))
-    everything = {item for x in named for item in x.matches}
-    assert pack.lines_without_record(world.labels, everything) == (0, len(named))
+    assert pack.lines_already_settled(world.labels, set()) == (0, len(named))
+    assert pack.lines_already_settled(world.labels, {named[0].item_id, "another-line"}) == (1, len(named))
 
-    meta = {**META, "bank_lines_without_record": 2, "bank_lines_naming_an_item": 5}
+    meta = {**META, "bank_lines_already_settled": 2, "bank_lines_naming_an_item": 5}
     text = pack.render_markdown(pack.build_report(*inputs, {}, meta))
-    assert "- 2 of the 5 labelled bank lines name an item this data holds no record of" in text
+    assert "- 2 of the 5 labelled bank lines pay a bill or an invoice that a recorded voucher or receipt" in text
+    assert "journals only" not in text
 
 
 def test_a_policy_decision_becomes_one_proposal_per_lane_it_speaks_for():

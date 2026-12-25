@@ -201,18 +201,19 @@ def render_markdown(report: dict) -> str:
             "- No live model, no OCR, no real client document, no accountant of SAIC's.",
             "- A lane with no playbook is listed as not measured, never as having no errors.",
             "- A line that fails several lanes is reported against the nearest one only."]
-    if meta.get("bank_lines_without_record"):
-        out.append(f"- {meta['bank_lines_without_record']} of the {meta['bank_lines_naming_an_item']} labelled bank "
-                   "lines name an item this data holds no record of (the loaded history keeps sales invoices as "
-                   "journals only). No match can be proposed for them, and they still count against the bank lanes.")
+    if meta.get("bank_lines_already_settled"):
+        out.append(f"- {meta['bank_lines_already_settled']} of the {meta['bank_lines_naming_an_item']} labelled bank "
+                   "lines pay a bill or an invoice that a recorded voucher or receipt already settled in the loaded "
+                   "books. The product offers that voucher or receipt, not the bill or invoice the label names, so no "
+                   "lane can agree on these lines. They still count against the bank lanes.")
     out.append("")
     return "\n".join(out)
 
 
-def lines_without_record(labels, recorded) -> tuple[int, int]:
-    """(labelled bank lines naming an item the database holds no record of, labelled bank lines that name one)."""
+def lines_already_settled(labels, settled) -> tuple[int, int]:
+    """(labelled bank lines whose payment or receipt is already recorded, labelled bank lines that name an item)."""
     named = [x for x in labels if x.item_kind == "bank_line" and x.matches]
-    return sum(1 for x in named if not set(x.matches) <= set(recorded)), len(named)
+    return sum(1 for x in named if x.item_id in settled), len(named)
 
 
 def proposal_from_reasons(reasons) -> list[tuple[str, bool, list[str]]]:
@@ -273,13 +274,13 @@ def _line_ids(co) -> dict:
     return found
 
 
-def _recorded(co) -> set:
-    """The world items the company's saved records stand for."""
-    with co.connect() as db:
-        return {r["item"] for r in db.execute(
-            """SELECT x.raw_json->>'world_item' AS item FROM standardised_records r
-               JOIN raw_extractions x ON x.document_id=r.document_id AND x.is_current
-               WHERE r.tenant_id=%s""", (co.tenant,)).fetchall()} - {None}
+def _settled(co, book) -> set:
+    """The statement lines whose voucher or receipt the load recorded. The replay loads with every month's lines open
+    (``lines_open``), so the same rule is asked here."""
+    from services.admin import world_seed
+
+    loaded = {entry.entry_id for entry in world_seed.loaded_entries(book, co.books, lines_open=True)}
+    return {line.item_id for line in co.books.bank_lines if line.entry in loaded}
 
 
 def _observe(co, book, world: WorldTruth) -> tuple[list[dict], dict, tuple[int, int]]:
@@ -316,8 +317,8 @@ def _observe(co, book, world: WorldTruth) -> tuple[list[dict], dict, tuple[int, 
             result = bank_payments.pay(db, co.tenant, line_id)
         if result["result"] == "proposed":
             co.call(co.admin_slot, "POST", f"/api/bank/transactions/{line_id}/post-payment", json={})
-    missing = lines_without_record(labels.values(), _recorded(co))
-    return _proposals(co, captured, lines), _workload(co), missing
+    settled = lines_already_settled(labels.values(), _settled(co, book))
+    return _proposals(co, captured, lines), _workload(co), settled
 
 
 def _proposals(co, captured: dict, lines: dict) -> list[dict]:
@@ -396,7 +397,7 @@ def collect(admin_url: str, size: str, codes, folder: Path, log=print) -> dict:
             from services.admin import world_seed
             from services.admin.demo_company import Api
 
-            proposals, parts, missing = [], [], [0, 0]
+            proposals, parts, settled = [], [], [0, 0]
             with closing(TestClient(main.app, base_url="http://127.0.0.1")) as client:
                 for books in chosen:
                     log(f"{books.code}: replaying")
@@ -408,10 +409,10 @@ def collect(admin_url: str, size: str, codes, folder: Path, log=print) -> dict:
                             (tenant, list(replay.PERSON_ROLES))).fetchall()}
                     tokens, sessions = world_seed.issue_tokens(users)
                     co = replay.Company(connect, Api(client, tokens), book, books, folder / "replay")
-                    found, workload, without = _observe(co, book, world)
+                    found, workload, done = _observe(co, book, world)
                     proposals += found
                     parts.append(workload)
-                    missing = [a + b for a, b in zip(missing, without, strict=True)]
+                    settled = [a + b for a, b in zip(settled, done, strict=True)]
                     with connect() as db:
                         db.execute("DELETE FROM web_sessions WHERE session_id=ANY(%s)", (sessions,))
     finally:
@@ -425,7 +426,7 @@ def collect(admin_url: str, size: str, codes, folder: Path, log=print) -> dict:
             "meta": {"world_id": world.world_id, "size": size, "seed": book.world.seed,  # type: ignore[attr-defined]
                      "companies": list(codes),
                      "commit": _commit(), "generated": date.today().isoformat(),
-                     "bank_lines_without_record": missing[0], "bank_lines_naming_an_item": missing[1]}}
+                     "bank_lines_already_settled": settled[0], "bank_lines_naming_an_item": settled[1]}}
 
 
 def _commit() -> str:

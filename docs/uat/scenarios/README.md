@@ -22,13 +22,3 @@ the **Log** (Admin, Audit trail). Its last line, **Kit check**, says what was ru
 - **Not run** means nobody has run it. Treat its expected result as unconfirmed.
 
 No scenario has been run by a teammate who did not build the kit. That dry run is still to be arranged.
-
-## Marked to check again
-
-| Mark | Why | Scenarios |
-|---|---|---|
-| check again after FIXES E | A changed supplier bank account is not held today | R2 |
-| check again after FIXES F1 | The loaded history records paid bills as open and holds no sales invoice records | B6, M2, M3, F1, F2, R6 |
-
-For a marked step the expected result is the one after the fix. Until the fix is merged, record it as
-**blocked by a known fault**, not as passed or failed.

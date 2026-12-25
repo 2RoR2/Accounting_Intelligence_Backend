@@ -9,7 +9,7 @@ saved, made-up messages to the same code from a folder, on a machine you control
    (`MAIL_INTAKE_ADDRESS`; on a local copy any made-up address at a domain ending in `.test`).
 2. Set `co5` to **Staff and known suppliers** ([UAT_GUIDE.md](../UAT_GUIDE.md), section 5). Leave the others
    staff only.
-3. Each local admin of `co1`, `co2`, `co4` and `co5` copies the company's intake address from the Agents page.
+3. Each company admin of `co1`, `co2`, `co4` and `co5` copies the company's intake address from the Agents page.
    Keep the addresses out of the repository.
 4. Build the messages, then address them to your companies, writing outside the repository:
 
