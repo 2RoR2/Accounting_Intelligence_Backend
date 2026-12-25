@@ -214,6 +214,49 @@ decided on 25 December 2026: "Yes, list only".
 - Reading the short list writes no audit row. Only a read inside a support session does, as before.
 - An invalid `tenant_id` answers 422.
 
+## 7. A header amount with too many decimals closed the review page
+
+Saving the Total as `757.7165` on a ringgit document answered 200. From then on the document's extraction answered 503, so
+the review page could not open it. The write checked only the shape of the number; the read also checks that the column can
+hold it.
+
+**Typing an amount.** Every header amount a person can correct now follows the read's own rule, `decimal_text`, through
+`money_problem` in `accounting_contract.py`. Nothing is rounded. A refused value is a 422 that says what to do:
+
+| Case | Message |
+|---|---|
+| Ringgit, more than two decimals | Use at most two decimals for RM. |
+| A currency without decimals, such as JPY | Use a whole amount for JPY, without decimals. |
+| A currency with three decimals, such as BHD | Use at most two decimals for BHD. (The column holds two.) |
+| No currency on the document | Use at most two decimals. |
+| 1,000,000,000,000 or more | This amount is too large to store. Check it against the document. |
+
+Unit prices keep four decimals. Line amounts keep their own check and message.
+
+**Changing the currency later.** If a saved header amount does not fit the new currency, the change is a 422 that names the
+amount to correct first. For a wrong JPY, change the currency first and then type the decimals.
+
+**A bad value already stored.** The extraction answers. The field has `value: null`, the stored text in `currentValue`, the
+reason in the new key `needsCorrection`, `reviewSignal: "check"` and a `NEEDS_CORRECTION` warning. `needsCorrection` is null
+for a good field. The same holds for a stored date or currency that cannot be read. Validation and approval stay strict: such
+a document cannot be approved until a person corrects it.
+
+**Every way to write these fields.** The PATCH route is the only one that changes a stored header value. AI Assist and the
+suggested fixes are applied through it, and a suggestion the route would refuse is no longer made. No bulk route and no agent
+writes one. Choosing a document type adds only empty fields. The reader stores a value only after the same column check.
+Approval copies the fields and refuses a bad one.
+
+Checked with `tests/integration/test_header_amount_decimals_postgres.py` (all four tests failed on `features`) and
+`tests/extraction/test_header_money.py`.
+
+Follow-ups, not built:
+
+- `received_date` is a date but is saved without a check. A bad one no longer closes the page; it is marked.
+- An amount the reader stores is checked for two decimals, not for its currency. A yen amount with decimals is marked, but
+  does not stop approval.
+- The currency change does not look at the line amounts.
+- The review page (frontend) can show `needsCorrection`. Until then it shows the field as empty with the warning.
+
 ## How it was checked
 
 Run on Windows against a throwaway local PostgreSQL 18. The test of the short answer failed on the old code with 403. It
