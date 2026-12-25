@@ -104,12 +104,22 @@ For each company, the command calls `main.app` through `TestClient`, signed in a
    Some findings may be settled by a person: an amount outside the supplier's usual range, or an unread tax
    status. The seed settles those with a note, as an accountant does on the review page. Any other finding
    stops the load.
-3. **Journals.** Every DATA-02 entry, opening balances included, is posted through
-   `POST /api/ledger/journals` with its own lines. A bill or receipt journal carries the document's id. Sales
-   invoices and customer credit notes are journals only: the seed creates no typed sales documents.
+3. **The books.** Each DATA-02 entry is recorded the way a company records it, so the books agree with the open
+   documents (`docs/specs/FIXES-18F1.md`, section 4):
+   - the opening balances go through the opening-balances import;
+   - a sales invoice is a typed invoice. A retention the customer keeps (co3) moves to account 1105 through a
+     credit note on the invoice;
+   - a customer's payment is a receipt, and a supplier payment is a payment voucher. Each settles what it pays;
+   - every other entry is a journal through `POST /api/ledger/journals` with its own lines. A bill or receipt
+     journal carries the document's id.
+
+   **Some supplier payments of the last month are not recorded**, so testers have bank lines to match: a payment
+   of one whole bill whose bank line prints the bill's number. The bill stays owed. In `uat` these are co2 6,
+   co4 2, co5 4 and co10 2; co1 and co3 have none.
 4. **Bank statements.** DATA-04's statement for each history month goes through the bank import and is
-   confirmed. The import is the file import with the layout's mapping, or JSON rows for the DR/CR layout. The
-   seed matches no line: matching is the work the accountants and the bank lane do.
+   confirmed. The import is the file import with the layout's mapping, or JSON rows for the DR/CR layout. In the
+   closed months, each receipt and payment line is matched to its receipt or voucher. The last month's lines are
+   left open: matching them is the work the accountants and the bank lane do.
 5. **Closing.** Every history month except the last is closed.
 6. **The check.** The trial balance from `/api/ledger/trial-balance` is compared with the label, account by
    account. A difference fails the command.
@@ -137,7 +147,7 @@ The documents for each company are of two kinds:
 - up to three ordinary bills from the last history month that are still unpaid and touch no case.
 
 The second kind are held back from the history so that every company has something ordinary to upload. The
-ledger and its label leave them out.
+ledger and its label leave them out, as they leave out the supplier payments nobody recorded.
 
 ## Measured
 
@@ -147,10 +157,10 @@ are in `docs/specs/DATA-05.md`.
 | Size | Companies | Inbox documents | Journals | Statement lines | Load time | Model calls |
 |---|---|---|---|---|---|---|
 | `demo` | 3 | 48 | 115 | 37 | 2 minutes | 0 |
-| `uat` | 6 | 278 | 848 | 351 | 11 minutes | 0 |
+| `uat` | 6 | 278 | 843 | 351 | 11 minutes | 0 |
 | `full` | 10 | 944 | 2,963 | 1,259 | 27 minutes | 0 |
 
-Every company's trial balance equalled its label. A reset of one demo company takes about 30 seconds.
+The `uat` journals are counted after FIXES-18F1; the other figures were measured before it. Every company's trial balance equalled its label. A reset of one demo company takes about 30 seconds.
 
 ## The demo company with saved reads
 

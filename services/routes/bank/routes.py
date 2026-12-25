@@ -22,7 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from psycopg.errors import RaiseException, UniqueViolation
 from pydantic import BaseModel, Field, ValidationError
 from services.bank.match_lock import lock_confirm_lines
-from services.bank.payable import record_payable, refuse_reversed_records
+from services.bank.payable import record_offered, refuse_reversed_records
 from services.bank.statement_parser import inspect_statement, parse_bank_statement
 from services.routes.erp.common import money
 from validation.matching.bank_reconciliation import find_bank_match_candidates, direction_matches
@@ -340,7 +340,7 @@ def _bank_candidates(db, row, records_by_tenant):
         LEFT JOIN documents d ON d.id=r.document_id AND d.tenant_id=r.tenant_id
         WHERE c.bank_transaction_id=%s AND c.tenant_id=%s
             AND (c.status<>'proposed' OR (%s AND r.is_current AND r.validation_status='passed'
-                AND """ + record_payable('r') + """))
+                AND """ + record_offered('r') + """))
         ORDER BY c.created_at DESC, c.id DESC""", (row["id"], tenant_id, bool(can_review))).fetchall()
 
 
@@ -446,7 +446,7 @@ def _save_candidates(db, tenant_id, transaction_id, record_ids):
         (tenant_id,bank_transaction_id,record_id,reason_codes,proposed_by)
         SELECT r.tenant_id,%s,r.id,%s,'rules' FROM standardised_records r
         WHERE r.tenant_id=%s AND r.id=ANY(%s) AND r.is_current AND r.validation_status='passed'
-          AND """ + record_not_set_aside('r') + " AND " + record_payable('r') + """
+          AND """ + record_not_set_aside('r') + " AND " + record_offered('r') + """
           AND NOT EXISTS (SELECT 1 FROM reconciliation_candidates c WHERE c.tenant_id=r.tenant_id
             AND c.bank_transaction_id=%s AND c.record_id=r.id)
         ORDER BY r.id FOR SHARE OF r
@@ -465,7 +465,7 @@ def _eligible_records(db, tenant_id):
     return db.execute("""SELECT id AS record_id, document_id, category, COALESCE(reference_number, invoice_number) AS reference_number,
             total_amount, currency, revision_number
         FROM standardised_records r WHERE tenant_id=%s AND is_current=true
-          AND validation_status='passed' AND """ + record_not_set_aside('r') + " AND " + record_payable('r'),
+          AND validation_status='passed' AND """ + record_not_set_aside('r') + " AND " + record_offered('r'),
         (tenant_id,)).fetchall()
 
 
@@ -705,7 +705,7 @@ def search_bank_match_records(transaction_id: str, request: Request, q: str = ""
                   AND NOT EXISTS (SELECT 1 FROM settlement_allocations undo
                     WHERE undo.tenant_id=a.tenant_id AND undo.reverses_allocation_id=a.id)),0) allocated_amount
             FROM standardised_records r WHERE r.tenant_id=%s AND r.is_current=true AND r.validation_status='passed'
-              AND """ + record_not_set_aside('r') + " AND " + record_payable('r') + """
+              AND """ + record_not_set_aside('r') + " AND " + record_offered('r') + """
               AND (%s='' OR r.record_code ILIKE %s OR COALESCE(r.reference_number,'') ILIKE %s OR COALESCE(r.invoice_number,'') ILIKE %s
                    OR COALESCE(r.supplier_name,r.buyer_name,'') ILIKE %s)
             ORDER BY r.created_at DESC LIMIT 50""", (user["tenant_id"], q.strip(), term, term, term, term)).fetchall()

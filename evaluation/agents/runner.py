@@ -6,7 +6,8 @@ The command needs a loopback PostgreSQL server it may create databases on (``--a
 It never uses DATABASE_URL and refuses any address that is not this machine.
 
 1. Seed: a new database, the schema and migrations, then ``world_seed.apply`` loads the chosen world companies
-   through the application (DATA-05), exactly as ``manage.py seed-world`` does. That database is the template.
+   through the application (DATA-05), as ``manage.py seed-world`` does, but with every bank line still open: no payment
+   that prints its bill's number is recorded yet, in any month. That database is the template.
 2. Replay, once per run, on a fresh copy of the template: each case puts its item where a person would (an
    already-read upload, a statement line, a setting), the agent proposes the AG-06/AG-07 action a playbook would
    propose (``runner.propose``), and the scripted reviewer decides with the known answer (``runner.decide``): it
@@ -120,7 +121,8 @@ def seed(admin_url: str, size: str, codes, folder: Path) -> tuple[str, object, o
             apply_migrations(db, ROOT / "database/PostgreSQL Database schema.sql", ROOT / "database/migrations")
         world, book, chosen = world_seed.build(size, codes=list(codes))
         with environment(**_settings(url, folder)):
-            if world_seed.apply(world, book, chosen, None, folder / "seed", local=True, password=PASSWORD) != 0:
+            if world_seed.apply(world, book, chosen, None, folder / "seed", local=True, password=PASSWORD,
+                                lines_open=True) != 0:
                 raise ReplayError("The world seed did not load.")
     except BaseException:
         _drop(admin_url, name)
@@ -645,7 +647,7 @@ def reference_balances(co: Company, cases, observed: dict) -> dict[str, Decimal]
     from ai.synthetic.world.books import AP, TAX_IN
     from services.admin import world_seed
 
-    balances = dict(world_seed.trial_balance_label(co.book, co.books))
+    balances = dict(world_seed.trial_balance_label(co.book, co.books, lines_open=True))
 
     def add(account: str, amount: Decimal) -> None:
         if amount:
