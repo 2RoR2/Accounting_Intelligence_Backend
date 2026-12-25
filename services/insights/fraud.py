@@ -247,6 +247,7 @@ NOT_PAYEE = re.compile(r'customer|your\s+account|contract|pelanggan|akaun\s+anda
 COMPANY_FORMS = frozenset({'sdn', 'bhd', 'berhad', 'plt', 'llp', 'ltd', 'limited', 'enterprise', 'trading'})
 ONLY_DIGITS = re.compile(r'\d[\d -]*\d')
 OWN_NAME = 0.8  # how alike a printed name and our own must be: one letter in five (docs/specs/FIXES-18E2.md)
+SHORT_NAME = 5  # a name of fewer letters must be read exactly
 NAME_SHOWN = 60
 ACCOUNT_HOLDER = re.compile(r'(?:nama\s+akaun|account\s+name|a/c\s+name|name\s+of\s+account)', re.IGNORECASE)
 ACCOUNT_DIGITS = re.compile(r'(?<!\d)(\d[\d -]{6,22}\d)(?!\d)')
@@ -279,7 +280,19 @@ def _core(name: str) -> str:
 
 
 def _likeness(name: str, wanted: str | None) -> float:
-    return SequenceMatcher(None, _core(name), _core(wanted or ''), autojunk=False).ratio() if wanted else 0.0
+    one, two = _core(name), _core(wanted or '')
+    if len(two) < SHORT_NAME:  # one letter is too much of a short name to guess
+        return float(bool(two) and one == two)
+    return SequenceMatcher(None, one, two, autojunk=False).ratio()
+
+
+def _is_suppliers(name: str, supplier: str | None, customer: str | None) -> bool:
+    """The supplier's name as printed. A name that fits our own company too ("ABC" for "ABC Trading" and "ABC Sdn Bhd")
+    is the supplier's only when it is the supplier's full name and not ours."""
+    printed = _squashed(name)
+    if printed not in _supplier_names(supplier):
+        return False
+    return printed not in _supplier_names(customer) or printed == _squashed(supplier or '') != _squashed(customer or '')
 
 
 def _shown(name: str) -> str:
@@ -331,7 +344,7 @@ def read_payment_account(rows: Iterable[str], supplier: str | None = None,
         in_block, other = False, None
         if holder is not None:
             names, block = _printed_names(texts[holder:index]), ' '.join(texts[max(0, holder - 2):index])
-            if _squashed(names[-1]) not in _supplier_names(supplier):
+            if not _is_suppliers(names[-1], supplier, customer):
                 if any(_likeness(name, customer) >= max(OWN_NAME, _likeness(name, supplier)) for name in names):
                     continue
                 other = _shown(names[-1]) or None

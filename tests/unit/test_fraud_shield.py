@@ -1,4 +1,5 @@
 """Fraud Shield detectors: one true and one false case each, on plain facts (no database)."""
+import itertools
 import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -299,3 +300,41 @@ def test_an_account_in_another_name_is_never_the_same():
     assert fraud.compare_account(alone, ctx).answer == 'not_known' and fraud.detect_bank_change(alone, ctx) == []
     typed = doc('t', account='99050001196')  # the field holds the number; the page still says whose it is
     assert fraud.reading(typed, Context([typed], account_reader=read)).other_name is True
+
+
+LOOKALIKES = {'o': '0', 'l': '1', 'i': 'l', 'b': '8', 's': '5', 'y': 'v', 'e': 'c', 'a': 'o', 'n': 'h', 'u': 'v'}
+
+
+def in_the_name(name, supplier, ours):
+    rows = ['Pay at Maybank or CIMB', 'Nama Akaun', name, 'No. Akaun', '220011223344']
+    return fraud.read_payment_account(rows, supplier, ours)
+
+
+@pytest.mark.parametrize('ours', ['Ludai Nyatoh Maju Sdn Bhd', 'Syarikat Sinaran Abadi Berhad', 'Kedai Resak Sentosa Trading'])
+def test_our_own_name_is_known_with_up_to_three_letters_misread(ours):
+    core = [index for index, letter in enumerate(ours.lower()[:17]) if letter in LOOKALIKES]
+    for wrong in (1, 2, 3):
+        for places in itertools.combinations(core, wrong):
+            misread = ''.join(LOOKALIKES[letter.lower()] if index in places else letter for index, letter in enumerate(ours))
+            assert in_the_name(misread, 'Synthetic Utility Bhd', ours) is None, misread
+
+
+def test_our_own_name_of_under_five_letters_must_be_read_exactly():
+    assert in_the_name('ABCD Sdn Bhd', 'Synthetic Utility Bhd', 'ABCD Sdn Bhd') is None
+    assert in_the_name('ABCD', 'Synthetic Utility Bhd', 'ABCD Sdn Bhd') is None
+    for other in ('ABCDE Sdn Bhd', 'A8CD Sdn Bhd', 'ABD Sdn Bhd'):  # another company, or ours misread: a person looks
+        assert in_the_name(other, 'Synthetic Utility Bhd', 'ABCD Sdn Bhd').other_name == other
+
+
+def test_a_supplier_named_almost_like_our_own_company_is_never_taken_for_the_same_by_a_near_name():
+    supplier, ours = 'Sampel Maju Utara Sdn Bhd', 'Sampel Maju Utama Sdn Bhd'
+    assert in_the_name(supplier, supplier, ours) == ('220011223344', None)  # its full name, as printed
+    assert in_the_name(ours, supplier, ours) is None
+    assert in_the_name('Sampel Maju Utaca Sdn Bhd', supplier, ours) is None  # as near to one as to the other
+    assert in_the_name('Sampel Maju Utarra Sdn Bhd', supplier, ours).other_name  # nearer to the supplier's: marked
+
+
+def test_a_printed_name_that_fits_the_supplier_and_us_is_not_the_suppliers():
+    assert in_the_name('Sampel', 'Sampel Trading', 'Sampel Sdn Bhd') is None
+    assert in_the_name('Sampel Sdn Bhd', 'Sampel Sdn Bhd', 'Sampel Sdn Bhd') is None
+    assert in_the_name('Sampel Trading', 'Sampel Trading', 'Sampel Sdn Bhd') == ('220011223344', None)

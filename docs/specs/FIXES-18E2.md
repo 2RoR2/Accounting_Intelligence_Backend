@@ -44,7 +44,7 @@ The first sentence of every "not known" line names the account:
 | The number is on file only from a bill that gave it in another name | It is on record only from a bill that gave the account in another name, so it does not count as checked. Check it before you approve. |
 | Nothing on file, reversed bills, not stored | As in FIXES-18E |
 
-*Recommended default, for the coordinator to confirm.*
+The coordinator confirmed the first sentence, "in the name ..., which does not match this supplier's name".
 
 ## 4. What an approval stores
 
@@ -60,9 +60,9 @@ accepted this.
 
 The two names are compared without spaces and without the company form, so that "Sdn Bhd" makes no two companies alike. The
 printed name is ours when they are at least **0.8** alike (about one letter in five wrong) and it is not closer to the
-supplier's name.
+supplier's name. A name of ours with fewer than five letters must be read exactly. The coordinator confirmed both limits.
 
-Tested with letters swapped as a scan swaps them ("m" for "rn", "o" for "0"), on the 10 own names of the world and 2,250
+Simulated with letters swapped as a scan swaps them ("m" for "rn", "o" for "0"), on the 10 own names of the world and 2,250
 pairs of an own name with another company's name:
 
 | Limit | 1 letter | 2 letters | 3 letters | 4 letters | Others taken for ours |
@@ -72,9 +72,22 @@ pairs of an own name with another company's name:
 | 0.90 | 100% | 82% | 29% | 3% | 0 |
 
 Neither mistake can answer "same". Our own name misread beyond the limit makes a utility bill's customer number "in another
-name": a person's look, or a false hold if the supplier has another account on file. Our name with fewer than five letters
-is recognised only when it is read without a mistake; the world has no such name. A stranger's name that is this close to
-ours is not taken, and the person reads that no account was read.
+name": a person's look, or a false hold if the supplier has another account on file. A stranger's name that is this close
+to ours is not taken, and the person reads that no account was read. Unit tests misread one, two and three letters of three
+own names in every combination.
+
+**A supplier whose name is close to our own** (we are "Sampel Maju Utama", the supplier is "Sampel Maju Utara"):
+
+| The bill prints | The number |
+|---|---|
+| The supplier's full name, exactly | The supplier's account, compared as usual. It can be "same" |
+| Our name | Not taken |
+| A misreading as near to our name as to the supplier's | Not taken: a person looks |
+| A misreading nearer to the supplier's name | Taken and marked: never "same" |
+| A short form that fits both ("ABC" for "ABC Trading" and "ABC Sdn Bhd") | Not taken: a person looks |
+
+So only the supplier's name, read exactly, can lead to "same". Refusing that too would send every bill of such a supplier to
+a person.
 
 ## 6. The measure
 
@@ -120,8 +133,11 @@ On a disposable PostgreSQL 16 on this computer. The new tests failed before the 
 
 - Passed: payee accounts and the hold, the known-supplier lane, the world load and its staged bills, reversed-bill payment,
   receipt review, agent scenarios, fraud inbox, bill preparation, the agent attack set and the agent races.
-- Unit tests: 1,070 passed and 10 failed, all in `tests/unit/security`. The same 10 fail on this computer without the change.
-- When three suites ran at once, some tests failed because the computer had no free port for the database. Run alone, they
-  passed.
-- Not tested: the full suite (left to CI), and a bill in a stranger's name uploaded from start to finish. The measure used
-  the names from the labels, so a supplier's name that the reader gets wrong is not in it.
+- **One bill from upload to approval**, in `tests/integration/test_payee_accounts_world_postgres.py`: the staged bill
+  `co5-case-bill-01` is drawn with the new account in the name "Someone Else" and uploaded through the route. The real reader
+  reads the picture, with a stand-in for the text model that gives no account. The bill is "changed" and held, and shows the
+  name. An accountant submits it, and the administrator's approval is refused with `PAYEE_ACCOUNT_HELD`. After a recorded
+  call it can be approved, and the account is stored as one in another name. PR 190's code fails this test.
+- Unit tests: 10 tests in `tests/unit/security` fail on this computer, with and without the change.
+- Not tested: the full suite (left to CI). The measure used the names from the labels, so a supplier's name that the reader
+  gets wrong is not in it.
