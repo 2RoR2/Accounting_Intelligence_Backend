@@ -62,6 +62,12 @@ the one uploaded bill. All seven behaved as their text now says. M3 was read in 
 September 2026: debits equal credits, payables and receivables agree, and the bank and opening checks cannot be
 checked yet. The evidence pack was generated again; its first page names the commit.
 
+**The bank matching figure fell from 18 of 44 to 0 of 44.** The 18 lines that agreed pay bills whose payment the
+loaded books now record as a voucher, so the product no longer offers the bill. 36 of the 44 labelled lines are
+settled like this (18 bills, 18 invoices), and the pack says so. The labels still name the bill or invoice. Making
+the replay measure bank matching again needs the replay's load to leave those payments out, which is a change to the
+world seed, not to the kit.
+
 ## Not tested
 
 - The dry run by a teammate who did not build the kit.
