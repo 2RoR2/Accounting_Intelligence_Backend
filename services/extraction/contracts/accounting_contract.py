@@ -54,6 +54,8 @@ CURRENCY_MINOR_UNITS = {
     'PHP': 2, 'PKR': 2, 'PLN': 2, 'RUB': 2, 'SAR': 2, 'SEK': 2, 'SGD': 2,
     'THB': 2, 'TRY': 2, 'TWD': 2, 'USD': 2, 'ZAR': 2,
 }
+# Every header amount a person can correct: MONEY, and the amounts only a bill prints.
+HEADER_MONEY = MONEY | {'payment_amount', 'previous_balance', 'arrears', 'adjustment_total', 'credit_total', 'late_fee'}
 STATES = {'resolved', 'missing', 'ambiguous', 'conflict', 'unsupported', 'unreadable'}
 RESOLUTIONS = {'parser_preserved', 'candidate_for_review', 'unresolved_missing'}
 
@@ -77,6 +79,40 @@ def decimal_text(value, precision=14, scale=2):
     except InvalidOperation as exc:
         raise ValueError('Malformed decimal value.') from exc
     return format(number, 'f')
+
+
+def money_problem(value, currency=None):
+    """What a person must change in a header amount, or None when the books can hold it exactly.
+
+    The rule is ``decimal_text``, with no more decimals than the currency has. The column holds two, so a
+    currency with three is held to two. Nothing is rounded.
+    """
+    scale = min(2, CURRENCY_MINOR_UNITS.get(currency, 2))
+    try:
+        decimal_text(value, 12 + scale, scale)
+        return None
+    except ValueError:
+        try:
+            number = Decimal(str(value).replace(',', ''))
+        except InvalidOperation:
+            number = None
+    if number is None or not number.is_finite():
+        return 'Enter the amount in digits with a dot, for example 1250.00.'
+    if abs(number) >= Decimal(10) ** 12:
+        return 'This amount is too large to store. Check it against the document.'
+    if currency not in CURRENCY_MINOR_UNITS:
+        return 'Use at most two decimals.'
+    name = 'RM' if currency == 'MYR' else currency
+    return f'Use at most two decimals for {name}.' if scale else f'Use a whole amount for {name}, without decimals.'
+
+
+def stored_currency(rows):
+    """The document's currency among its stored fields, or None when it is missing or not usable."""
+    row = next((row for row in rows if row['field_key'] == 'currency'), None)
+    try:
+        return effective_value(row) if row else None
+    except ValueError:
+        return None
 
 
 def field_value(key, value):
@@ -261,14 +297,32 @@ def record_values(rows):
     return values
 
 
-def prediction_dto(row):
+def readable_value(row, currency=None):
+    """(value, what to correct). A stored value that breaks the rules reads as None with the reason, so the review
+    page opens and a person can repair it. Every other reader stays strict: ``effective_value`` raises."""
+    key = FIELD_KEYS.get(row['field_key'], row['field_key'])
+    try:
+        value = effective_value(row)
+    except ValueError as exc:
+        if row['field_key'] not in FIELD_KEYS:
+            raise  # not a field the product knows: there is nothing a person could correct
+        return None, (key in HEADER_MONEY and money_problem(row.get('current_value'), currency)) or str(exc)
+    return value, money_problem(value, currency) if key in HEADER_MONEY and value is not None else None
+
+
+def prediction_dto(row, currency=None):
     from services.extraction.contracts.reliability import field_guidance, review_signal
+    value, problem = readable_value(row, currency)
+    guidance = field_guidance(row)
+    if problem:
+        guidance['warnings'] = [{'code': 'NEEDS_CORRECTION', 'message': problem, 'reviewed': False}, *guidance['warnings']]
     return {
         # Document-level issues (date order assumed) are not on the row yet; a filled
         # field without source evidence, such as a configured default, already shows 'check'.
-        'reviewSignal': review_signal(evidence=row.get('evidence') or [], candidates=row.get('candidates') or [],
+        'reviewSignal': 'check' if problem else review_signal(evidence=row.get('evidence') or [], candidates=row.get('candidates') or [],
                                       resolution=row.get('resolution'), extraction_state=row.get('extraction_state')),
-        'key': row['field_key'], 'label': row['field_label'], 'value': effective_value(row),
+        'key': row['field_key'], 'label': row['field_label'], 'value': value,
+        'needsCorrection': problem,
         'rawValue': row.get('raw_value'), 'normalizedValue': row.get('normalized_value'),
         'currentValue': row.get('current_value'),
         'confidence': float(row['confidence']) if row.get('confidence') is not None else None,
@@ -278,7 +332,7 @@ def prediction_dto(row):
         'modelVersion': row.get('model_version'), 'schemaVersion': row.get('schema_version'),
         'correctedBy': str(row['corrected_by']) if row.get('corrected_by') is not None else None,
         'correctedAt': str(row['corrected_at']) if row.get('corrected_at') is not None else None,
-        **field_guidance(row),
+        **guidance,
     }
 
 

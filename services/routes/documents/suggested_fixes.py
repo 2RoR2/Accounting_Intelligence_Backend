@@ -5,7 +5,9 @@ from datetime import date
 
 from fastapi import HTTPException
 
-from services.extraction.contracts.accounting_contract import FIELD_KEYS, effective_value, field_value
+from services.extraction.contracts.accounting_contract import (
+    FIELD_KEYS, HEADER_MONEY, effective_value, field_value, money_problem, stored_currency,
+)
 from services.extraction.contracts.field_catalog import CANONICAL_FIELD_TYPES
 from services.extraction.classification.reconcile_selective import SOURCE_MATCH, SOURCE_ROLE_VERIFIED
 from validation.documents.document_validation import exception_cause
@@ -14,7 +16,7 @@ from validation.matching.vendor_matching import FUZZY_MATCH_THRESHOLD, calculate
 NUMERIC_DATE = r"(?:\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})"
 
 
-def _alternative(field, prediction):
+def _alternative(field, prediction, currency=None):
     current = _current_value(prediction)
     alternatives = set()
     for candidate in prediction.get("candidates") or []:
@@ -29,6 +31,8 @@ def _alternative(field, prediction):
             field_value(FIELD_KEYS.get(field, field), value.strip())
         except ValueError:
             continue
+        if FIELD_KEYS.get(field, field) in HEADER_MONEY and money_problem(value.strip(), currency):
+            continue  # the correction route would refuse it
         alternatives.add(value.strip())
     return next(iter(alternatives)) if len(alternatives) == 1 else None
 
@@ -106,6 +110,7 @@ def suggested_fixes(db, user, document_id):
         ON re.id=fp.extraction_id AND re.document_id=fp.document_id AND re.is_current
         WHERE fp.document_id=%s ORDER BY fp.field_key""", (document_id,)).fetchall()
     exact = {row["field_key"]: row for row in fields}
+    currency = stored_currency(fields)
     aliases = {FIELD_KEYS.get(key, key): row for key, row in exact.items()}
     mirrored = {(f"VALIDATION:{f['rule_id']}", f"{f['field_key']}: {f['message']}") for f in findings}
     for exception in exceptions:
@@ -141,7 +146,7 @@ def suggested_fixes(db, user, document_id):
         label = prediction.get("field_label") or key.replace("_", " ").capitalize()
         rule, reason = finding["rule_id"], finding["message"]
         cause = exception_cause(rule, canonical, reason)
-        value = _alternative(canonical, prediction)
+        value = _alternative(canonical, prediction, currency)
         source = "rule"
         explanation = f"Check {label.lower()} against the original document and review this finding."
         if canonical == "supplier" and (cause == "UNKNOWN_VENDOR" or value is None):
