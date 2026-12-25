@@ -65,9 +65,11 @@ ______________________________________________________________________
 | Role | Who plays it | Responsibilities |
 |---|---|---|
 | Accountant | Client tester(s) | Daily scenarios, monthly scenarios, sales and purchases; completes SUS; effort study participant |
-| Company admin (local admin) | Client tester or project team member | Lock period, month pack, user and company settings, catalog |
+| Company admin | Client tester or project team member | Lock period, month pack, user and company settings, catalog |
 | Super admin (platform) | Project team member | System page and evaluation page; platform-level checks |
 | Observer / facilitator | Project team member | Issues accounts, runs the stopwatch, scores each scenario, records defects, does not operate the system for the tester |
+
+The company admin is shown on some screens as **Local admin**. It is the same role.
 
 Scoring is done by the facilitator from what the tester did: 0 = fail (the outcome was not reached), 1 = works with help (reached after a hint from the facilitator), 2 = works unaided.
 
@@ -164,12 +166,12 @@ Expected result: document on the left and fields on the right; the corrected val
 
 | Role | Critical | Preconditions |
 |---|---|---|
-| Accountant, then local admin | Yes | D4 passed; documents in the ready lane and at least one in needs fixing; the facilitator prepares one needs-fixing document whose supplier name is a small misspelling of an existing supplier (e.g. "Elektrical" for "Elektrikal"), so a suggested fix exists |
+| Accountant, then company admin | Yes | D4 passed; documents in the ready lane and at least one in needs fixing; the facilitator prepares one needs-fixing document whose supplier name is a small misspelling of an existing supplier (e.g. "Elektrical" for "Elektrikal"), so a suggested fix exists |
 
-The app keeps separation of duties: the accountant submits, a different person (the local admin) approves.
+The app keeps separation of duties: the accountant submits, a different person (the company admin) approves.
 
 Steps:
-1. As the accountant, open the ready lane, select all and submit for approval; as the local admin, open Approvals, select all and approve.
+1. As the accountant, open the ready lane, select all and submit for approval; as the company admin, open Approvals, select all and approve.
 2. Open the needs-fixing lane and read the reason on one item.
 3. Apply the one-click suggested fix, then approve that item.
 
@@ -183,7 +185,7 @@ Expected result: selected documents change to approved; each needs-fixing item s
 
 | Role | Critical | Preconditions |
 |---|---|---|
-| Local admin | Yes | D5 passed; approved documents with proposed journals (the accountant can open the preview; posting is the local admin's) |
+| Company admin | Yes | D5 passed; approved documents with proposed journals (the accountant can open the preview; posting is the company admin's) |
 
 Steps:
 1. Open the journals waiting to post.

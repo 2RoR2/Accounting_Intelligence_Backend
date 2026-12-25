@@ -24,7 +24,7 @@ statement is [co3-2026-09-SAMPLE.csv](../statements/co3-2026-09-SAMPLE.csv), mad
 
 ## B3. One payment for several bills
 
-- **Before you start:** B1 done, as a local admin.
+- **Before you start:** B1 done, as a company admin.
 - **Steps:** open the RM 46,756.59 line; **Match to several**; choose bills SB-05411 (RM 26,629.56) and PM-02311
   (RM 20,127.03); save; then **Post payment to ledger**.
 - **Screen:** allocated RM 46,756.59, nothing remaining, line matched.
@@ -44,18 +44,20 @@ statement is [co3-2026-09-SAMPLE.csv](../statements/co3-2026-09-SAMPLE.csv), mad
 
 ## B5. Code a bank charge
 
-- **Before you start:** B1 done, as a local admin.
+- **Before you start:** B1 done, as a company admin.
 - **Steps:** open the RM 10.00 SERVICE CHARGE line; record it as an expense to 6230 Bank Charges.
 - **Screen:** the line is matched and a money-out document is shown.
 - **Ledger:** 6230 Bank Charges up RM 10.00; 1010 Bank down RM 10.00.
 - **Log:** `erp.document_posted`, then `bank.expense_recorded`.
 - **Kit check:** Run.
 
-## B6. Money in from a customer — check again after FIXES F1
+## B6. Money in from a customer
 
-- **Before you start:** FIXES F1 merged and the company reset.
-- **Steps:** Bank, Money in; open a customer deposit from August; look for the suggested invoice; confirm it.
-- **Screen:** the customer invoice that the deposit pays is offered.
-- **Ledger:** Bank up and Trade Receivables down by the deposit, once posted.
-- **Log:** `bank.match_confirmed`.
-- **Kit check:** Not run. Today the loaded history holds no sales invoice record, so nothing is offered.
+- **Before you start:** the company loaded (`co3`).
+- **Steps:** Bank, Money in; open the RM 81,865.66 deposit of 1 August 2026. Under **Already recorded as a payment**,
+  press **Find payments**, choose receipt RV-0066 and press **Confirm match**.
+- **Screen:** the receipt is offered: RV-0066, which already settled invoice INV-2606-0005. The invoice is not
+  offered, because nothing is open on it. No match is suggested by itself; the person searches.
+- **Ledger:** no change. The receipt was posted already.
+- **Log:** `bank.match_recorded_document`.
+- **Kit check:** Run.

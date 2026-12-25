@@ -35,16 +35,18 @@ over scenarios tried) has no value yet.
 |---|---|
 | `co5` is switched to staff and known suppliers; `co2` stays staff only | Recommended default, for the owner to confirm |
 | The test window is 4 to 15 January 2027 in `docs/UAT_PLAN.md`, "proposed, to be confirmed"; times left open | Our estimate. SAIC has not confirmed it |
-| Scenarios that depend on FIXES E or FIXES F1 state the result after the fix and are marked "check again" | Asked for by the coordinator |
+| The "check again" marks and the guide's known faults are removed now that FIXES E, E2 and F1 are merged | R2, B6, M2, M3, F1, F2 and R6 were run again |
+| The kit says "company admin" for the role the product also labels "local admin" | Asked for by the coordinator |
+| R2 has the tester add a made-up phone number to the supplier first | The loaded suppliers have none, and a call can only be recorded on a number already on file |
+| M2 completes the reconciliation with a figure that is not the books' balance | It shows the note rule on a fresh company |
 | The fresh authenticator code for widening the intake mode is written up as merged in FIXES C | The refusal was tried; the change after confirming a code was not |
-| The pack counts bank lines the data cannot match and says so | 22 of 44: the loaded history keeps sales invoices as journals only |
 | Replay compares answers as well as whole proposals | A replayed bill has no page, so two bill checks cannot pass |
 
 ## How it was checked
 
 - `pytest tests/unit/uat tests/unit/docs`: 40 passed. `ruff check scripts/uat tests/unit/uat`: clean.
   `mypy` on the two scripts with `--follow-imports=silent`: clean.
-- The evidence pack was generated from a fresh UAT world on a private local PostgreSQL.
+- The first build's evidence pack was generated from a fresh UAT world on a private local PostgreSQL.
 - Scenarios were run through the API on a loaded copy, not in a browser. Each says so in its **Kit check** line.
 - For D2 the text model was replaced by a stand-in that returns the labelled values. No model was called.
 - Scenarios and the evidence pack were run on `c180a55`. FIXES C merged afterwards and was merged into this branch;
@@ -52,23 +54,33 @@ over scenarios tried) has no value yet.
 - One company was reset and compared before and after: documents reloaded, lane setting and received email removed,
   accounts, password, intake mode and address kept.
 
+## Second run, after FIXES E, E2 and F1
+
+R2, B6, M2, M3, F1, F2 and R6 were run again through the API on `83e5902` (backend pull requests 191, 194, 195, 196
+and 197 merged), on a freshly loaded UAT world on a private local PostgreSQL. No model was called; the stand-in read
+the one uploaded bill. All seven behaved as their text now says. M3 was read in all six companies for June to
+September 2026: debits equal credits, payables and receivables agree, and the bank and opening checks cannot be
+checked yet. The evidence pack was generated again; its first page names the commit.
+
+**The bank matching figure fell from 18 of 44 to 0 of 44.** The 18 lines that agreed pay bills whose payment the
+loaded books now record as a voucher, so the product no longer offers the bill. 36 of the 44 labelled lines are
+settled like this (18 bills, 18 invoices), and the pack says so. The labels still name the bill or invoice. Making
+the replay measure bank matching again needs the replay's load to leave those payments out, which is a change to the
+world seed, not to the kit.
+
 ## Not tested
 
 - The dry run by a teammate who did not build the kit.
 - Anything clicked in a browser; any hosted environment; reading by a real model or by OCR on a phone photo.
-- Sign-in and authenticator set-up (D1), D6, D7, R3 as written, R5, R6, P4, B6, a successful sign-off.
+- Sign-in and authenticator set-up (D1), D6, D7, R3 as written, R5, P4. The other scenarios were not run again on
+  `83e5902`; they were last run on `c180a55`.
 - A real mailbox. Email intake is switched off and has never read one.
-- The full test suite (memory on the laptop; only the tests of what changed were run).
+- The full test suite on the laptop (memory); CI runs it on the pull request.
 
-## Faults found, not fixed here
+## Product behaviour a tester may question, not changed here
 
-| Fault | Where it is being fixed |
+| Behaviour | What happens |
 |---|---|
-| A changed supplier bank account is not held: the printed account is not read when the bank's name is more than two rows from the account label, and seeded history has no account on file | FIXES E |
-| The seed posts payments and sales invoices as journals only, so Books balance differs, Collections is empty, the forecast pays every old bill in week 1 and money in has nothing to match | FIXES F1 |
-
-## Books balance in the kit's months
-
-`GET /api/close/<month>/books-balance` on a loaded UAT world, after some of the kit's own postings. Every one of
-`co1`, `co2`, `co3`, `co4`, `co5` and `co10` shows **differs** for payables and for receivables in each of June, July,
-August and September 2026, both before and after FIXES C. Debits equal credits in all of them.
+| **Sign off and close the month** asks for no note | A month was signed off while its bank pack showed a difference of RM -20,699.87. The note is asked only when a step is signed |
+| A bank reconciliation is completed on typed figures | The book balance typed is not compared with the ledger; only the evidence pack shows the difference |
+| The loaded suppliers have no phone number | A held bill cannot be approved until a number was on file before the bill arrived |
