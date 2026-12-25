@@ -117,8 +117,17 @@ def test_the_check_refuses_a_missing_test_a_double_one_a_missing_part_and_parts_
     assert "NOTHING_COLLECTED" in check([part(1, [], []), part(2, [], [])], 2)[0]
 
 
+class OneOfEachKey(yaml.SafeLoader):
+    """GitHub refuses a workflow that names a key twice; PyYAML on its own keeps the last one and says nothing."""
+
+    def construct_mapping(self, node, deep=False):
+        keys = [key.value for key, _ in node.value]
+        assert len(keys) == len(set(keys)), f"a key is named twice at line {node.start_mark.line + 1}"
+        return super().construct_mapping(node, deep)
+
+
 def test_the_workflow_runs_as_many_parts_as_it_checks_and_test_backend_still_gates_the_deploy() -> None:
-    jobs = yaml.safe_load((REPO_ROOT / ".github/workflows/ci-cd.yml").read_text(encoding="utf-8"))["jobs"]
+    jobs = yaml.load((REPO_ROOT / ".github/workflows/ci-cd.yml").read_text(encoding="utf-8"), OneOfEachKey)["jobs"]
     parts = jobs["test-part"]["strategy"]["matrix"]["part"]
     total = len(parts)
     assert parts == list(range(1, total + 1)) and 3 <= total <= 4
@@ -128,4 +137,5 @@ def test_the_workflow_runs_as_many_parts_as_it_checks_and_test_backend_still_gat
     assert final["name"] == "Test backend" and set(final["needs"]) == {"test-checks", "test-part"}
     assert final["if"].startswith("always()")  # a skipped required check would count as passed
     assert f"--parts {total}" in final["steps"][-2]["run"]
+    assert "needs.test-part.result" in str(final["steps"][0]["env"])
     assert "test" in jobs["deploy"]["needs"]
