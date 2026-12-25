@@ -1,6 +1,6 @@
 # Accounting Intelligence: User Acceptance Test Plan
 
-Version: draft for UAT handover, Friday 27 November 2026. Acceptance script source: `docs/MASTER_PLAN.md` section 10.3. Success criteria source: `docs/MASTER_PLAN.md` sections 1 and 10.1.
+Version: draft for UAT handover. The dates in section 1.4 are proposed, to be confirmed with SAIC. Acceptance script source: `docs/MASTER_PLAN.md` section 10.3. Success criteria source: `docs/MASTER_PLAN.md` sections 1 and 10.1.
 
 ## 1. Purpose, scope and environment
 
@@ -31,14 +31,19 @@ Confirm, with the client's testers, that the proof of concept supports an accoun
 
 ### 1.4 Schedule
 
+The window is **4 to 15 January 2027, proposed, to be confirmed**: it is the team's estimate and SAIC has not
+confirmed it. The days and times inside it are open.
+
 | Item | Date / time |
 |---|---|
-| Feature freeze (fixes from the walkthrough only after this) | Thursday 26 Nov 2026, 12:00 |
-| Demo data reset and smoke check | Thursday 26 Nov 2026, evening (time to be confirmed by Jonathan) |
-| UAT session start | Friday 27 Nov 2026, __:__ (to be confirmed by Jonathan) |
-| Effort study (section 6) | ____ (to be confirmed by Jonathan) |
+| Feature freeze (fixes from the walkthrough only after this) | ____ (proposed: before 4 January 2027, to be confirmed) |
+| Demo data reset and smoke check | The evening before the session (date and time to be confirmed) |
+| UAT session start | ____ (proposed: within 4 to 15 January 2027, to be confirmed) |
+| Effort study (section 6) | ____ (to be confirmed) |
 | SUS questionnaires completed | End of UAT session |
-| Defect triage and results summary | ____ (to be confirmed by Jonathan) |
+| Defect triage and results summary | ____ (to be confirmed) |
+
+The kit for testers who try the system on their own, with made-up companies, is in [docs/uat/](uat/UAT_GUIDE.md).
 
 ### 1.5 Sign-off
 
