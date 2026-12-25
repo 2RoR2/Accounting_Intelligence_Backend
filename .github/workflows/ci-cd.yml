@@ -237,27 +237,11 @@ jobs:
             grep UNHASHED_DOCLING_REFUSED /tmp/docling.err
           '
 
-  test:
-    name: Test backend
+  test-checks:
+    name: Lint, types and locks
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    services:
-      postgres:
-        # postgres:16-alpine, pinned by digest.
-        image: postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: accounting_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres -d accounting_test"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -322,11 +306,56 @@ jobs:
           tests/extraction/test_text_llm.py
           tests/ci_known_failures.py
           tests/unit/ci/test_known_failures_plugin.py
+          tests/ci_split.py
+          tests/ci_split_check.py
+          tests/unit/ci/test_split_plugin.py
 
       - name: Type-check backend AI boundary and the pipeline plugin
-        run: python -m mypy services/extraction/ai/text_llm.py tests/ci_known_failures.py --ignore-missing-imports
+        run: python -m mypy services/extraction/ai/text_llm.py tests/ci_known_failures.py tests/ci_split.py tests/ci_split_check.py --ignore-missing-imports
 
-      - name: Run the whole test suite
+  test-part:
+    name: Test backend part
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # One part failing does not stop the others: every failure of the suite shows in one run.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    services:
+      postgres:
+        # postgres:16-alpine, pinned by digest.
+        image: postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: accounting_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d accounting_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Install the locked dependencies (hashes required)
+        run: python -m pip install --require-hashes -r requirements-dev.lock
+
+      - name: Run this part of the whole test suite
         # The whole suite, as AGENTS.md defines it: every test under tests/ except tests/acceptance
         # (harness scripts for dedicated Docker targets, Redis, Docling and a browser; importing them
         # installs a global connection guard that breaks every other database test) and tests/live
@@ -334,6 +363,9 @@ jobs:
         # gate was added are listed in .github/known-test-failures.txt, one reason each, and deselected by
         # exact ID (tests/ci_known_failures.py); the run stops if a listed ID is no longer collected. Any
         # other failure fails the job. Fix a listed test, then delete its line.
+        # Each part collects the whole suite, so the checks above are the whole suite's, and then runs the test
+        # files that fall to it (tests/ci_split.py, docs/specs/CI-SPLIT.md). The job "Test backend" below fails
+        # unless the parts together ran every test exactly once.
         env:
           AUTH_SECRET: ci-only-secret-that-is-at-least-32-characters-long
           # Keep the shared application URL unset. PostgreSQL integration tests
@@ -348,6 +380,59 @@ jobs:
           -p tests.ci_known_failures
           --known-failures=.github/known-test-failures.txt
           --known-failures-mode=deselect
+          -p tests.ci_split
+          --split-index=${{ matrix.part }} --split-total=4
+          --split-durations=tests/ci_durations.json
+          --split-manifest=part-${{ matrix.part }}.json
+
+      - name: Keep the list of what this part ran
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-part-${{ matrix.part }}
+          path: part-${{ matrix.part }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  test:
+    name: Test backend
+    # The required check, and what "deploy" waits for. It runs whatever happened to the jobs before it: a
+    # check that is skipped counts as passed, so a failed, cancelled or skipped part must fail this one.
+    needs: [test-checks, test-part]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fail unless the checks and every part passed
+        env:
+          CHECKS: ${{ needs.test-checks.result }}
+          PARTS: ${{ needs.test-part.result }}
+        run: |
+          echo "Lint, types and locks: ${CHECKS}; test parts: ${PARTS}"
+          [ "$CHECKS" = success ] && [ "$PARTS" = success ]
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch what the parts ran
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-part-*
+          path: test-parts
+
+      - name: Check that every test ran exactly once
+        run: python3 tests/ci_split_check.py test-parts --parts 4 --durations-out ci_durations.json
+
+      - name: Keep the seconds per file, to refresh tests/ci_durations.json
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-durations
+          path: ci_durations.json
+          overwrite: true
+          retention-days: 7
 
   eval-gate:
     name: Evaluation sets (no model)
