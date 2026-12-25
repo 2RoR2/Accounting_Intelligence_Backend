@@ -27,6 +27,8 @@ write them into a screenshot name, a defect or this folder.
 | Company admin | Your email and password, then the 6-digit code from your authenticator app. The first sign-in shows a QR code to scan |
 | Super Admin | As the company admin. Held by the team only |
 
+The company admin is shown on some screens as **Local admin**. It is the same role.
+
 If a code is refused, check that your phone and laptop set their time automatically. A lost authenticator is reset
 by the team.
 

@@ -69,6 +69,8 @@ ______________________________________________________________________
 | Super admin (platform) | Project team member | System page and evaluation page; platform-level checks |
 | Observer / facilitator | Project team member | Issues accounts, runs the stopwatch, scores each scenario, records defects, does not operate the system for the tester |
 
+The company admin is shown on some screens as **Local admin**. It is the same role.
+
 Scoring is done by the facilitator from what the tester did: 0 = fail (the outcome was not reached), 1 = works with help (reached after a hint from the facilitator), 2 = works unaided.
 
 | Scenario group | Accountant | Company admin | Super admin |
