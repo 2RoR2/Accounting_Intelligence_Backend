@@ -29,6 +29,7 @@ class Reading:
     supplier: str  # supplier_key
     digits: str | None = None
     source: str = NONE
+    other_name: bool = False  # the page gives the account in a name that is not the supplier's
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,11 @@ def supplier_key(name: str | None) -> str:
     return normalize_vendor_name(name or "")
 
 
-def account_key(tenant_id, party_key: str, digits: str) -> str:
-    return hashlib.sha256(f"payee:v1:{tenant_id}:{party_key}:{digits}".encode()).hexdigest()
+def account_key(tenant_id, party_key: str, digits: str, *, other_name: bool = False) -> str:
+    """The one-way key. An account in another name has a key of its own, so a stored one is known again but never
+    makes a later bill "same" (docs/specs/FIXES-18E2.md)."""
+    kind = "payee-other-name" if other_name else "payee"
+    return hashlib.sha256(f"{kind}:v1:{tenant_id}:{party_key}:{digits}".encode()).hexdigest()
 
 
 def store(db, user: Mapping | None, document_id, content_revision: int, reading: Reading, *, tenant_id=None) -> None:
@@ -58,7 +62,7 @@ def store(db, user: Mapping | None, document_id, content_revision: int, reading:
     db.execute("""INSERT INTO payee_accounts(tenant_id,document_id,content_revision,supplier_key,account_key,
             account_last4,source,recorded_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
                (tenant_id, str(document_id), content_revision, reading.supplier,
-                account_key(tenant_id, reading.supplier, digits) if digits else None,
+                account_key(tenant_id, reading.supplier, digits, other_name=reading.other_name) if digits else None,
                 digits[-LAST:] if digits else None, reading.source if digits else NONE, user["id"] if user else None))
 
 

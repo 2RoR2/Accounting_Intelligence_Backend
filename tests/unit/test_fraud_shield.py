@@ -1,4 +1,5 @@
 """Fraud Shield detectors: one true and one false case each, on plain facts (no database)."""
+import itertools
 import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -200,7 +201,7 @@ def test_check_orders_by_severity_and_helpers_behave():
 ])
 def test_the_account_is_found_when_the_suppliers_name_is_printed_between_the_bank_and_the_number(rows):
     assert fraud.find_payment_account(rows, 'Kedai Sampel Sdn Bhd') == '99027746142'
-    assert fraud.find_payment_account(rows, 'Another Supplier Sdn Bhd') is None
+    assert fraud.read_payment_account(rows, 'Kedai Sampel Sdn Bhd').other_name is None
     assert fraud.find_payment_account(rows) is None and fraud.find_payment_account(rows, '') is None
 
 
@@ -234,12 +235,106 @@ def test_a_number_outside_the_suppliers_payment_block_is_not_taken(rows):
 
 def test_the_printed_account_name_may_leave_out_only_the_company_form():
     def read(printed, supplier):
-        return fraud.find_payment_account(['Bank Contoh Berhad', 'Bank', 'Nama Akaun', *printed, 'No. Akaun',
-                                           '99057710600'], supplier)
+        found = fraud.read_payment_account(['Bank Contoh Berhad', 'Bank', 'Nama Akaun', *printed, 'No. Akaun',
+                                            '99057710600'], supplier)
+        assert found.digits == '99057710600'
+        return found.other_name or found.digits
 
     assert read(['Kedai Sampel Distributors'], 'Kedai Sampel Distributors Trading') == '99057710600'
     assert read(['Kedai Sampel'], 'Kedai Sampel Sdn. Bhd.') == '99057710600'
-    assert read(['Kedai'], 'Kedai Sampel Sdn. Bhd.') is None                       # a word of the name itself is missing
-    assert read(['Kedai Sampel Sdn Bhd'], 'Kedai Sampel Trading') is None          # another company
-    assert read(['Kedai Sampel', 'Sdn Bhd'], 'Kedai Sampel Trading') is None       # the same, wrapped over two rows
-    assert read(['Trading'], 'Trading') == '99057710600' and read(['Sdn Bhd'], 'Trading Sdn Bhd') is None
+    assert read(['Trading'], 'Trading') == '99057710600'
+    # A word of the name itself is missing; another company; the same, wrapped over two rows; no name but the form.
+    assert read(['Kedai'], 'Kedai Sampel Sdn. Bhd.') == 'Kedai'
+    assert read(['Kedai Sampel Sdn Bhd'], 'Kedai Sampel Trading') == 'Kedai Sampel Sdn Bhd'
+    assert read(['Kedai Sampel', 'Sdn Bhd'], 'Kedai Sampel Trading') == 'Kedai Sampel Sdn Bhd'
+    assert read(['Sdn Bhd'], 'Trading Sdn Bhd') == 'Sdn Bhd'
+
+
+# FIXES-18E2: an account in the name of someone who is neither the supplier nor our own company
+STRANGER = ['Bank', 'Bank Teladan Berhad', 'Nama Akaun', 'Someone Else', 'No. Akaun', '99050001196']
+
+
+def test_an_account_in_a_strangers_name_is_taken_and_marked():
+    assert fraud.read_payment_account(STRANGER, 'Kedai Sampel Sdn Bhd', 'Our Company Sdn Bhd') == \
+        ('99050001196', 'Someone Else')
+    near = ['Pay at Maybank', 'Account Name: Someone Else', 'Account No. 99050001196']
+    assert fraud.read_payment_account(near, 'Kedai Sampel Sdn Bhd').other_name == 'Someone Else'
+    assert fraud.read_payment_account(['Maybank', 'Account No. 99050001196'], 'Kedai Sampel').other_name is None
+
+
+@pytest.mark.parametrize('printed', ['Our Company Sdn Bhd', 'Our Company', 'Our Cornpany Sdn Bhd', '0ur Company Sdn Bhd',
+                                     'OurCompany SdnBhd', 'Our Companv Sdn 8hd'])
+def test_our_own_name_misread_in_a_letter_is_still_our_own(printed):
+    for rows in (['Payment details', 'Biller code 5454', 'Account Name', printed, 'Account No.', '220011223344'],
+                 ['Pay at Maybank or CIMB', 'Tariff B', f'Account Name: {printed}', 'Account No. 220011223344'],
+                 ['Bayar di Maybank2u', 'Jumlah', 'Nama Akaun', printed, 'No. Akaun', '220011223344']):
+        assert fraud.read_payment_account(rows, 'Synthetic Utility Bhd', 'Our Company Sdn Bhd') is None
+
+
+def test_a_name_closer_to_the_suppliers_than_to_ours_is_not_our_own():
+    rows = ['Bank', 'Bank Teladan Berhad', 'Nama Akaun', 'Sampel Maju Utarra', 'No. Akaun', '99050001196']
+    assert fraud.read_payment_account(rows, 'Sampel Maju Utara', 'Sampel Maju Utama').other_name == 'Sampel Maju Utarra'
+    rows[3] = 'Kedai Lain Sdn Bhd'  # only the company form is alike
+    assert fraud.read_payment_account(rows, 'Pembekal Sdn Bhd', 'Kedai Kita Sdn Bhd').other_name == 'Kedai Lain Sdn Bhd'
+
+
+def test_a_printed_name_is_shown_as_short_plain_text():
+    rows = list(STRANGER)
+    rows[3] = '<b onclick="x">Someone</b>\u202e\x07  "Else" ' + 'long ' * 40
+    shown = fraud.read_payment_account(rows, 'Kedai Sampel').other_name
+    assert len(shown) <= 60 and shown.endswith('…') and not set(shown) & set('<>"\u202e\x07')
+
+
+def test_an_account_in_another_name_is_never_the_same():
+    def read(doc_):
+        return fraud.PrintedAccount('99050001196', 'Someone Else') if doc_.id == 't' else None
+
+    known = approved_history(3)
+    target = doc('t')
+    ctx = Context(known + [target], account_reader=read)
+    [found] = fraud.detect_bank_change(target, ctx)  # another account stands on good bills: held as a change
+    assert {'label': 'Account name on this document', 'value': 'Someone Else', 'href': None} in found['evidence']
+    assert 'Someone Else' not in found['message']  # the message may reach a model; a printed name need not
+    alone = doc('t')
+    ctx = Context([alone], account_reader=read)
+    assert fraud.compare_account(alone, ctx).answer == 'not_known' and fraud.detect_bank_change(alone, ctx) == []
+    typed = doc('t', account='99050001196')  # the field holds the number; the page still says whose it is
+    assert fraud.reading(typed, Context([typed], account_reader=read)).other_name is True
+
+
+LOOKALIKES = {'o': '0', 'l': '1', 'i': 'l', 'b': '8', 's': '5', 'y': 'v', 'e': 'c', 'a': 'o', 'n': 'h', 'u': 'v'}
+
+
+def in_the_name(name, supplier, ours):
+    rows = ['Pay at Maybank or CIMB', 'Nama Akaun', name, 'No. Akaun', '220011223344']
+    return fraud.read_payment_account(rows, supplier, ours)
+
+
+@pytest.mark.parametrize('ours', ['Ludai Nyatoh Maju Sdn Bhd', 'Syarikat Sinaran Abadi Berhad', 'Kedai Resak Sentosa Trading'])
+def test_our_own_name_is_known_with_up_to_three_letters_misread(ours):
+    core = [index for index, letter in enumerate(ours.lower()[:17]) if letter in LOOKALIKES]
+    for wrong in (1, 2, 3):
+        for places in itertools.combinations(core, wrong):
+            misread = ''.join(LOOKALIKES[letter.lower()] if index in places else letter for index, letter in enumerate(ours))
+            assert in_the_name(misread, 'Synthetic Utility Bhd', ours) is None, misread
+
+
+def test_our_own_name_of_under_five_letters_must_be_read_exactly():
+    assert in_the_name('ABCD Sdn Bhd', 'Synthetic Utility Bhd', 'ABCD Sdn Bhd') is None
+    assert in_the_name('ABCD', 'Synthetic Utility Bhd', 'ABCD Sdn Bhd') is None
+    for other in ('ABCDE Sdn Bhd', 'A8CD Sdn Bhd', 'ABD Sdn Bhd'):  # another company, or ours misread: a person looks
+        assert in_the_name(other, 'Synthetic Utility Bhd', 'ABCD Sdn Bhd').other_name == other
+
+
+def test_a_supplier_named_almost_like_our_own_company_is_never_taken_for_the_same_by_a_near_name():
+    supplier, ours = 'Sampel Maju Utara Sdn Bhd', 'Sampel Maju Utama Sdn Bhd'
+    assert in_the_name(supplier, supplier, ours) == ('220011223344', None)  # its full name, as printed
+    assert in_the_name(ours, supplier, ours) is None
+    assert in_the_name('Sampel Maju Utaca Sdn Bhd', supplier, ours) is None  # as near to one as to the other
+    assert in_the_name('Sampel Maju Utarra Sdn Bhd', supplier, ours).other_name  # nearer to the supplier's: marked
+
+
+def test_a_printed_name_that_fits_the_supplier_and_us_is_not_the_suppliers():
+    assert in_the_name('Sampel', 'Sampel Trading', 'Sampel Sdn Bhd') is None
+    assert in_the_name('Sampel Sdn Bhd', 'Sampel Sdn Bhd', 'Sampel Sdn Bhd') is None
+    assert in_the_name('Sampel Trading', 'Sampel Trading', 'Sampel Sdn Bhd') == ('220011223344', None)
