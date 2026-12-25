@@ -96,10 +96,12 @@ Nothing in the upload set is loaded.
    - it loads the company again.
 
    Users stay, so the team's sign-ins survive a reset. A reset needs the same target check as a load.
-5. **Sales stay in the ledger.** The company's own sales invoices and customer credit notes are posted as
+5. **Sales stay in the ledger.** (Changed by FIXES-18F1, section 4: sales, receipts and supplier payments are
+   now the product's own documents, and a retention is a credit note.) The company's own sales invoices and customer credit notes are posted as
    journals, not as typed ERP documents. A developer's retention (co3) puts part of an invoice on 1105, and
    a typed invoice cannot express that without printing a different total. Typed sales are a follow-up.
-6. **The seed matches no bank lines.** The statements are imported and confirmed, so the app makes its own
+6. **The seed matches no bank lines.** (Changed by FIXES-18F1, section 4: in the closed months it matches receipt
+   and payment lines to their documents. The last month is left open.) The statements are imported and confirmed, so the app makes its own
    proposals, but the seed decides no match. Matching is the work the bank lane and the accountants are
    measured on, and the DATA-04 labels hold the answers.
 7. **Every journal is the world's own.** The seed does not post through the scanned-record route, because
@@ -230,7 +232,7 @@ So there is no new failing test name.
 
 ## Follow-ups
 
-- Typed ERP sales invoices and credit notes for the world's sales (decision 5).
+- Typed ERP sales invoices and credit notes for the world's sales (decision 5). Done by FIXES-18F1.
 - Speed: `full` takes about 27 minutes, at about 0.2 s per API call. A bulk path would need its own
   package.
 - DATA-04 prints no statement for the upload month, so the upload set has documents but no statement.

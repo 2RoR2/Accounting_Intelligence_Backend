@@ -11,7 +11,9 @@ come from SEC-02 ([specs/SEC-02.md](specs/SEC-02.md)).
 | `Dependency audit` | every push and pull request, and every Monday 01:17 UTC | `pip-audit` finds an advisory in `requirements.lock` or `requirements-dev.lock` that is not in `.github/pip-audit-known.txt`, or a line of that file has passed its `expires=` date (or has none, or one more than 30 days ahead) |
 | `Secret scan` | every push and pull request | `gitleaks` finds a secret in the commits the event adds (values are redacted in the log) |
 | `Build image and Render script` | every push and pull request | `docker build` fails, the image cannot `import main` or holds pytest, or `scripts/render_build.sh` fails in a clean `python:3.12-slim` container (pinned by digest) |
-| `Test backend` | every push and pull request | the dev lock does not install with hashes, a lock does not meet a range in `requirements*.txt`, the two locks disagree on a shared package, lint or type-check fails, a listed known failure is no longer collected, or any test fails that is not in `.github/known-test-failures.txt` |
+| `Lint, types and locks` | every push and pull request | the dev lock does not install with hashes, a lock does not meet a range in `requirements*.txt`, the two locks disagree on a shared package, or lint or type-check fails |
+| `Test backend part` (1 to 4) | every push and pull request | any test of its part fails that is not in `.github/known-test-failures.txt`, or a listed known failure is no longer collected |
+| `Test backend` | every push and pull request | a job in the two rows above did not pass (failed, cancelled or skipped), or the parts did not run every test exactly once |
 | `Secret scan (full history)` | every Monday 01:17 UTC, and by hand | `gitleaks` finds a secret on any branch or tag that is not in `.github/gitleaks-history-baseline.txt` |
 | `Recheck known test failures` | every Monday 01:17 UTC, and by hand | a test in `.github/known-test-failures.txt` now passes (delete its line) |
 | `Trigger Render deployment` | pushes to `features` or `main`, after audit, secret scan, build and tests pass | see "Deployment" below |
@@ -19,13 +21,20 @@ come from SEC-02 ([specs/SEC-02.md](specs/SEC-02.md)).
 GitHub runs the Monday schedule from the default branch (`main`) only, so the weekly jobs start once this
 workflow reaches `main`. Until then, run them by hand: Actions, "Backend CI/CD", **Run workflow**.
 
-`Test backend` runs the whole suite as `AGENTS.md` defines it (`pytest tests --ignore=tests/acceptance --ignore=tests/live`) against the PostgreSQL service in the job. `tests/acceptance` holds harness scripts for dedicated Docker targets, Redis, Docling and a browser (importing them installs a connection guard that breaks the other database tests), and `tests/live` holds opt-in runs against a live API; neither runs in the pipeline. Tests that
+The four `Test backend part` jobs run the whole suite as `AGENTS.md` defines it (`pytest tests --ignore=tests/acceptance --ignore=tests/live`) each against its own PostgreSQL service. `tests/acceptance` holds harness scripts for dedicated Docker targets, Redis, Docling and a browser (importing them installs a connection guard that breaks the other database tests), and `tests/live` holds opt-in runs against a live API; neither runs in the pipeline. Tests that
 already failed on `features` when the gate was added are listed in `.github/known-test-failures.txt`, one
 reason each, and deselected by exact node ID through the pipeline plugin `tests/ci_known_failures.py`
 (loaded with `-p tests.ci_known_failures`; a local run does not load it). A test whose name only starts with a
 listed ID still runs, and the run stops with `KNOWN_FAILURE_NOT_COLLECTED` if a listed ID is no longer
 collected, so a renamed or deleted test leaves the list too. When you fix one, delete its line in the same
 pull request; the weekly recheck fails until you do. Never add a line for a test your own change broke.
+
+### Parts
+
+Each part collects the whole suite and runs the test files that fall to it (`tests/ci_split.py`, loaded with
+`-p tests.ci_split`). Files are shared out by the seconds in `tests/ci_durations.json`; a file it does not name is
+weighed by its number of tests, so a new test file needs no list edited. When the parts drift apart, download the
+`ci-durations` artifact of a passing run and commit it as `tests/ci_durations.json`.
 
 ## Required checks
 

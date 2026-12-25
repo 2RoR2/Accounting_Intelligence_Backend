@@ -116,7 +116,9 @@ from validation.matching.vendor_matching import find_vendor_match
 from database.object_storage.object_store import local_storage_root, document_key, safe_component
 from validation.documents.document_validation import validation_outcome
 from validation.documents.references import accepted_reviews, REVIEW_ACTION
-from services.extraction.contracts.accounting_contract import effective_value, json_safe
+from services.extraction.contracts.accounting_contract import (
+    effective_value, json_safe, money_problem, readable_value, stored_currency,
+)
 from services.extraction.persistence.auto_kind import read_kind, stored_kind_or_auto
 from services.extraction.persistence.kind_choice import CHOOSABLE_KINDS, CHOOSABLE_STATUSES, choose_kind, chosen_classification
 from services.extraction.contracts.currency_review import build_currency_review, decision_details
@@ -958,7 +960,8 @@ def get_document_extraction(document_id: str, request: Request):
             FROM line_item_corrections WHERE document_id=%s ORDER BY corrected_at DESC""", (document_id,)).fetchall()
         currency_review = _currency_review(db, user['tenant_id'], document_id, fields)
         names = _user_names(db, user['tenant_id'], [row.get('corrected_by') for row in [*fields, *line_corrections]])
-    field_rows = [prediction_dto(row) for row in fields]
+    currency = stored_currency(fields)
+    field_rows = [prediction_dto(row, currency) for row in fields]
     for row in field_rows:
         # Who corrected it, by name: "Invoice number: typed by Jonathan, 25 Nov" (25 Nov review findings).
         row['correctedByName'] = names.get(row['correctedBy']) if row.get('correctedBy') else None
@@ -1073,6 +1076,26 @@ def _currency_review(db, tenant_id, document_id, fields):
     return review
 
 
+def _refuse_unstorable_amount(db, document_id, field_key, value):
+    """422 for an amount the books cannot hold exactly in the document's currency, and for a new currency that could
+    not hold an amount already saved. An amount that is already bad does not block the currency: it stays marked."""
+    stored = db.execute("""SELECT fp.* FROM field_predictions fp JOIN raw_extractions re ON re.id=fp.extraction_id
+        AND re.is_current=true WHERE fp.document_id=%s ORDER BY fp.field_key""", (document_id,)).fetchall()
+    before = stored_currency(stored)
+    if field_key != 'currency':
+        problem = money_problem(value, before)
+        if problem:
+            raise HTTPException(422, problem)
+        return
+    for row in stored:
+        if row['field_key'] in CORRECTABLE_MONEY_FIELDS:
+            amount, already = readable_value(row, before)
+            problem = None if already or amount is None else money_problem(amount, value)
+            if problem:
+                raise HTTPException(422, f"{row['field_label']} is {amount}, which {value} cannot hold. {problem} "
+                                         "Correct that amount first, then change the currency.")
+
+
 def correct_extracted_field(document_id: str, field_key: str, data: FieldCorrectionInput, request: Request):
     user = require_workspace_user(request, {"local_admin", "accountant"})
     # Accept existing API and M2 keys as stored; key translation belongs to the
@@ -1110,6 +1133,8 @@ def correct_extracted_field(document_id: str, field_key: str, data: FieldCorrect
             raise HTTPException(409, "The document changed. Refresh it before correcting this field.")
         if document['status'] in {'completed', 'standardised'}:
             raise HTTPException(409, "Standardised documents require an amendment.")
+        if field_key == 'currency' or field_key in CORRECTABLE_MONEY_FIELDS:
+            _refuse_unstorable_amount(db, document_id, field_key, data.value)
         decision = None
         if field_key == 'currency':
             # Saved in this transaction, so the value cannot change without its audit row.

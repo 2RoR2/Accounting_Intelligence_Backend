@@ -83,7 +83,9 @@ def test_a_world_company_loads_refuses_a_second_run_and_resets(fresh_db, capsys)
         vendors = db.execute("SELECT email FROM vendors WHERE tenant_id=%s", (tenant["id"],)).fetchall()
         rows = db.execute("SELECT code,net_balance FROM internal_trial_balance WHERE tenant_id=%s",
                           (tenant["id"],)).fetchall()
-    assert counts["journals"] == len(entries) and counts["document journals"] == len(received)
+    # One journal per entry, and one credit note for each invoice whose customer keeps a retention.
+    retained = [e for e in entries if e.kind == "sales_invoice" and any(p.account == "1105" for p in e.postings)]
+    assert counts["journals"] == len(entries) + len(retained) and counts["document journals"] == len(received)
     assert counts["documents"] == counts["completed"] == counts["records"] == len(received)
     assert counts["bank lines"] == sum(len(s.lines) for s in world_seed.history_statements(book, books))
     assert {row["code"]: row["net_balance"] for row in rows if row["net_balance"]} == \
